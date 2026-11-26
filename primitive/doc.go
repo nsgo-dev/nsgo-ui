@@ -47,6 +47,9 @@
 //     View core.View (holding its Label, Disabled, Children, ...). Do not
 //     embed core.View: its promoted unexported methods make NSGo mount the
 //     struct as a plain view and skip its Render.
+//   - A Root with no element of its own, as an overlay's, takes Children
+//     instead, renders them in a core.Group and gives its Component the
+//     trigger's Ref.
 //   - Change callbacks take (value, *Details) so callers can Cancel a change
 //     and read its Reason and Source.
 //   - A package that only provides context to the controls inside it, such

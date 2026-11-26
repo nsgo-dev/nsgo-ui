@@ -373,3 +373,46 @@ func TestDismissModalFocusContainment(t *testing.T) {
 		t.Fatal("expected outside-btn focusable after modal closes")
 	}
 }
+
+func TestDismissReturnsFocusAfterFocusLeftForNothing(t *testing.T) {
+	var (
+		pop     *behavior.Popup
+		insideR = new(core.Ref)
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		pop = behavior.NewPopup(cx, behavior.PopupOptions{})
+		dismiss := behavior.NewDismiss(cx, behavior.DismissOptions{Popup: pop})
+		return core.View{Children: []core.Node{
+			dismiss.BindTrigger(core.View{Role: core.RoleButton, TestID: "trigger",
+				OnPress: func(core.PressEvent) { pop.Toggle(behavior.ReasonTriggerPress) }, Children: []core.Node{core.Text{Content: "Open"}}}),
+			core.View{Role: core.RoleButton, TestID: "other", OnPress: func(core.PressEvent) {}, Children: []core.Node{core.Text{Content: "Other"}}},
+			core.Show{When: pop.Open, Then: func(cx *core.Scope) core.Node {
+				return dismiss.BindPanel(cx, core.View{TestID: "panel", Children: []core.Node{
+					core.View{Ref: insideR, Role: core.RoleButton, TestID: "inside", OnPress: func(core.PressEvent) {}, Children: []core.Node{core.Text{Content: "Inside"}}},
+				}})
+			}},
+		}}
+	}, desktopEnv)
+
+	// Focus leaves the panel for no element, then the popup closes: it
+	// still returns to the trigger.
+	app.Press("id:trigger")
+	app.Focus("id:inside")
+	app.Post(func() { insideR.Blur() })
+	app.Settle()
+	app.Post(func() { pop.Set(false, behavior.ReasonCancel) })
+	app.Settle()
+	if !app.Find("id:trigger").Focused {
+		t.Fatal("focus did not return to the trigger")
+	}
+
+	// Focus moved to another element outside stays there.
+	app.Press("id:trigger")
+	app.Focus("id:inside")
+	app.Focus("id:other")
+	app.Post(func() { pop.Set(false, behavior.ReasonCancel) })
+	app.Settle()
+	if !app.Find("id:other").Focused {
+		t.Fatal("closing pulled focus back from an element outside the popup")
+	}
+}

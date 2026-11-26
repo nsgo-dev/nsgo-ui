@@ -254,6 +254,21 @@ func (g *RovingFocus) Move(step RovingStep) bool {
 	return true
 }
 
+// Focus moves keyboard focus to the enabled item bound with ref, making it
+// the group's Tab stop, as a typeahead match or a menu opening on its last
+// item does. It reports false when ref is not an enabled item of the group.
+func (g *RovingFocus) Focus(ref *core.Ref) bool {
+	for _, e := range g.items {
+		if e.ref == ref && !core.Untracked(g.cx, e.disabled) {
+			g.focus.Set(e)
+			g.last.Set(e)
+			e.ref.Focus()
+			return true
+		}
+	}
+	return false
+}
+
 // Keys returns a node that binds arrow and Home/End keys only while an item in
 // the group has keyboard focus, mirroring Left and Right in RTL layouts.
 func (g *RovingFocus) Keys() core.Node {
