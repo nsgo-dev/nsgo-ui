@@ -1,10 +1,14 @@
 // Package behavior holds NSGo's composable, scope-owned interaction primitives
 // for building custom accessible controls: roving focus, focus recovery,
 // typeahead, popup state, dismiss/layer stacks, disclosure, scoped keyboard
-// shortcuts, 2D grid focus, input history and selection.
+// shortcuts, 2D grid focus, input history and selection, numeric ranges
+// (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
+// with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
+// FilterItems) and pagination ranges (PageRange).
 //
-// Every primitive binds its reactive effects and cleanups to the *core.Scope
-// passed to its constructor and imports only core.
+// Every primitive binds its reactive effects, timers and cleanups to the
+// *core.Scope passed to its constructor and imports only core; NumberRange,
+// NumberFormat, FilterItems and PageRange are plain functions of their inputs.
 package behavior
 
 // Axis is the direction along which a roving focus group or control moves.
