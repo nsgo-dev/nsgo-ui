@@ -14,7 +14,7 @@
 //	}}
 //
 // Agents see an "alertdialog" component with an "open" state and the
-// "setOpen", "cancel" and "confirm" actions; "confirm" presses the Action
+// "setOpen", "open", "close", "toggle", "cancel" and "confirm" actions; "confirm" presses the Action
 // part of the open dialog. Set Root.Confirm, or wrap the Root in agent.Confirm, so a person
 // approves the agent's decision.
 package alertdialog
@@ -51,7 +51,7 @@ type Root struct {
 	// Open makes the dialog controlled; OnOpenChange then stores changes.
 	Open         func() bool
 	DefaultOpen  bool
-	OnOpenChange func(open bool, d *primitive.Details)
+	OnOpenChange func(open bool, details *primitive.Details)
 	// Label names the dialog for agents.
 	Label     string
 	LabelFunc func() string

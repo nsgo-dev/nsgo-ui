@@ -8,15 +8,16 @@
 //	menu.Root{Label: "File", Children: []core.Node{
 //		menu.Trigger{View: core.View{Children: []core.Node{core.Text{Content: "File"}}}},
 //		menu.Content{View: core.View{Children: []core.Node{
-//			menu.Item{Value: "new", Label: "New", OnSelect: newFile},
+//			menu.Item{Value: "new", OnSelect: newFile, View: core.View{Label: "New", ...}},
 //			menu.Separator{},
-//			menu.Group{Label: "Recent", View: core.View{Children: recent}},
+//			menu.Group{View: core.View{Label: "Recent", Children: recent}},
 //		}}},
 //	}}
 //
 // The Trigger opens the menu on Down, Enter and Space with the first item
 // focused, and on Up with the last. Agents see a "menu" component with an
-// "open" state, its items and the "setOpen" and "activate" actions;
+// "open" state, its items and the "setOpen", "open", "close", "toggle" and
+// "activate" actions;
 // "activate" takes an item's value or label, whether the menu is open or
 // not.
 package menu
@@ -36,7 +37,7 @@ import (
 type item struct {
 	ref      *core.Ref
 	value    string
-	label    string
+	label    func() string
 	disabled func() bool
 	onSelect func(string, *primitive.Details)
 }
@@ -66,10 +67,10 @@ type Root struct {
 	// Open makes the menu controlled; OnOpenChange then stores changes.
 	Open         func() bool
 	DefaultOpen  bool
-	OnOpenChange func(open bool, d *primitive.Details)
+	OnOpenChange func(open bool, details *primitive.Details)
 	// OnSelect runs for every activated item after the item's own OnSelect
 	// unless that canceled it.
-	OnSelect func(value string, d *primitive.Details)
+	OnSelect func(value string, details *primitive.Details)
 	// Label names the menu for agents.
 	Label     string
 	LabelFunc func() string
@@ -151,7 +152,7 @@ func (r *root) agentItems() []agent.Item {
 	items := r.sorted()
 	out := make([]agent.Item, len(items))
 	for i, it := range items {
-		out[i] = agent.Item{Value: it.value, Label: it.label, Disabled: !r.enabled(it)}
+		out[i] = agent.Item{Value: it.value, Label: core.Untracked(r.Scope(), it.label), Disabled: !r.enabled(it)}
 	}
 	return out
 }
@@ -162,14 +163,14 @@ func (r *root) find(want string) (*item, error) {
 	if idx < 0 {
 		want = strings.TrimSpace(want)
 		idx = slices.IndexFunc(items, func(it *item) bool {
-			return strings.EqualFold(it.value, want) || strings.EqualFold(strings.TrimSpace(it.label), want)
+			return strings.EqualFold(it.value, want) || strings.EqualFold(strings.TrimSpace(core.Untracked(r.Scope(), it.label)), want)
 		})
 	}
 	switch {
 	case idx < 0:
 		return nil, fmt.Errorf("unknown menu item %q", want)
 	case !r.enabled(items[idx]):
-		return nil, fmt.Errorf("menu item %q is disabled", items[idx].label)
+		return nil, fmt.Errorf("menu item %q is disabled", core.Untracked(r.Scope(), items[idx].label))
 	}
 	return items[idx], nil
 }
@@ -196,7 +197,7 @@ func (r *root) activate(cx *core.Scope, it *item) {
 func (r *root) seek(ch string, from *item) bool {
 	items := r.sorted()
 	idx, ok := r.typeahead.Match(ch, len(items),
-		func(i int) string { return items[i].label },
+		func(i int) string { return core.Untracked(r.Scope(), items[i].label) },
 		func(i int) bool { return !r.enabled(items[i]) },
 		slices.Index(items, from))
 	return ok && r.roving.Focus(items[idx].ref)
@@ -256,40 +257,33 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	})
 }
 
-// Item is one action in the menu.
+// Item is one action in the menu. Its View defaults to RoleMenuItem;
+// View.Label names it for typeahead, agents and screen readers (Value when
+// empty) and View.Disabled keeps it from being focused or activated.
 type Item struct {
+	View core.View
 	// Value identifies the item to OnSelect and agents.
 	Value string
-	// Label is the item's text for typeahead, agents and screen readers;
-	// Value by default.
-	Label    string
-	Disabled func() bool
 	// OnSelect runs when the item is activated; Details.Cancel keeps the
 	// menu open and skips Root.OnSelect.
-	OnSelect func(value string, d *primitive.Details)
-	View     core.View
+	OnSelect func(value string, details *primitive.Details)
 }
 
 // Render implements core.Node.
 func (i Item) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	label := i.Label
-	if label == "" {
-		label = i.Value
-	}
 	v := i.View
 	if v.Ref == nil {
 		v.Ref = new(core.Ref)
 	}
-	it := &item{ref: v.Ref, value: i.Value, label: label, onSelect: i.OnSelect}
+	it := &item{ref: v.Ref, value: i.Value, label: primitive.LabelOf(v, i.Value), onSelect: i.OnSelect}
 	r.items = append(r.items, it)
 	cx.Cleanup(func() { r.items = slices.DeleteFunc(r.items, func(e *item) bool { return e == it }) })
 
 	v = primitive.Part{
-		Role:     core.RoleMenuItem,
-		Label:    label,
-		Disabled: i.Disabled,
-		OnPress:  func(core.PressEvent) { r.activate(cx, it) },
+		Role:      core.RoleMenuItem,
+		LabelFunc: it.label,
+		OnPress:   func(core.PressEvent) { r.activate(cx, it) },
 		OnKeyDown: func(ev core.KeyEvent) bool {
 			ch, ok := behavior.IsTypeaheadKey(ev)
 			return ok && r.seek(ch, it)
@@ -310,14 +304,12 @@ func (s Separator) Render(cx *core.Scope) core.Node {
 	return v
 }
 
-// Group holds related items under a name for screen readers.
-type Group struct {
-	Label string
-	View  core.View
-}
+// Group holds related items; its View defaults to RoleGroup and View.Label
+// names it for screen readers.
+type Group struct{ View core.View }
 
 // Render implements core.Node.
 func (g Group) Render(cx *core.Scope) core.Node {
 	use(cx)
-	return primitive.Part{Role: core.RoleGroup, Label: g.Label}.Bind(g.View)
+	return primitive.Part{Role: core.RoleGroup}.Bind(g.View)
 }
