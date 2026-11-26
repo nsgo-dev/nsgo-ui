@@ -13,8 +13,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/toolbar"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func TestToolbarPatternRTLAndAgent(t *testing.T) {
 	var (
 		bridge  *agent.Bridge
@@ -43,7 +41,7 @@ func TestToolbarPatternRTLAndAgent(t *testing.T) {
 				item("right", "Right", false),
 			}}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if r := app.Find("id:fmt").Props.Role; r != core.RoleToolbar {
 		t.Fatalf("root role = %v", r)
@@ -56,6 +54,10 @@ func TestToolbarPatternRTLAndAgent(t *testing.T) {
 	contract.CheckRTL(t, app, opts)
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Formatting", "Alignment", "Underline"},
+		Components: []contract.ComponentCheck{
+			{Ref: "Formatting > Underline", Kind: "button", Actions: []string{"press"}},
+			{Ref: "Alignment > Bold", Kind: "button"},
+		},
 	})
 
 	app.Focus("id:bold")
@@ -86,11 +88,6 @@ func TestToolbarPatternRTLAndAgent(t *testing.T) {
 		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Italic", Action: "press"}}); res.OK || res.Error.Code != "disabled" {
 			t.Fatalf("disabled item pressed: %+v", res)
 		}
-		for _, c := range bridge.Snapshot() {
-			if c.Label == "Underline" && (c.Component != "button" || c.Section != "Formatting") {
-				t.Fatalf("item component = %+v", c)
-			}
-		}
 	})
 	app.Settle()
 	if !slices.Equal(pressed, []string{"bold", "left"}) {
@@ -109,7 +106,7 @@ func TestToolbarVerticalAndDisabled(t *testing.T) {
 				toolbar.Item{View: core.View{TestID: "b", Label: "B", Children: []core.Node{core.Text{Content: "B"}}}},
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Focus("id:a")
 	app.Key("right")

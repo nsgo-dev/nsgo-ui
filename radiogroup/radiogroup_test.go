@@ -13,8 +13,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/radiogroup"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func item(value, label string, disabled bool) core.Node {
 	v := core.View{TestID: value, Label: label, Children: []core.Node{core.Text{Content: label}}}
 	if disabled {
@@ -39,7 +37,7 @@ func TestRadioGroupPatternRTLAndAgent(t *testing.T) {
 			DefaultValue: "free",
 			View:         core.View{TestID: "plan", Label: "Plan", Children: items()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if r := app.Find("id:plan").Props.Role; r != core.RoleRadioGroup {
 		t.Fatalf("root role = %v", r)
@@ -54,7 +52,12 @@ func TestRadioGroupPatternRTLAndAgent(t *testing.T) {
 	}
 	contract.CheckPattern(t, app, contract.PatternRadioGroup, opts)
 	contract.CheckRTL(t, app, opts)
-	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{RequiredLabels: []string{"Plan"}})
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		RequiredLabels: []string{"Plan"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Plan", Kind: "radiogroup", Actions: []string{"setValue"}, Items: []string{"free", "team", "pro"},
+		}},
+	})
 
 	app.Focus("id:free")
 	app.Key("down")
@@ -105,7 +108,7 @@ func TestRadioGroupControlledCancelAndEmpty(t *testing.T) {
 			},
 			View: core.View{Label: "Plan", Disabled: disabled.Get, Children: items()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if app.Find("id:free").Props.Checked || app.Find("id:pro").Props.Checked {
 		t.Fatal("empty value must check nothing")

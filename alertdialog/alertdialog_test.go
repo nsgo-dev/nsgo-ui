@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
 
 type harness struct {
@@ -48,7 +46,7 @@ func start(t *testing.T, root alertdialog.Root, opts agent.Options) *harness {
 	h.app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		h.bridge = agent.New(cx, opts)
 		return core.View{Style: core.Style{Width: core.Pt(400), Height: core.Pt(300)}, Children: []core.Node{root}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	return h
 }
 
@@ -113,11 +111,6 @@ func TestAlertDialogAgentDecisions(t *testing.T) {
 	}
 
 	app.Post(func() {
-		snap := h.bridge.Snapshot()
-		if len(snap) != 1 || snap[0].Component != "alertdialog" ||
-			!slices.Equal(snap[0].Actions, []string{"cancel", "confirm", "setOpen"}) {
-			t.Fatalf("snapshot = %+v", snap)
-		}
 		if res := act("confirm"); res.OK || h.deleted != 0 {
 			t.Fatalf("confirm on a closed dialog: %+v", res)
 		}
@@ -187,7 +180,7 @@ func TestAlertDialogInsideAgentConfirm(t *testing.T) {
 				}}},
 			}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Post(func() {
 		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Reset", Action: "confirm"}})
 		if res.OK || res.Error.Code != "needs_confirmation" {
@@ -197,10 +190,15 @@ func TestAlertDialogInsideAgentConfirm(t *testing.T) {
 	app.Settle()
 }
 
-func TestAlertDialogAgentReady(t *testing.T) {
-	h := start(t, alertdialog.Root{DefaultOpen: true, Confirm: "Deletes the project"}, agent.Options{})
+func TestAlertDialogPatternAndAgentReady(t *testing.T) {
+	h := start(t, alertdialog.Root{Confirm: "Deletes the project"}, agent.Options{})
+	contract.CheckPattern(t, h.app, contract.PatternAlertDialog, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
 	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Delete project"},
-		ConfirmSteps:   []agent.Step{{Ref: "Delete project", Action: "confirm"}},
+		Components: []contract.ComponentCheck{{
+			Ref: "Delete project", Kind: "alertdialog", State: map[string]any{"open": false},
+			Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"},
+		}},
+		ConfirmSteps: []agent.Step{{Ref: "Delete project", Action: "confirm"}},
 	})
 }
