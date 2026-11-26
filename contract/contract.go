@@ -1,9 +1,16 @@
 // Package contract provides headless WAI-ARIA pattern, RTL direction and
 // agent-readiness verification helpers built on NSGo's public nsgotest API.
+//
+// CheckPattern drives a mounted component with the keyboard and pointer the
+// way its WAI-ARIA authoring practice describes and reports every invariant
+// it breaks; CheckRTL verifies horizontal composites mirror their arrow keys
+// and layout; CheckAgentReady verifies what an agent.Bridge exposes: names,
+// component shapes, redaction, hiding, confirmation and Reveals.
 package contract
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +19,12 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
 )
+
+// Desktop starts an nsgotest.App in a macOS desktop environment, the one
+// CheckRTL restores by default.
+var Desktop = nsgotest.Environment(desktopEnv)
+
+var desktopEnv = core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}
 
 // Pattern names a standard WAI-ARIA authoring practice verified by CheckPattern.
 type Pattern uint8
@@ -29,23 +42,104 @@ const (
 	PatternSwitch
 	// PatternCheckbox verifies a RoleCheckbox toggle via Press and checked state.
 	PatternCheckbox
+	// PatternDisclosure verifies a Trigger button whose press toggles its
+	// Expanded state and shows or hides Content.
+	PatternDisclosure
+	// PatternAccordion verifies accordion Items (their trigger buttons):
+	// Up/Down/Home/End between enabled triggers, disabled skipping, and
+	// Space opening a closed item.
+	PatternAccordion
+	// PatternDialog verifies a modal dialog: the Trigger opens a RoleDialog
+	// Content that takes focus and keeps it on Tab, and Escape closes it and
+	// returns focus to the Trigger.
+	PatternDialog
+	// PatternAlertDialog verifies PatternDialog with a RoleAlertDialog Content.
+	PatternAlertDialog
+	// PatternPopover verifies a non-modal RoleDialog Content opened by its
+	// Trigger, which takes focus and closes on Escape, returning focus.
+	PatternPopover
+	// PatternMenu verifies a menu button: Down on the Trigger opens a
+	// RoleMenu Content with its first enabled item focused, Down/Up/Home/End
+	// move between enabled RoleMenuItem Items, and Escape closes it and
+	// returns focus.
+	PatternMenu
+	// PatternListbox verifies a single-Tab-stop RoleListbox (Selector) of
+	// RoleOption Items with Up/Down/Home/End navigation, disabled skipping
+	// and press selection.
+	PatternListbox
+	// PatternCombobox verifies a RoleCombobox input (Trigger) whose Down
+	// opens Content listing RoleOption Items, Escape closes it with focus
+	// kept in the input, and pressing an option selects it.
+	PatternCombobox
 )
+
+var patternNames = map[Pattern]string{
+	PatternTabs:        "tabs",
+	PatternRadioGroup:  "radiogroup",
+	PatternToolbar:     "toolbar",
+	PatternSwitch:      "switch",
+	PatternCheckbox:    "checkbox",
+	PatternDisclosure:  "disclosure",
+	PatternAccordion:   "accordion",
+	PatternDialog:      "dialog",
+	PatternAlertDialog: "alertdialog",
+	PatternPopover:     "popover",
+	PatternMenu:        "menu",
+	PatternListbox:     "listbox",
+	PatternCombobox:    "combobox",
+}
+
+// String returns the pattern's lower-case name.
+func (p Pattern) String() string {
+	if n, ok := patternNames[p]; ok {
+		return n
+	}
+	return fmt.Sprintf("Pattern(%d)", uint8(p))
+}
 
 // PatternOptions configures CheckPattern and CheckRTL.
 type PatternOptions struct {
-	// Selector locates the root or control for toggle patterns.
+	// Selector locates the root or control for toggle patterns, and the
+	// listbox of PatternListbox.
 	Selector string
-	// Items lists selectors for interactive items in visual order.
+	// Trigger locates the button that opens a disclosure, overlay or menu,
+	// or the input of a combobox.
+	Trigger string
+	// Content locates the panel, menu or popup the Trigger shows.
+	Content string
+	// Items lists selectors for interactive items in visual order: tabs,
+	// radios, toolbar items, accordion triggers, menu items or options.
 	Items []string
 	// Disabled lists selectors among Items that must be skipped by keyboard navigation.
 	Disabled []string
-	// ForwardKey overrides the forward arrow key (default "right").
+	// ForwardKey overrides the forward arrow key ("right" for horizontal
+	// composites, "down" for vertical ones).
 	ForwardKey string
-	// BackwardKey overrides the backward arrow key (default "left").
+	// BackwardKey overrides the backward arrow key ("left" or "up").
 	BackwardKey string
 	// BaseEnv optionally supplies the desktop environment used by CheckRTL when
 	// toggling RTL on and off; defaults to macOS desktop.
 	BaseEnv core.Environment
+}
+
+func (o PatternOptions) keys(fwd, bwd string) (string, string) {
+	if o.ForwardKey != "" {
+		fwd = o.ForwardKey
+	}
+	if o.BackwardKey != "" {
+		bwd = o.BackwardKey
+	}
+	return fwd, bwd
+}
+
+func (o PatternOptions) enabled() []string {
+	var out []string
+	for _, sel := range o.Items {
+		if !slices.Contains(o.Disabled, sel) {
+			out = append(out, sel)
+		}
+	}
+	return out
 }
 
 func isFocusable(v *nsgotest.View) bool {
@@ -58,8 +152,40 @@ func isFocusable(v *nsgotest.View) bool {
 	return v.Props.Focusable || v.Events.Has(nsgotest.EventPress) || v.Events.Has(nsgotest.EventPressDown)
 }
 
+// hasFocus reports whether v or a view inside it holds the focus.
+func hasFocus(v *nsgotest.View) bool {
+	if v == nil {
+		return false
+	}
+	if v.Focused {
+		return true
+	}
+	return slices.ContainsFunc(v.Children, hasFocus)
+}
+
+// firstFocusable returns the index of the first of sels that is a Tab stop,
+// or 0.
+func firstFocusable(app *nsgotest.App, sels []string) int {
+	for i, sel := range sels {
+		if isFocusable(app.Find(sel)) {
+			return i
+		}
+	}
+	return 0
+}
+
+// CheckFocus reports an error unless the view selector locates holds the
+// focus.
+func CheckFocus(t testing.TB, app *nsgotest.App, selector string) {
+	t.Helper()
+	if !app.Find(selector).Focused {
+		t.Errorf("CheckFocus: expected %q focused\n%s", selector, app.Dump())
+	}
+}
+
 // CheckPattern verifies keyboard focus, role and state invariants for pattern
-// on a headless nsgotest.App.
+// on a headless nsgotest.App. It drives the component, so it leaves state
+// changed; overlay patterns leave their overlay closed.
 func CheckPattern(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions) {
 	t.Helper()
 	switch pattern {
@@ -69,81 +195,134 @@ func CheckPattern(t testing.TB, app *nsgotest.App, pattern Pattern, opts Pattern
 		checkToggle(t, app, core.RoleSwitch, opts)
 	case PatternCheckbox:
 		checkToggle(t, app, core.RoleCheckbox, opts)
+	case PatternDisclosure:
+		checkDisclosure(t, app, opts)
+	case PatternAccordion:
+		checkAccordion(t, app, opts)
+	case PatternDialog:
+		checkDialog(t, app, pattern, core.RoleDialog, true, opts)
+	case PatternAlertDialog:
+		checkDialog(t, app, pattern, core.RoleAlertDialog, true, opts)
+	case PatternPopover:
+		checkDialog(t, app, pattern, core.RoleDialog, false, opts)
+	case PatternMenu:
+		checkMenu(t, app, opts)
+	case PatternListbox:
+		checkListbox(t, app, opts)
+	case PatternCombobox:
+		checkCombobox(t, app, opts)
 	default:
 		t.Fatalf("contract.CheckPattern: unknown pattern %d", pattern)
 	}
 }
 
-func checkComposite(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions) {
+func require(t testing.TB, pattern Pattern, field, value string) {
 	t.Helper()
-	fwd := opts.ForwardKey
-	if fwd == "" {
-		fwd = "right"
+	if value == "" {
+		t.Fatalf("CheckPattern(%s): %s is required", pattern, field)
 	}
-	bwd := opts.BackwardKey
-	if bwd == "" {
-		bwd = "left"
-	}
-	wantRole := core.RoleTab
-	if pattern == PatternRadioGroup {
-		wantRole = core.RoleRadio
-	}
+}
 
-	var enabled []string
-	for _, sel := range opts.Items {
-		v := app.Find(sel)
-		if pattern != PatternToolbar && v.Props.Role != wantRole {
-			t.Errorf("CheckPattern: %q has role %v, want %v", sel, v.Props.Role, wantRole)
-		}
-		if !slices.Contains(opts.Disabled, sel) {
-			enabled = append(enabled, sel)
+func checkRoles(t testing.TB, app *nsgotest.App, pattern Pattern, sels []string, want core.Role) {
+	t.Helper()
+	for _, sel := range sels {
+		if r := app.Find(sel).Props.Role; r != want {
+			t.Errorf("CheckPattern(%s): %q has role %v, want %v", pattern, sel, r, want)
 		}
 	}
-	if len(enabled) < 2 {
-		t.Fatalf("CheckPattern: need at least 2 enabled items, got %d", len(enabled))
-	}
+}
 
-	stops := 0
-	startIdx := 0
-	for _, sel := range opts.Items {
+func checkDisabledItems(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions) {
+	t.Helper()
+	for _, dis := range opts.Disabled {
+		v := app.Find(dis)
+		if !v.Props.Disabled {
+			t.Errorf("CheckPattern(%s): %q is listed as disabled but is not", pattern, dis)
+		}
+		if v.Focused {
+			t.Errorf("CheckPattern(%s): disabled item %q must not receive focus", pattern, dis)
+		}
+	}
+}
+
+// checkTabStops reports an error unless exactly one of items is a Tab stop
+// and returns the index in enabled of that stop.
+func checkTabStops(t testing.TB, app *nsgotest.App, pattern Pattern, items, enabled []string) int {
+	t.Helper()
+	stops, start := 0, 0
+	for _, sel := range items {
 		if isFocusable(app.Find(sel)) {
 			stops++
 			if idx := slices.Index(enabled, sel); idx >= 0 {
-				startIdx = idx
+				start = idx
 			}
 		}
 	}
 	if stops != 1 {
-		t.Errorf("CheckPattern: composite has %d Tab stops among items, want exactly 1", stops)
+		t.Errorf("CheckPattern(%s): composite has %d Tab stops among items, want exactly 1", pattern, stops)
 	}
+	return start
+}
+
+func needEnabled(t testing.TB, pattern Pattern, enabled []string) {
+	t.Helper()
+	if len(enabled) < 2 {
+		t.Fatalf("CheckPattern(%s): need at least 2 enabled items, got %d", pattern, len(enabled))
+	}
+}
+
+func expectFocus(t testing.TB, app *nsgotest.App, pattern Pattern, sel, after string) {
+	t.Helper()
+	if !app.Find(sel).Focused {
+		t.Errorf("CheckPattern(%s): expected %q focused after %s", pattern, sel, after)
+	}
+}
+
+// checkLinear moves with Home, the forward and backward keys and End across
+// enabled, which must hold the focus already, checking each move and that
+// no disabled item takes focus.
+func checkLinear(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions, enabled []string, fwd, bwd string) {
+	t.Helper()
+	app.Key("home")
+	expectFocus(t, app, pattern, enabled[0], "home")
+	app.Key(fwd)
+	expectFocus(t, app, pattern, enabled[1], fwd)
+	checkDisabledItems(t, app, pattern, opts)
+	app.Key(bwd)
+	expectFocus(t, app, pattern, enabled[0], bwd)
+	app.Key("end")
+	expectFocus(t, app, pattern, enabled[len(enabled)-1], "end")
+	checkDisabledItems(t, app, pattern, opts)
+}
+
+func checkComposite(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions) {
+	t.Helper()
+	fwd, bwd := opts.keys("right", "left")
+	switch pattern {
+	case PatternTabs:
+		checkRoles(t, app, pattern, opts.Items, core.RoleTab)
+	case PatternRadioGroup:
+		checkRoles(t, app, pattern, opts.Items, core.RoleRadio)
+	}
+	enabled := opts.enabled()
+	needEnabled(t, pattern, enabled)
+	startIdx := checkTabStops(t, app, pattern, opts.Items, enabled)
 
 	nextIdx := (startIdx + 1) % len(enabled)
 	app.Focus(enabled[startIdx])
 	if !app.Find(enabled[startIdx]).Focused {
-		t.Errorf("CheckPattern: expected %q focused", enabled[startIdx])
+		t.Errorf("CheckPattern(%s): expected %q focused", pattern, enabled[startIdx])
 	}
 	app.Key(fwd)
-	if !app.Find(enabled[nextIdx]).Focused {
-		t.Errorf("CheckPattern: expected %q focused after %s", enabled[nextIdx], fwd)
-	}
-	for _, dis := range opts.Disabled {
-		if app.Find(dis).Focused {
-			t.Errorf("CheckPattern: disabled item %q must not receive focus", dis)
-		}
-	}
+	expectFocus(t, app, pattern, enabled[nextIdx], fwd)
+	checkDisabledItems(t, app, pattern, opts)
 	app.Key(bwd)
-	if !app.Find(enabled[startIdx]).Focused {
-		t.Errorf("CheckPattern: expected %q focused after %s", enabled[startIdx], bwd)
-	}
+	expectFocus(t, app, pattern, enabled[startIdx], bwd)
 	if pattern == PatternTabs {
 		app.Key("end")
-		if !app.Find(enabled[len(enabled)-1]).Focused {
-			t.Errorf("CheckPattern: expected last enabled tab %q focused after end", enabled[len(enabled)-1])
-		}
+		expectFocus(t, app, pattern, enabled[len(enabled)-1], "end")
 		app.Key("home")
-		if !app.Find(enabled[0]).Focused {
-			t.Errorf("CheckPattern: expected first enabled tab %q focused after home", enabled[0])
-		}
+		expectFocus(t, app, pattern, enabled[0], "home")
 	}
 }
 
@@ -165,31 +344,203 @@ func checkToggle(t testing.TB, app *nsgotest.App, wantRole core.Role, opts Patte
 	}
 }
 
-// CheckRTL switches app to RTL layout, verifies Left moves focus forward across
-// opts.Items (mirroring LTR Right), and restores LTR before returning.
-func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+func checkDisclosure(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	t.Helper()
-	var enabled []string
-	for _, sel := range opts.Items {
-		if !slices.Contains(opts.Disabled, sel) {
-			enabled = append(enabled, sel)
+	const p = PatternDisclosure
+	require(t, p, "Trigger", opts.Trigger)
+	require(t, p, "Content", opts.Content)
+	checkRoles(t, app, p, []string{opts.Trigger}, core.RoleButton)
+	for range 2 {
+		open := app.Find(opts.Trigger).Props.Expanded
+		if app.Exists(opts.Content) != open {
+			t.Errorf("CheckPattern(%s): Content shown=%v while Trigger expanded=%v", p, !open, open)
+		}
+		app.Press(opts.Trigger)
+		if got := app.Find(opts.Trigger).Props.Expanded; got == open {
+			t.Errorf("CheckPattern(%s): pressing %q left Expanded at %v", p, opts.Trigger, open)
+		}
+		if app.Exists(opts.Content) == open {
+			t.Errorf("CheckPattern(%s): pressing %q did not toggle %q", p, opts.Trigger, opts.Content)
 		}
 	}
+}
+
+func checkAccordion(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternAccordion
+	fwd, bwd := opts.keys("down", "up")
+	checkRoles(t, app, p, opts.Items, core.RoleButton)
+	enabled := opts.enabled()
+	needEnabled(t, p, enabled)
+	app.Focus(enabled[firstFocusable(app, enabled)])
+	checkLinear(t, app, p, opts, enabled, fwd, bwd)
+
+	app.Key("home")
+	for i, sel := range enabled {
+		if i > 0 {
+			app.Key(fwd)
+		}
+		if app.Find(sel).Props.Expanded {
+			continue
+		}
+		app.Key("space")
+		if !app.Find(sel).Props.Expanded {
+			t.Errorf("CheckPattern(%s): Space on %q did not open its item", p, sel)
+		}
+		break
+	}
+}
+
+func checkDialog(t testing.TB, app *nsgotest.App, p Pattern, role core.Role, modal bool, opts PatternOptions) {
+	t.Helper()
+	require(t, p, "Trigger", opts.Trigger)
+	require(t, p, "Content", opts.Content)
+	trigger := app.Find(opts.Trigger)
+	if trigger.Props.Role != core.RoleButton {
+		t.Errorf("CheckPattern(%s): trigger %q has role %v, want %v", p, opts.Trigger, trigger.Props.Role, core.RoleButton)
+	}
+	if app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): %q must start closed", p, opts.Content)
+	}
+	app.Focus(opts.Trigger)
+	app.Press(opts.Trigger)
+	if !app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): pressing %q did not show %q", p, opts.Trigger, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Props.Expanded {
+		t.Errorf("CheckPattern(%s): open trigger %q is not Expanded", p, opts.Trigger)
+	}
+	checkRoles(t, app, p, []string{opts.Content}, role)
+	if !hasFocus(app.Find(opts.Content)) {
+		t.Errorf("CheckPattern(%s): focus did not move into %q", p, opts.Content)
+	}
+	if modal {
+		for range 3 {
+			app.Key("tab")
+		}
+		if !hasFocus(app.Find(opts.Content)) {
+			t.Errorf("CheckPattern(%s): Tab moved focus out of the modal %q", p, opts.Content)
+		}
+	}
+	app.Key("escape")
+	if app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): Escape did not close %q", p, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Focused {
+		t.Errorf("CheckPattern(%s): focus did not return to %q", p, opts.Trigger)
+	}
+}
+
+func checkMenu(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternMenu
+	require(t, p, "Trigger", opts.Trigger)
+	require(t, p, "Content", opts.Content)
+	fwd, bwd := opts.keys("down", "up")
+	enabled := opts.enabled()
+	needEnabled(t, p, enabled)
+	if app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): %q must start closed", p, opts.Content)
+	}
+	checkRoles(t, app, p, []string{opts.Trigger}, core.RoleButton)
+	app.Focus(opts.Trigger)
+	app.Key("down")
+	if !app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): Down on %q did not open %q", p, opts.Trigger, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Props.Expanded {
+		t.Errorf("CheckPattern(%s): open trigger %q is not Expanded", p, opts.Trigger)
+	}
+	checkRoles(t, app, p, []string{opts.Content}, core.RoleMenu)
+	checkRoles(t, app, p, opts.Items, core.RoleMenuItem)
+	expectFocus(t, app, p, enabled[0], "opening")
+	checkLinear(t, app, p, opts, enabled, fwd, bwd)
+	app.Key("escape")
+	if app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): Escape did not close %q", p, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Focused {
+		t.Errorf("CheckPattern(%s): focus did not return to %q", p, opts.Trigger)
+	}
+}
+
+func checkListbox(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternListbox
+	require(t, p, "Selector", opts.Selector)
+	fwd, bwd := opts.keys("down", "up")
+	checkRoles(t, app, p, []string{opts.Selector}, core.RoleListbox)
+	checkRoles(t, app, p, opts.Items, core.RoleOption)
+	enabled := opts.enabled()
+	needEnabled(t, p, enabled)
+	start := checkTabStops(t, app, p, opts.Items, enabled)
+	app.Focus(enabled[start])
+	checkLinear(t, app, p, opts, enabled, fwd, bwd)
+	app.Press(enabled[0])
+	if !app.Find(enabled[0]).Props.Selected {
+		t.Errorf("CheckPattern(%s): pressing %q did not select it", p, enabled[0])
+	}
+}
+
+func checkCombobox(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternCombobox
+	require(t, p, "Trigger", opts.Trigger)
+	require(t, p, "Content", opts.Content)
+	enabled := opts.enabled()
+	if len(enabled) == 0 {
+		t.Fatalf("CheckPattern(%s): need an enabled item", p)
+	}
+	checkRoles(t, app, p, []string{opts.Trigger}, core.RoleCombobox)
+	if app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): %q must start closed", p, opts.Content)
+	}
+	app.Focus(opts.Trigger)
+	app.Key("down")
+	if !app.Exists(opts.Content) {
+		t.Fatalf("CheckPattern(%s): Down on %q did not open %q", p, opts.Trigger, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Props.Expanded {
+		t.Errorf("CheckPattern(%s): open input %q is not Expanded", p, opts.Trigger)
+	}
+	checkRoles(t, app, p, opts.Items, core.RoleOption)
+	checkDisabledItems(t, app, p, opts)
+	app.Key("escape")
+	if app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): Escape did not close %q", p, opts.Content)
+	}
+	if !app.Find(opts.Trigger).Focused {
+		t.Errorf("CheckPattern(%s): focus left the input %q", p, opts.Trigger)
+	}
+	app.Key("down")
+	app.Press(enabled[0])
+	if !app.Exists(opts.Content) {
+		app.Key("down")
+	}
+	if !app.Find(enabled[0]).Props.Selected {
+		t.Errorf("CheckPattern(%s): pressing %q did not select it", p, enabled[0])
+	}
+	app.Key("escape")
+}
+
+// CheckRTL switches app to RTL layout, verifies the horizontal items in
+// opts.Items lay out mirrored and Left moves focus forward across them
+// (mirroring LTR Right), and restores LTR before returning.
+func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	enabled := opts.enabled()
 	if len(enabled) < 2 {
 		t.Fatalf("CheckRTL: need at least 2 enabled items, got %d", len(enabled))
 	}
 	env := opts.BaseEnv
 	if env.OS == "" && env.Idiom == 0 {
-		env = core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}
+		env = desktopEnv
 	}
-	startIdx := 0
-	for i, sel := range enabled {
-		if isFocusable(app.Find(sel)) {
-			startIdx = i
-			break
-		}
-	}
+	startIdx := firstFocusable(app, enabled)
 	nextIdx := (startIdx + 1) % len(enabled)
+
+	first, second := enabled[0], enabled[1]
+	ltrFirst := app.Find(first).Frame.Origin.X < app.Find(second).Frame.Origin.X
 
 	rtlEnv := env
 	rtlEnv.RTL = true
@@ -199,6 +550,10 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 		ltrEnv.RTL = false
 		app.SetEnvironment(ltrEnv)
 	}()
+
+	if a, b := app.Find(first), app.Find(second); ltrFirst && a.Parent == b.Parent && !(a.Frame.Origin.X > b.Frame.Origin.X) {
+		t.Errorf("CheckRTL: %q should lay out right of %q in RTL (x %v vs %v)", first, second, a.Frame.Origin.X, b.Frame.Origin.X)
+	}
 
 	app.Focus(enabled[startIdx])
 	if !app.Find(enabled[startIdx]).Focused {
@@ -214,17 +569,115 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	}
 }
 
+// ComponentCheck describes a component an agent must see, as
+// CheckAgentReady compares it with the bridge's Snapshot.
+type ComponentCheck struct {
+	// Ref is the component's label, or "Section > Label".
+	Ref string
+	// Kind, when set, is the component kind: the package name of a
+	// headless component, "button", "input", ...
+	Kind string
+	// Actions, when non-nil, are every action listed, in any order.
+	Actions []string
+	// State lists state values the component must expose, compared by
+	// their fmt.Sprint text.
+	State map[string]any
+	// Items, when non-nil, are the values of the component's items in order.
+	Items []string
+}
+
+// RevealCheck is an agent step on a control inside a closed container
+// (a tab panel, a collapsed item, a closed overlay, ...).
+type RevealCheck struct {
+	Step agent.Step
+	// Shown lists selectors the container must show after the step.
+	Shown []string
+}
+
 // AgentReadyOptions configures CheckAgentReady.
 type AgentReadyOptions struct {
+	// RequiredLabels must each name a visible component.
 	RequiredLabels []string
-	SecretLabels   []string
-	HiddenLabels   []string
-	ConfirmSteps   []agent.Step
+	// SecretLabels name visible components that must not expose a value.
+	SecretLabels []string
+	// HiddenLabels name components agents must not see.
+	HiddenLabels []string
+	// ConfirmSteps must each be refused with needs_confirmation by a bridge
+	// that approves nothing.
+	ConfirmSteps []agent.Step
+	// Components describe the shape of visible components.
+	Components []ComponentCheck
+	// Reveals run, in order and after every other check, through bridge:
+	// each target must be hidden from the snapshot beforehand, the step
+	// must succeed, and the target and every Shown selector must be shown
+	// afterwards.
+	Reveals []RevealCheck
+}
+
+func matches(c agent.Component, ref string) bool {
+	if c.Label == ref {
+		return true
+	}
+	section, label, ok := strings.Cut(ref, ">")
+	return ok && strings.TrimSpace(label) == c.Label &&
+		(c.Section == strings.TrimSpace(section) || strings.HasSuffix(c.Section, "> "+strings.TrimSpace(section)))
+}
+
+func visible(snap []agent.Component, ref string) []agent.Component {
+	var out []agent.Component
+	for _, c := range snap {
+		if c.Component != "more" && !c.OffPage && matches(c, ref) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func checkComponent(t testing.TB, snap []agent.Component, want ComponentCheck) {
+	t.Helper()
+	found := visible(snap, want.Ref)
+	if want.Kind != "" {
+		found = slices.DeleteFunc(found, func(c agent.Component) bool { return c.Component != want.Kind })
+	}
+	if len(found) != 1 {
+		t.Errorf("CheckAgentReady: want one %s component %q in snapshot, found %d", cmp(want.Kind, "visible"), want.Ref, len(found))
+		return
+	}
+	c := found[0]
+	if want.Actions != nil {
+		got, exp := slices.Sorted(slices.Values(c.Actions)), slices.Sorted(slices.Values(want.Actions))
+		if !slices.Equal(got, exp) {
+			t.Errorf("CheckAgentReady: %q actions = %v, want %v", want.Ref, got, exp)
+		}
+	}
+	for key, exp := range want.State {
+		got, ok := c.State[key]
+		if !ok || fmt.Sprint(got) != fmt.Sprint(exp) {
+			t.Errorf("CheckAgentReady: %q state %s = %v, want %v", want.Ref, key, got, exp)
+		}
+	}
+	if want.Items != nil {
+		var got []string
+		for _, it := range c.Items {
+			got = append(got, it.Value)
+		}
+		if !slices.Equal(got, want.Items) {
+			t.Errorf("CheckAgentReady: %q items = %v, want %v", want.Ref, got, want.Items)
+		}
+	}
+}
+
+func cmp(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
 }
 
 // CheckAgentReady verifies that mounted semantic components are named, expose
-// required controls, redact secrets, hide excluded subtrees and refuse
-// unapproved confirmed actions.
+// required controls in the expected shapes, redact secrets, hide excluded
+// subtrees, refuse unapproved confirmed actions and reveal controls inside
+// closed containers.
 func CheckAgentReady(t testing.TB, app *nsgotest.App, bridge *agent.Bridge, opts AgentReadyOptions) {
 	t.Helper()
 	app.Post(func() {
@@ -244,7 +697,7 @@ func CheckAgentReady(t testing.TB, app *nsgotest.App, bridge *agent.Bridge, opts
 			byLabel[c.Label] = c
 		}
 		for _, req := range opts.RequiredLabels {
-			if _, ok := byLabel[req]; !ok {
+			if len(visible(snap, req)) == 0 {
 				t.Errorf("CheckAgentReady: required label %q missing from snapshot", req)
 			}
 		}
@@ -258,6 +711,9 @@ func CheckAgentReady(t testing.TB, app *nsgotest.App, bridge *agent.Bridge, opts
 				t.Errorf("CheckAgentReady: secret component %q leaked value in snapshot", sec)
 			}
 		}
+		for _, want := range opts.Components {
+			checkComponent(t, snap, want)
+		}
 		if len(opts.ConfirmSteps) > 0 {
 			strict := agent.New(bridge.Scope(), agent.Options{})
 			for _, step := range opts.ConfirmSteps {
@@ -269,4 +725,27 @@ func CheckAgentReady(t testing.TB, app *nsgotest.App, bridge *agent.Bridge, opts
 		}
 	})
 	app.Settle()
+
+	for _, rv := range opts.Reveals {
+		app.Post(func() {
+			if len(visible(bridge.Snapshot(), rv.Step.Ref)) > 0 {
+				t.Errorf("CheckAgentReady: reveal target %q is already visible to agents", rv.Step.Ref)
+			}
+			if res := bridge.Act(context.Background(), []agent.Step{rv.Step}); !res.OK {
+				t.Errorf("CheckAgentReady: reveal step %+v failed: %+v", rv.Step, res.Error)
+			}
+		})
+		app.Settle()
+		app.Post(func() {
+			if len(visible(bridge.Snapshot(), rv.Step.Ref)) == 0 {
+				t.Errorf("CheckAgentReady: %q is still hidden from agents after %s", rv.Step.Ref, rv.Step.Action)
+			}
+		})
+		app.Settle()
+		for _, sel := range rv.Shown {
+			if !app.Exists(sel) {
+				t.Errorf("CheckAgentReady: %q not shown after revealing %q", sel, rv.Step.Ref)
+			}
+		}
+	}
 }
