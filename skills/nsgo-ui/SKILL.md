@@ -1,0 +1,53 @@
+---
+name: nsgo-ui
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, toolbar, collapsible, accordion, field, dialog, alertdialog, popover, menu, listbox, combobox) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+---
+
+# Build with nsgo-ui
+
+nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `agent.Bridge` through which AI agents read and operate them by label. It draws nothing: you style the `core.View` each part takes.
+
+## Read first
+
+- The Go source matching the module version is the truth; read a package's doc before using it rather than guessing fields:
+  ```sh
+  go doc -all github.com/oneo-me/nsgo-ui/tabs        # any package: tabs, primitive, agent, contract, ...
+  go list -m -f '{{.Dir}}' github.com/oneo-me/nsgo-ui # examples/playground uses every component
+  ```
+- For NSGo itself (`core.View`, `core.Style`, signals, `nsgotest`, `nsgo dev`), use the NSGo skill or `skills/nsgo` in the nsgo module.
+- Read only the reference your task needs.
+
+## Pick your path
+
+1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts.
+2. **No shipped component fits** (a segmented control, a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
+3. **Make the app operable by agents** (bridge, safety, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
+4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
+
+| Need | Use |
+| --- | --- |
+| Button, text input, switch, checkbox, select, slider | `nsgoui.Button`, `nsgoui.Input`, ... (root package), never bare `ui.*` |
+| Label, help and error text for a control | `field` |
+| Tabs, radio group, toolbar | `tabs`, `radiogroup`, `toolbar` |
+| Show/hide one panel, or a stack of them | `collapsible`, `accordion` |
+| Modal, confirm-or-cancel, anchored panel, action list | `dialog`, `alertdialog`, `popover`, `menu` |
+| Always-visible list, filtering input with options | `listbox`, `combobox` |
+| Anything else | `behavior` + `primitive` (path 2) |
+
+## Rules for every path
+
+- **Parts take your element as a named field `View core.View`** (`combobox.Input` takes `core.Input`, `combobox.Content` takes `core.Overlay`). Never embed `core.View` in your own component struct: NSGo then mounts it as a plain view and skips `Render`.
+- **State fields:** `Value`/`DefaultValue`/`OnValueChange`, or `Open`/`DefaultOpen`/`OnOpenChange` for disclosures and overlays. Passing `Value` (or `Open`) makes it controlled, so the callback must store the value. Callbacks take `(value, *primitive.Details)`; `details.Cancel()` vetoes the change and `details.Source` says whether the user, an agent or code made it.
+- **Overlay Roots** (`dialog`, `alertdialog`, `popover`, `menu`) have no element. Put `Label` and `Children` on the Root itself, and place the `Trigger` before the `Content`.
+- **Name every control.** Agents and screen readers address it by `View.Label`, a `field.Root` label or the wrapper's `Label`. When labels repeat, wrap them in `agent.Section` so agents say `"Billing > Auto renew"`.
+- **Install the bridge first.** Call `agent.New` in the root component before it returns children. Without a bridge everything still works, and the agent side does nothing.
+- **Keep closed content mounted** (the default for tab panels, collapsible and accordion content, and overlays). Agents can then reveal and act on controls inside; `Lazy: true` opts out and hides them from agents.
+- Disabled items go through `View.Disabled`. Horizontal components mirror their arrow keys in RTL without extra code.
+
+## When you're done
+
+- [ ] `go tool nsgo check` and `go tool nsgo test ./...` pass.
+- [ ] Each new screen or component has a test with `contract.CheckPattern` for its WAI-ARIA pattern, `contract.CheckRTL` if it is horizontal, and `contract.CheckAgentReady` listing its labels, kinds, secrets, hidden controls and reveals.
+- [ ] Every interactive control has a label; repeated labels sit in distinct `agent.Section`s.
+- [ ] Anything destructive is inside `agent.Confirm` (or `alertdialog.Root.Confirm`), credentials are inside `agent.Secret` or `Masked`, and UI agents must not touch is inside `agent.Hidden`.
+- [ ] You checked the screen running (`go tool nsgo dev`; with `RegisterMCP`, `nsgo mcp` also offers `ui_snapshot`).
