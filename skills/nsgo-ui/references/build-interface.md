@@ -40,6 +40,10 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `meter` | `Root` > `Indicator`, `Value` | `Value func() float64`, `Min`, `Max`, `Low`/`High`/`Optimum *float64`, `ValueText` | `value`, `min`, `max`, `low`, `high`, `optimum`, `valueText`, `level` / none |
 | `pagination` | `Root` > `First`, `Previous`, `Pages{Item}` > `Page{Page}`, `Ellipsis`, `Next`, `Last` | `Page`/`DefaultPage int`, `Count func() int`, `Siblings`, `Boundaries` | `page`, `count` / `setPage` (number), `next`, `previous` |
 | `separator` | `Root` | `Orientation`, `Decorative` | not registered |
+| `numberinput` | `Root` > `Input`, `Increment`, `Decrement` | `Value`/`DefaultValue float64` (NaN is empty), `Min`, `Max`, `Step`, `LargeStep`, `Format`, `Wheel` | `value`, `min`, `max`, `step` / `setValue`, `increment`, `decrement`, `clear` |
+| `passwordinput` | `Root` > `Input`, `Toggle` | `Value string`, `Visible`/`DefaultVisible bool` | secret; `visible` / `setValue`, `clear`, `setVisible` |
+| `otpinput` | `Root` > `Slot{Index}` | `Length`, `Value string`, `OnComplete`, `Accept`, `Masked`, `Public` | secret unless `Public`; `length`, `complete` / `setValue`, `clear` |
+| `tokeninput` | `Root` > `List{Row}` > `Token` > `Remove`; `Input` | `Value []string`, `Delimiters`, `Validate`, `AllowDuplicates`, `Max` | `value` / `setValue`, `add`, `remove`, `clear` |
 
 ## A settings screen
 

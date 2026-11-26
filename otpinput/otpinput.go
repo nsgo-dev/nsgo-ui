@@ -1,0 +1,380 @@
+// Package otpinput is a headless one-time code input: a row of single
+// character slots.
+//
+// A Root holds the code, a string of at most Length characters, and
+// registers an "otpinput" component with the active agent.Bridge. Each Slot
+// is a text field showing one character of the code:
+//
+//	otpinput.Root{
+//		Length:     6,
+//		OnComplete: verify,
+//		View: core.View{Label: "Verification code", Children: []core.Node{
+//			otpinput.Slot{Index: 0}, otpinput.Slot{Index: 1}, ...
+//		}},
+//	}
+//
+// The code has no gaps: focusing a slot past its end moves the focus to the
+// first empty slot. Typing a character fills the focused slot, replacing
+// what it held, and moves to the next one; a character Accept refuses is
+// ignored, and only digits are accepted by default. Backspace clears the
+// focused slot, or on an empty slot the one before it, and moves back. Left
+// and Right move between the filled slots (mirrored in RTL). Pasting, or the
+// platform's one-time code autofill, spreads the text across the slots from
+// the focused one, after removing spaces and dashes; a text with a character
+// Accept refuses is ignored as a whole, and one of Length characters or more
+// replaces the code. OnComplete runs each time a change leaves every slot
+// filled. Inside a field.Root the slots take the field's label, description,
+// error and invalid, required and disabled states.
+//
+// The code is an agent.Secret unless Public is set: agents read only
+// "length" and "complete", and act with "setValue", which sets the whole
+// code at once, and "clear".
+package otpinput
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+// DefaultLength is the slot count of a Root whose Length is 0 or less.
+const DefaultLength = 6
+
+var rootKey = core.NewKey[*root]("nsgo-ui/otpinput.root", nil)
+
+// Root is a one-time code input. Its View is the element holding the
+// slots; View.Label names the input for agents and the slots (the enclosing
+// field's label when empty) and View.Disabled disables every slot.
+type Root struct {
+	View core.View
+	// Length is the number of characters; DefaultLength when 0 or less.
+	Length int
+	// Value makes the code controlled; OnValueChange must store accepted
+	// codes.
+	Value func() string
+	// DefaultValue is the initial code when Value is nil.
+	DefaultValue string
+	// OnValueChange runs before each change; Details.Cancel keeps the code.
+	OnValueChange func(value string, details *primitive.Details)
+	// OnComplete runs after a change leaves the code Length characters long.
+	OnComplete func(value string)
+	// Accept reports whether a slot takes r; ASCII digits when nil.
+	Accept func(r rune) bool
+	// Masked hides the slots' characters.
+	Masked bool
+	// Public lets agents read the code, which is otherwise a secret.
+	Public bool
+}
+
+type root struct {
+	cx         *core.Scope
+	comp       *primitive.Component
+	state      *primitive.State[string]
+	length     int
+	accept     func(rune) bool
+	onComplete func(string)
+	labelled   bool
+	masked     bool
+	digits     bool
+	slots      map[int]*core.Ref
+	focused    *core.Signal[int]
+}
+
+func use(cx *core.Scope, part string) *root {
+	r := rootKey.Use(cx)
+	if r == nil {
+		panic("otpinput." + part + " must be rendered inside otpinput.Root")
+	}
+	return r
+}
+
+func isDigit(r rune) bool { return r >= '0' && r <= '9' }
+
+// Render implements core.Node.
+func (o Root) Render(cx *core.Scope) core.Node {
+	comp := primitive.New(cx, primitive.Spec{
+		Kind:      "otpinput",
+		Label:     o.View.Label,
+		LabelFunc: o.View.LabelFunc,
+		Ref:       primitive.RefOr(o.View.Ref),
+		Disabled:  o.View.Disabled,
+		Secret:    !o.Public,
+	})
+	r := &root{
+		cx:         cx,
+		comp:       comp,
+		length:     o.Length,
+		accept:     o.Accept,
+		onComplete: o.OnComplete,
+		labelled:   o.View.Label != "" || o.View.LabelFunc != nil,
+		masked:     o.Masked,
+		digits:     o.Accept == nil,
+		slots:      map[int]*core.Ref{},
+		focused:    core.NewSignal(cx, -1),
+	}
+	if r.length <= 0 {
+		r.length = DefaultLength
+	}
+	if r.accept == nil {
+		r.accept = isDigit
+	}
+	r.state = primitive.NewState(cx, primitive.StateOptions[string]{
+		Value:    o.Value,
+		Default:  r.fit(o.DefaultValue),
+		Disabled: comp.Disabled,
+		OnChange: o.OnValueChange,
+	})
+	rootKey.Provide(cx, r)
+
+	primitive.Expose(comp, "value", r.state)
+	comp.SetState(func() map[string]any {
+		return map[string]any{"length": r.length, "complete": len(r.code()) == r.length}
+	})
+	comp.Action("setValue", func(args []any) (any, error) {
+		text, err := primitive.ArgString(args, "setValue")
+		if err != nil {
+			return nil, err
+		}
+		code, err := r.clean(text)
+		if err != nil {
+			return nil, err
+		}
+		if len(code) > r.length {
+			return nil, fmt.Errorf("the code has %d characters, more than the %d slots", len(code), r.length)
+		}
+		return nil, r.apply(string(code), behavior.ReasonInputChange)
+	})
+	comp.Action("clear", func([]any) (any, error) {
+		return nil, r.apply("", behavior.ReasonInputChange)
+	})
+
+	v := o.View
+	v.Ref = comp.Ref()
+	v.Children = append(v.Children[:len(v.Children):len(v.Children)], r.keys())
+	return comp.Root(v)
+}
+
+// code returns the code's characters, tracked inside reactive computations.
+func (r *root) code() []rune { return []rune(r.state.Get()) }
+
+func (r *root) peek() []rune { return []rune(r.state.Peek()) }
+
+// fit keeps the characters of an initial code the slots accept, up to
+// Length.
+func (r *root) fit(text string) string {
+	var out []rune
+	for _, c := range text {
+		if r.accept(c) && len(out) < r.length {
+			out = append(out, c)
+		}
+	}
+	return string(out)
+}
+
+// clean removes spaces and dashes from text, reporting an error when another
+// character is one the slots refuse. The error never repeats the text.
+func (r *root) clean(text string) ([]rune, error) {
+	var out []rune
+	for _, c := range text {
+		switch {
+		case unicode.IsSpace(c) || c == '-' || c >= '‐' && c <= '―':
+		case r.accept(c):
+			out = append(out, c)
+		default:
+			if r.digits {
+				return nil, errors.New("the code may only hold digits")
+			}
+			return nil, errors.New("the code holds a character the slots do not accept")
+		}
+	}
+	return out, nil
+}
+
+// apply requests code for reason, runs OnComplete when it fills every slot,
+// and reports why it did not take.
+func (r *root) apply(code string, reason behavior.Reason) error {
+	if !r.state.Set(code, reason) {
+		if r.state.Peek() == code {
+			return nil
+		}
+		if core.Untracked(r.cx, r.comp.Disabled) {
+			return fmt.Errorf("%s %q is disabled", r.comp.Kind(), r.comp.Label())
+		}
+		return primitive.ErrCanceled
+	}
+	if now := r.state.Peek(); r.onComplete != nil && len([]rune(now)) == r.length {
+		r.onComplete(now)
+	}
+	return nil
+}
+
+// insert writes chars over the code from slot at, replacing the whole code
+// when they fill every slot, and moves the focus after them.
+func (r *root) insert(at int, chars []rune, reason behavior.Reason) {
+	if len(chars) == 0 || core.Untracked(r.cx, r.comp.Disabled) {
+		return
+	}
+	code := r.peek()
+	at = min(at, len(code))
+	var next []rune
+	if len(chars) >= r.length {
+		next = chars[:r.length]
+		at = 0
+	} else {
+		next = append(next, code[:at]...)
+		next = append(next, chars...)
+		if end := at + len(chars); end < len(code) {
+			next = append(next, code[end:]...)
+		}
+		next = next[:min(len(next), r.length)]
+	}
+	if r.apply(string(next), reason) == nil {
+		r.focus(min(at+len(chars), r.length-1))
+	}
+}
+
+// remove deletes the character in slot at and focuses slot focus.
+func (r *root) remove(at, focus int) {
+	code := r.peek()
+	if at < 0 || at >= len(code) || core.Untracked(r.cx, r.comp.Disabled) {
+		return
+	}
+	next := append(code[:at:at], code[at+1:]...)
+	if r.apply(string(next), behavior.ReasonInputChange) == nil {
+		r.focus(focus)
+	}
+}
+
+func (r *root) focus(i int) {
+	if ref := r.slots[max(i, 0)]; ref != nil {
+		r.cx.Post(ref.Focus)
+	}
+}
+
+// keys binds Left and Right while a slot has the focus.
+func (r *root) keys() core.Node {
+	return core.Show{
+		When: func() bool { return r.focused.Get() >= 0 && !r.comp.Disabled() },
+		Then: func(cx *core.Scope) core.Node {
+			move := func(key string, delta int) {
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() {
+					d := delta
+					if cx.Env().RTL() {
+						d = -d
+					}
+					i := r.focused.GetUntracked() + d
+					if i >= 0 && i <= min(len(r.peek()), r.length-1) {
+						r.focus(i)
+					}
+				})
+			}
+			move("left", -1)
+			move("right", 1)
+			return nil
+		},
+	}
+}
+
+// Slot is the text field of the character at Index, counted from 0. The
+// Root owns its Value; OnChange, OnFocus and OnBlur run after the Root's
+// own handling. Name a slot with View.Label; the Root's label when empty.
+type Slot struct {
+	Index int
+	View  core.Input
+}
+
+// Render implements core.Node.
+func (s Slot) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Slot")
+	i := s.Index
+	in := s.View
+	if i == 0 {
+		in.Ref = r.comp.Field().ClaimRef(cx, in.Ref)
+	} else {
+		in.Ref = primitive.RefOr(in.Ref)
+	}
+	ref := in.Ref
+	r.slots[i] = ref
+	cx.Cleanup(func() {
+		if r.slots[i] == ref {
+			delete(r.slots, i)
+		}
+	})
+	char := func() string {
+		if code := r.code(); i < len(code) {
+			return string(code[i])
+		}
+		return ""
+	}
+	p := primitive.Part{
+		Ref:      ref,
+		Disabled: r.comp.Disabled,
+		OnFocus: func() {
+			if end := min(len(r.peek()), r.length-1); i > end {
+				r.focus(end)
+				return
+			}
+			r.focused.Set(i)
+		},
+		OnBlur: func() {
+			if r.focused.GetUntracked() == i {
+				r.focused.Set(-1)
+			}
+		},
+	}
+	if r.labelled || r.comp.Field() == nil {
+		p.LabelFunc = r.comp.Label
+	}
+	in = r.comp.Field().Control(p).BindInput(in)
+	in.Value = char
+	in.Masked = in.Masked || r.masked
+	in.PasteBehavior = core.PasteReport
+	if r.digits && in.KeyboardType == core.KeyboardDefault && in.KeyboardTypeFunc == nil {
+		in.KeyboardType = core.KeyboardNumber
+	}
+	if i == 0 && in.AutoComplete == core.AutoCompleteDefault {
+		in.AutoComplete = core.AutoCompleteOneTimeCode
+	}
+	in.NoAutoCorrect = true
+	in.AutoCapitalize = core.AutoCapitalizeNone
+	in.OnChange = primitive.Chain(func(text string) { r.typed(i, char(), text) }, in.OnChange)
+	in.OnPaste = primitive.Chain(func(ev core.PasteEvent) {
+		if chars, err := r.clean(ev.Text); err == nil {
+			r.insert(i, chars, behavior.ReasonPaste)
+		}
+	}, in.OnPaste)
+	in.OnKeyPress = primitive.Chain(func(key string) {
+		if key == "Backspace" && i >= len(r.peek()) && i > 0 {
+			r.remove(i-1, i-1)
+		}
+	}, in.OnKeyPress)
+	return in
+}
+
+// typed applies the edit of slot i from old to text: an emptied slot
+// removes its character, and the characters typed besides old fill the
+// slots from i.
+func (r *root) typed(i int, old, text string) {
+	if text == "" {
+		r.remove(i, i)
+		return
+	}
+	added := text
+	if old != "" && text != old {
+		if s, ok := strings.CutPrefix(text, old); ok {
+			added = s
+		} else if s, ok := strings.CutSuffix(text, old); ok {
+			added = s
+		}
+	}
+	chars, err := r.clean(added)
+	if err != nil {
+		return
+	}
+	r.insert(i, chars, behavior.ReasonInputChange)
+}

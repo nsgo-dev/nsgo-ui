@@ -2,7 +2,8 @@ package behavior
 
 import "github.com/nsgo-dev/nsgo/core"
 
-// Reason describes why a Popup asked to open or close.
+// Reason describes why a Popup asked to open or close, or why a component's
+// value changed.
 type Reason uint8
 
 const (
@@ -20,16 +21,28 @@ const (
 	ReasonProgrammatic
 	// ReasonDrag is a pointer dragging an item or a handle.
 	ReasonDrag
-	// ReasonKeyboard is a key moving an item or a handle, as a pointer drag
-	// would.
+	// ReasonKeyboard is a key the component handles itself: moving an item
+	// or a handle as a pointer drag would, stepping a number, committing a
+	// token.
 	ReasonKeyboard
+	// ReasonWheel is a mouse wheel turn or touchpad scroll.
+	ReasonWheel
+	// ReasonPaste is text pasted into an input.
+	ReasonPaste
+	// ReasonBlur is an input committing its text as it loses focus.
+	ReasonBlur
+	// ReasonIncrementPress and ReasonDecrementPress are a stepper button's
+	// presses and repeats.
+	ReasonIncrementPress
+	ReasonDecrementPress
 )
 
 func (r Reason) String() string {
 	names := [...]string{
 		"", "triggerPress", "pressOutside", "backdropPress", "cancel",
 		"select", "hover", "longPress", "contextMenu", "swipe",
-		"focus", "inputChange", "programmatic", "drag", "keyboard",
+		"focus", "inputChange", "programmatic", "drag", "keyboard", "wheel",
+		"paste", "blur", "incrementPress", "decrementPress",
 	}
 	if int(r) < len(names) {
 		return names[r]
