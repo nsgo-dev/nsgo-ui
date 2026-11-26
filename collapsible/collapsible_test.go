@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
 
 func TestUncontrolledPressAndDisabled(t *testing.T) {
@@ -34,20 +32,14 @@ func TestUncontrolledPressAndDisabled(t *testing.T) {
 				collapsible.Content{View: core.View{TestID: "content", Children: text("Body")}},
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
-	trig := app.Find("id:trigger")
-	if trig.Props.Role != core.RoleButton || trig.Props.Expanded || !trig.Props.Expandable {
+	if trig := app.Find("id:trigger"); trig.Props.Expanded || !trig.Props.Expandable {
 		t.Fatalf("closed trigger props = %+v", trig.Props)
 	}
-	if app.Exists("id:content") {
-		t.Fatal("closed content should be hidden")
-	}
-
+	// The pattern presses the trigger twice, leaving it closed.
+	contract.CheckPattern(t, app, contract.PatternDisclosure, contract.PatternOptions{Trigger: "id:trigger", Content: "id:content"})
 	app.Press("id:trigger")
-	if !app.Find("id:trigger").Props.Expanded || !app.Exists("id:content") {
-		t.Fatal("press should open the collapsible")
-	}
 	if c := app.Find("id:content"); c.Props.Role != core.RoleRegion || c.Props.Label != "Details" {
 		t.Fatalf("content role=%v label=%q, want region labelled by the trigger", c.Props.Role, c.Props.Label)
 	}
@@ -57,7 +49,7 @@ func TestUncontrolledPressAndDisabled(t *testing.T) {
 	if trig := app.Find("id:trigger"); !trig.Props.Disabled || !trig.Props.Expanded {
 		t.Fatalf("disabled trigger props = %+v", trig.Props)
 	}
-	if want := []string{"triggerPress:user"}; !slices.Equal(seen, want) {
+	if want := []string{"triggerPress:user", "triggerPress:user", "triggerPress:user"}; !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}
 }
@@ -87,7 +79,7 @@ func TestControlledCancelAndUnmount(t *testing.T) {
 				})}}},
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if app.Exists("id:content") {
 		t.Fatal("Unmount content should not mount while closed")
@@ -132,20 +124,18 @@ func TestAgentActionsAndReveals(t *testing.T) {
 				}}},
 			}}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Advanced"},
 		HiddenLabels:   []string{"Network", "Proxy"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Advanced", Kind: "collapsible", State: map[string]any{"open": false},
+			Actions: []string{"close", "open", "setOpen", "toggle"},
+		}},
 	})
 
 	app.Post(func() {
-		snap := bridge.Snapshot()
-		if len(snap) != 1 || snap[0].Component != "collapsible" || snap[0].Label != "Advanced" ||
-			snap[0].State["open"] != false || !slices.Equal(snap[0].Actions, []string{"close", "open", "setOpen", "toggle"}) {
-			t.Fatalf("snapshot = %+v", snap)
-		}
-
 		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Advanced", Action: "open"}})
 		if !res.OK || len(res.Changes) != 1 || res.Changes[0].Key != "open" || res.Changes[0].After != true ||
 			res.Changes[0].Source != "agent" {
@@ -164,14 +154,13 @@ func TestAgentActionsAndReveals(t *testing.T) {
 	app.Settle()
 
 	// Targeting the input inside both closed collapsibles opens both.
-	app.Post(func() {
-		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Proxy", Action: "setValue", Args: []any{"socks"}}})
-		if !res.OK || name.GetUntracked() != "socks" {
-			t.Fatalf("setValue through reveal: %+v", res)
-		}
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		Reveals: []contract.RevealCheck{{
+			Step:  agent.Step{Ref: "Proxy", Action: "setValue", Args: []any{"socks"}},
+			Shown: []string{"id:inner-content"},
+		}},
 	})
-	app.Settle()
-	if !app.Find("id:outer").Props.Expanded || !app.Find("id:inner").Props.Expanded || !app.Exists("id:inner-content") {
+	if name.GetUntracked() != "socks" || !app.Find("id:outer").Props.Expanded || !app.Find("id:inner").Props.Expanded {
 		t.Fatal("reveal should open every enclosing collapsible")
 	}
 	var opened []string
@@ -193,7 +182,7 @@ func TestDisabledRejectsAgent(t *testing.T) {
 			collapsible.Trigger{View: core.View{TestID: "locked", Children: text("Locked")}},
 			collapsible.Content{View: core.View{Children: []core.Node{nsgoui.Button{Label: "Inside"}}}},
 		}}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Post(func() {
 		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Locked", Action: "open"}}); res.OK || res.Error.Code != "disabled" {
 			t.Fatalf("disabled open: %+v", res)

@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
 
 type harness struct {
@@ -51,7 +49,7 @@ func start(t *testing.T, root dialog.Root) *harness {
 			core.View{TestID: "page", Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: text("Page")},
 			root,
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	return h
 }
 
@@ -143,7 +141,7 @@ func TestDialogCancelKeepsItOpen(t *testing.T) {
 				dialog.Content{View: core.View{TestID: "panel", Children: text("Body")}},
 			},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 	h.app = app
 	app.Key("escape")
 	if !h.shown("panel") {
@@ -163,7 +161,7 @@ func TestDialogControlled(t *testing.T) {
 				dialog.Content{View: core.View{TestID: "panel", Children: text("Body")}},
 			},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Press("id:trigger")
 	if !open.Get() || len(app.Query("id:panel")) != 1 {
 		t.Fatal("controlled dialog did not open")
@@ -180,18 +178,6 @@ func TestDialogAgentOpenCloseAndReveals(t *testing.T) {
 	app := h.app
 
 	app.Post(func() {
-		var d *agent.Component
-		for _, c := range h.bridge.Snapshot() {
-			if c.Component == "dialog" {
-				d = &c
-			}
-			if c.Label == "Save" {
-				t.Error("button inside the closed dialog is visible to agents")
-			}
-		}
-		if d == nil || d.Label != "Rename" || d.State["open"] != false || !slices.Equal(d.Actions, []string{"setOpen"}) {
-			t.Fatalf("dialog component = %+v", d)
-		}
 		res := h.bridge.Act(context.Background(), []agent.Step{{Ref: "Rename", Action: "open"}})
 		if !res.OK || len(res.Changes) != 1 || res.Changes[0].Key != "open" || res.Changes[0].Source != "agent" {
 			t.Fatalf("open: %+v", res)
@@ -240,10 +226,19 @@ func TestDialogTitleLabelsPanel(t *testing.T) {
 	}
 }
 
-func TestDialogAgentReady(t *testing.T) {
+func TestDialogPatternAndAgentReady(t *testing.T) {
 	h := start(t, dialog.Root{})
+	contract.CheckPattern(t, h.app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
 	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Rename"},
 		HiddenLabels:   []string{"Save"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Rename", Kind: "dialog", State: map[string]any{"open": false},
+			Actions: []string{"close", "open", "setOpen", "toggle"},
+		}},
+		Reveals: []contract.RevealCheck{{Step: agent.Step{Ref: "Save", Action: "press"}, Shown: []string{"id:panel"}}},
 	})
+	if h.saved != 1 {
+		t.Fatalf("saved = %d after the reveal", h.saved)
+	}
 }

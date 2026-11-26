@@ -13,8 +13,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 var fruits = []combobox.Item[string]{
 	{Value: "apple", Label: "Apple"},
 	{Value: "apricot", Label: "Apricot"},
@@ -77,7 +75,7 @@ func TestSingleFilterKeyboardSelectAndDismiss(t *testing.T) {
 			},
 			View: core.View{Label: "Fruit", TestID: "root", Children: parts()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	in := app.Find("id:input")
 	if in.Props.Role != core.RoleCombobox || in.Props.Label != "Fruit" {
@@ -177,7 +175,7 @@ func TestMultipleToggleKeepsOpenAndAutoHighlight(t *testing.T) {
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
 			View:          core.View{Label: "Fruit", Children: parts()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Type("id:input", "b")
 	if !slices.Equal(shown(app), []string{"banana", "blueberry"}) {
@@ -231,7 +229,7 @@ func TestControlledInputAndValue(t *testing.T) {
 			},
 			View: core.View{Label: "Fruit", Children: parts()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if app.Find("id:input").Text != "ch" || !slices.Equal(shown(app), []string{"cherry"}) {
 		t.Fatalf("controlled text: %q shown=%v", app.Find("id:input").Text, shown(app))
@@ -268,14 +266,9 @@ func TestAgentQuerySetValueAndClear(t *testing.T) {
 			OnInputValueChange: func(v string, _ *primitive.Details) { text = v },
 			View:               core.View{Label: "Fruit", Children: parts()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Post(func() {
-		c := bridge.Snapshot()[0]
-		if c.Label != "Fruit" || len(c.Items) != len(fruits) || c.State["open"] != false ||
-			!slices.Equal(c.Actions, []string{"clear", "setValue", "toggle"}) {
-			t.Fatalf("snapshot = %+v", c)
-		}
 		q := bridge.Query(agent.QueryParams{Within: "Fruit", Text: "b", Limit: 1})
 		if len(q.Items) != 1 || q.Items[0].Value != "banana" || !q.Items[0].Disabled || q.More != 1 {
 			t.Fatalf("query = %+v", q)
@@ -318,7 +311,7 @@ func TestAgentMultipleSetValue(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return combobox.Root[string]{Items: fruits, Multiple: true, View: core.View{Label: "Fruit", Children: parts()}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Post(func() {
 		res := bridge.Act(context.Background(), []agent.Step{
 			{Ref: "Fruit", Action: "setValue", Args: []any{[]any{"apple", "Cherry"}}},
@@ -349,7 +342,7 @@ func TestOutsidePressBlurAndDisabled(t *testing.T) {
 				View:         core.View{Label: "Fruit", Disabled: disabled.Get, Children: parts()},
 			},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Type("id:input", "a")
 	app.Press("id:outside")
@@ -376,16 +369,27 @@ func TestOutsidePressBlurAndDisabled(t *testing.T) {
 	}
 }
 
-func TestAgentReadyContract(t *testing.T) {
+func TestPatternAndAgentReady(t *testing.T) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return agent.Confirm{Message: "Change the fruit?", Children: []core.Node{
 			combobox.Root[string]{Items: fruits, View: core.View{Label: "Fruit", Children: parts()}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
+	contract.CheckPattern(t, app, contract.PatternCombobox, contract.PatternOptions{
+		Trigger:  "id:input",
+		Content:  "id:content",
+		Items:    []string{"id:opt-apple", "id:opt-apricot", "id:opt-banana", "id:opt-blueberry", "id:opt-cherry"},
+		Disabled: []string{"id:opt-banana"},
+	})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Fruit"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Fruit", Kind: "combobox", State: map[string]any{"value": "apple", "open": false},
+			Actions: []string{"clear", "setValue", "toggle"},
+			Items:   []string{"apple", "apricot", "banana", "blueberry", "cherry"},
+		}},
 		ConfirmSteps: []agent.Step{
 			{Ref: "Fruit", Action: "setValue", Args: []any{"apple"}},
 			{Ref: "Fruit", Action: "clear"},

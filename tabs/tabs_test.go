@@ -15,8 +15,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/tabs"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func tab(value, label string, disabled bool) core.Node {
 	v := core.View{TestID: "t-" + value, Label: label, Children: []core.Node{core.Text{Content: label}}}
 	if disabled {
@@ -50,7 +48,7 @@ func TestTabsPatternRTLAndAgent(t *testing.T) {
 				panel("security", false, nsgoui.Switch{TestID: "2fa", Label: "Two-factor auth", Checked: twoFA.Get, OnChange: twoFA.Set}),
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if r := app.Find("id:list").Props.Role; r != core.RoleTabList {
 		t.Fatalf("list role = %v", r)
@@ -71,28 +69,24 @@ func TestTabsPatternRTLAndAgent(t *testing.T) {
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Settings", "Rename"},
 		HiddenLabels:   []string{"Two-factor auth"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Settings", Kind: "tabs", State: map[string]any{"value": "general"},
+			Actions: []string{"setValue"}, Items: []string{"general", "billing", "security"},
+		}},
+		Reveals: []contract.RevealCheck{{
+			Step:  agent.Step{Ref: "Two-factor auth", Action: "setChecked", Args: []any{true}},
+			Shown: []string{"id:p-security"},
+		}},
 	})
+	if !twoFA.GetUntracked() || !app.Find("id:t-security").Props.Selected {
+		t.Fatal("acting inside the inactive panel should select its tab")
+	}
 
 	app.Post(func() {
-		var tc agent.Component
-		for _, c := range bridge.Snapshot() {
-			if c.Component == "tabs" {
-				tc = c
-			}
-		}
-		if tc.State["value"] != "general" || len(tc.Items) != 3 || !tc.Items[1].Disabled || tc.Items[2].Label != "Security" {
+		if tc := bridge.Snapshot()[0]; !tc.Items[1].Disabled || tc.Items[2].Label != "Security" {
 			t.Fatalf("tabs component = %+v", tc)
 		}
-
-		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Two-factor auth", Action: "setChecked", Args: []any{true}}})
-		if !res.OK || !twoFA.GetUntracked() {
-			t.Fatalf("act inside inactive panel: %+v", res)
-		}
-		if len(res.Changes) == 0 || res.Changes[0].Component != "tabs" || res.Changes[0].After != "security" || res.Changes[0].Source != "agent" {
-			t.Fatalf("reveal change = %+v", res.Changes)
-		}
-
-		res = bridge.Act(context.Background(), []agent.Step{{Ref: "Settings", Action: "setValue", Args: []any{"billing"}}})
+		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Settings", Action: "setValue", Args: []any{"billing"}}})
 		if res.OK {
 			t.Fatal("disabled tab selected by agent")
 		}
@@ -132,7 +126,7 @@ func TestTabsControlledCancelAndManual(t *testing.T) {
 				panel("b", true, core.Text{Content: "B body"}),
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	mounted := func(sel string) bool { return len(app.QueryMounted(sel)) > 0 }
 	if !mounted("id:p-a") || mounted("id:p-b") {
@@ -179,7 +173,7 @@ func TestTabsVerticalAutomaticAndDisabledRoot(t *testing.T) {
 				tabs.List{View: core.View{Children: []core.Node{tab("a", "A", false), tab("b", "B", false)}}},
 			}},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Focus("id:t-a")
 	app.Key("right")
@@ -218,7 +212,7 @@ func TestTabsNestedReveal(t *testing.T) {
 			panel("a", false),
 			panel("b", false, inner),
 		}}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Post(func() {
 		for _, c := range bridge.Snapshot() {
