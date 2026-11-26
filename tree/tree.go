@@ -441,11 +441,14 @@ func (s *state[K]) typeahead(n *node[K], ev core.KeyEvent) bool {
 	return true
 }
 
-// canDrop keeps an item from being dropped on itself or inside its own
-// descendants.
+// canDrop keeps an item from being dropped on itself, inside its own
+// descendants or inside a disabled item, which cannot expand to show it.
 func (s *state[K]) canDrop(from K, to behavior.DropTarget[K]) bool {
 	n, t := s.node(from), s.node(to.Key)
-	return n != nil && t != nil && t != n && !t.within(n)
+	if n == nil || t == nil || t == n || t.within(n) {
+		return false
+	}
+	return to.Position != behavior.DropInside || !core.Untracked(s.cx, t.disabled)
 }
 
 // resolve returns where dropping n at to puts it.
@@ -484,7 +487,7 @@ func (s *state[K]) inPlace(n *node[K], m Move[K]) bool {
 }
 
 // targets lists the places the keyboard moves from through, in the order
-// they show: before each visible item, inside each collapsed one or leaf,
+// they show: before each visible item, inside each collapsed enabled one or leaf,
 // and after the last child of each level, leaving out from's descendants
 // and the places equal to its own.
 func (s *state[K]) targets(from K) ([]behavior.DropTarget[K], int) {
@@ -497,7 +500,7 @@ func (s *state[K]) targets(from K) ([]behavior.DropTarget[K], int) {
 	start := 0
 	add := func(key K, pos behavior.DropPosition) {
 		t := behavior.DropTarget[K]{Key: key, Position: pos}
-		if m, ok := s.resolve(n, t); ok && !s.inPlace(n, m) {
+		if m, ok := s.resolve(n, t); ok && !s.inPlace(n, m) && s.canDrop(from, t) {
 			out = append(out, t)
 		}
 	}
