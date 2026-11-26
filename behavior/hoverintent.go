@@ -257,9 +257,13 @@ func (h *HoverIntent) Focus() {
 }
 
 // Blur reports keyboard focus leaving the trigger, which closes a popup the
-// pointer is not on.
+// pointer is not on and, the pointer elsewhere, lets hover open it again
+// after Escape.
 func (h *HoverIntent) Blur() {
 	h.focused = false
+	if !h.onTrigger {
+		h.suppressed = false
+	}
 	if h.focus && !h.onTrigger && !h.onContent {
 		h.Set(false, ReasonFocus)
 	}

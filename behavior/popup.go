@@ -35,6 +35,8 @@ const (
 	// presses and repeats.
 	ReasonIncrementPress
 	ReasonDecrementPress
+	// ReasonTimeout is a close a timer asked for, as a toast's.
+	ReasonTimeout
 )
 
 func (r Reason) String() string {
@@ -42,7 +44,7 @@ func (r Reason) String() string {
 		"", "triggerPress", "pressOutside", "backdropPress", "cancel",
 		"select", "hover", "longPress", "contextMenu", "swipe",
 		"focus", "inputChange", "programmatic", "drag", "keyboard", "wheel",
-		"paste", "blur", "incrementPress", "decrementPress",
+		"paste", "blur", "incrementPress", "decrementPress", "timeout",
 	}
 	if int(r) < len(names) {
 		return names[r]

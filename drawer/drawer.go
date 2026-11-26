@@ -1,0 +1,191 @@
+// Package drawer is a headless modal panel that slides in from a side of the
+// app: a Trigger opens the Content against the Side it names, over a
+// Backdrop, and Escape, a Backdrop press or a Close part closes it. While it
+// is open focus stays inside the panel and returns to the trigger as it
+// closes. The start and end sides follow the layout direction, so they
+// mirror in right-to-left layouts.
+//
+//	drawer.Root{Label: "Settings", Children: []core.Node{
+//		drawer.Trigger{View: core.View{Children: []core.Node{core.Text{Content: "Settings"}}}},
+//		drawer.Backdrop{View: core.View{Class: "bg-black/40"}},
+//		drawer.Content{Side: drawer.SideEnd, View: core.View{Class: "w-80", Children: []core.Node{
+//			drawer.Title{View: core.View{Children: []core.Node{core.Text{Content: "Settings"}}}},
+//			drawer.Close{View: core.View{Children: []core.Node{core.Text{Content: "Done"}}}},
+//		}}},
+//	}}
+//
+// Agents see a "drawer" component with an "open" state and the "setOpen",
+// "open", "close" and "toggle" actions; acting on a component inside the
+// closed drawer opens it first (Reveals).
+package drawer
+
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/internal/overlay"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+// Side is the edge of the app a drawer's panel lies against.
+type Side uint8
+
+const (
+	// SideEnd is the trailing edge: the right in left-to-right layouts and
+	// the left in right-to-left ones. It is the default.
+	SideEnd Side = iota
+	// SideStart is the leading edge: the left in left-to-right layouts and
+	// the right in right-to-left ones.
+	SideStart
+	SideTop
+	SideBottom
+)
+
+// String returns "end", "start", "top" or "bottom".
+func (s Side) String() string {
+	switch s {
+	case SideStart:
+		return "start"
+	case SideTop:
+		return "top"
+	case SideBottom:
+		return "bottom"
+	}
+	return "end"
+}
+
+type root struct {
+	*overlay.Root
+	panel *core.Ref
+}
+
+var rootKey = core.NewKey[*root]("nsgo-ui/drawer.root", nil)
+
+func use(cx *core.Scope) *root {
+	r := rootKey.Use(cx)
+	if r == nil {
+		panic("drawer: part rendered outside drawer.Root")
+	}
+	return r
+}
+
+// Root owns the drawer's open state and agent registration. It renders its
+// Children without an element of its own.
+type Root struct {
+	// Open makes the drawer controlled; OnOpenChange then stores changes.
+	Open         func() bool
+	DefaultOpen  bool
+	OnOpenChange func(open bool, details *primitive.Details)
+	// Label names the drawer for agents.
+	Label     string
+	LabelFunc func() string
+	// NoCloseOnEscape and NoCloseOnBackdropPress keep the drawer open on
+	// those.
+	NoCloseOnEscape        bool
+	NoCloseOnBackdropPress bool
+	// InitialFocus returns the Ref focused as the drawer opens; the panel
+	// itself by default.
+	InitialFocus func() *core.Ref
+	Children     []core.Node
+}
+
+// Render implements core.Node.
+func (d Root) Render(cx *core.Scope) core.Node {
+	r := &root{panel: new(core.Ref)}
+	initial := d.InitialFocus
+	if initial == nil {
+		initial = func() *core.Ref { return r.panel }
+	}
+	r.Root = overlay.New(cx, overlay.Options{
+		Kind:                  "drawer",
+		Label:                 d.Label,
+		LabelFunc:             d.LabelFunc,
+		Open:                  d.Open,
+		DefaultOpen:           d.DefaultOpen,
+		OnOpenChange:          d.OnOpenChange,
+		Modal:                 true,
+		NoCloseOnEscape:       d.NoCloseOnEscape,
+		NoCloseOnOutsidePress: d.NoCloseOnBackdropPress,
+		InitialFocus:          initial,
+	})
+	rootKey.Provide(cx, r)
+	return core.Group(d.Children)
+}
+
+// Trigger is the button that opens and closes the drawer.
+type Trigger struct{ View core.View }
+
+// Render implements core.Node.
+func (t Trigger) Render(cx *core.Scope) core.Node { return use(cx).Trigger(t.View) }
+
+// Backdrop covers the app behind the open drawer; pressing it closes the
+// drawer unless Root.NoCloseOnBackdropPress. Place it before Content.
+type Backdrop struct{ View core.View }
+
+// Render implements core.Node.
+func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(b.View) }
+
+// Content is the drawer panel, laid against Side in a layer over the app
+// that lets presses around it through to the Backdrop. The panel spans the
+// side's length; its View sets how far it reaches in. It stays mounted,
+// hidden, while the drawer is closed.
+type Content struct {
+	View core.View
+	Side Side
+	// LayerStyle styles the layer holding the panel over its default, which
+	// covers the app and lays the panel against Side.
+	LayerStyle core.Style
+}
+
+// Render implements core.Node.
+func (c Content) Render(cx *core.Scope) core.Node {
+	r := use(cx)
+	v := c.View
+	if v.Ref == nil {
+		v.Ref = r.panel
+	} else {
+		r.panel = v.Ref
+	}
+	if v.Focusable == nil {
+		v.Focusable = r.Open
+	}
+	return r.Layer(core.Overlay{
+		Style:         layer(c.Side).Merge(c.LayerStyle),
+		PointerEvents: core.PointerEventsBoxNone,
+		Children:      []core.Node{r.Panel(cx, v, core.RoleDialog)},
+	})
+}
+
+// layer lays the panel against side: a row for start and end, which the
+// layout mirrors in right-to-left, a column for top and bottom.
+func layer(side Side) core.Style {
+	s := core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, AlignItems: core.AlignStretch}
+	switch side {
+	case SideStart:
+		s.JustifyContent = core.JustifyStart
+	case SideTop:
+		s.Direction, s.JustifyContent = core.Column, core.JustifyStart
+	case SideBottom:
+		s.Direction = core.Column
+	}
+	return overlay.Cover.Merge(s)
+}
+
+// Title is the heading that names the drawer's panel.
+type Title struct{ View core.View }
+
+// Render implements core.Node.
+func (t Title) Render(cx *core.Scope) core.Node { return use(cx).Title(t.View) }
+
+// Description is the drawer's supporting text.
+type Description struct{ View core.View }
+
+// Render implements core.Node.
+func (d Description) Render(cx *core.Scope) core.Node { return use(cx).Description(d.View) }
+
+// Close is a button that closes the drawer after its own OnPress.
+type Close struct{ View core.View }
+
+// Render implements core.Node.
+func (c Close) Render(cx *core.Scope) core.Node {
+	return use(cx).Close(c.View, behavior.ReasonCancel)
+}
