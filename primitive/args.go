@@ -45,3 +45,25 @@ func ArgFloat(args []any, action string) (float64, error) {
 		return 0, fmt.Errorf("%s argument must be a number", action)
 	}
 }
+
+// ArgStrings returns agent action arguments as strings: either each argument
+// is a string, or the only argument is a list of strings ([]string or []any).
+func ArgStrings(args []any, action string) ([]string, error) {
+	if len(args) == 1 {
+		switch v := args[0].(type) {
+		case []string:
+			return append([]string(nil), v...), nil
+		case []any:
+			args = v
+		}
+	}
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		s, ok := a.(string)
+		if !ok {
+			return nil, fmt.Errorf("%s arguments must be strings", action)
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}

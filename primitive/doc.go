@@ -6,9 +6,11 @@
 //     routes each change request through a cancelable Details carrying its
 //     behavior.Reason and agent.ChangeSource.
 //   - Part binds a component part's Ref, role, label, state and handlers onto
-//     a user-supplied core.View without clobbering the user's own callbacks.
+//     a user-supplied core.View (Bind) or core.Input (BindInput) without
+//     clobbering the user's own callbacks.
 //   - Component registers the control with the agent.Bridge active on its
-//     scope (a no-op when none is mounted), exposes State values, Items,
+//     scope (a no-op when none is mounted), exposes State values (as they
+//     are with Expose, or converted for agents with ExposeAs), Items,
 //     actions and Reveals, and publishes every applied change through
 //     agent.EmitChange.
 //   - Choice wires a string State to a closed set of agent.Items with a
@@ -54,6 +56,9 @@
 //     and read its Reason and Source.
 //   - A package that only provides context to the controls inside it, such
 //     as field, registers no Component of its own.
+//   - A family generic over its key type (listbox, combobox) provides a
+//     non-generic context value, so parts that do not name the key type
+//     still find the Root, and keyed parts assert it to the Root's type.
 //
 // Controls that register agent entries themselves apply FieldOf, so they
 // also work inside fields.
