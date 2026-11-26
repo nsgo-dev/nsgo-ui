@@ -7,7 +7,7 @@ import "github.com/nsgo-dev/nsgo/core"
 //
 //   - Ref, Role, Label, LabelFunc, LabelledBy and TestID are defaults the
 //     caller's own values override.
-//   - Selected, Checked, Expanded and SelectionItem are owned by the
+//   - Selected, Checked, Pressed, Expanded and SelectionItem are owned by the
 //     component and replace the caller's.
 //   - Description is a default the caller's AccessibilityDescription or
 //     AccessibilityDescriptionFunc overrides.
@@ -20,18 +20,20 @@ import "github.com/nsgo-dev/nsgo/core"
 //     caller's. OnKeyDown runs the caller's first; when it consumes the key
 //     the part's is skipped.
 type Part struct {
-	Ref           *core.Ref
-	Role          core.Role
-	Label         string
-	LabelFunc     func() string
-	LabelledBy    []*core.Ref
-	TestID        string
-	Description   func() string
-	Disabled      func() bool
-	Invalid       func() bool
-	Hidden        func() bool
-	Selected      func() bool
-	Checked       func() bool
+	Ref         *core.Ref
+	Role        core.Role
+	Label       string
+	LabelFunc   func() string
+	LabelledBy  []*core.Ref
+	TestID      string
+	Description func() string
+	Disabled    func() bool
+	Invalid     func() bool
+	Hidden      func() bool
+	Selected    func() bool
+	Checked     func() bool
+	// Pressed reports a toggle button that is on.
+	Pressed       func() bool
 	Expanded      func() bool
 	ShowsExpanded bool
 	// SelectionItem marks the part as an item of a selectable collection.
@@ -73,6 +75,9 @@ func (p Part) Bind(v core.View) core.View {
 	}
 	if p.Checked != nil {
 		v.Checked = p.Checked
+	}
+	if p.Pressed != nil {
+		v.Pressed = p.Pressed
 	}
 	if p.Expanded != nil {
 		v.Expanded = p.Expanded

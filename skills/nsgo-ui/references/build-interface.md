@@ -23,6 +23,8 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `field` | `Root` > `Label`, control, `Description`, `Error` | `Label`, `Description`, `Error` (or `…Func`), `Invalid`, `Required`, `Disabled` on Root | none of its own: the nested control is named by `Label` and gains `required`/`invalid` |
 | `tabs` | `Root` > `List` > `Tab`; `Root` > `Panel` | `Value`/`DefaultValue string`, `Orientation`, `Manual` | `value`, tabs as items / `setValue` |
 | `radiogroup` | `Root` > `Item` | `Value`/`DefaultValue string` | `value`, items / `setValue` |
+| `segmented` | `Root` > `Item` | `Value`/`DefaultValue string`, `Orientation` | `value`, `orientation`, items / `setValue` (cannot clear) |
+| `toggle` | `Root`; `Group` > `Item` | `Pressed`/`DefaultPressed bool`; Group `Value`/`DefaultValue []string`, `Multiple`, `Orientation` | `toggle`: `pressed` / `toggle`, `setPressed`; `togglegroup`: `value`, items / `setValue` (values) |
 | `toolbar` | `Root` > `Item` | `Orientation` | its label becomes a section; an `Item` with `OnPress` is a `button` |
 | `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool` | `open` / `setOpen`, `open`, `close`, `toggle` |
 | `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
@@ -34,6 +36,10 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `combobox` | `Root[K]{Items}` > `Input`, `Trigger`, `Content` > `Empty`, `List[K]{Row}` > `Option[K]` | `Value []K`, `InputValue`, `Open`, `Multiple`, `Filter`, `AutoHighlight` | `value`, `inputValue`, `open`, items / `setValue`, `toggle`, `clear` |
 | `tree` | `Root[K]` > `Item[K]{Value}` > `Toggle`, `Group` > `Item[K]` ... | `Value`/`DefaultValue []K`, `Multiple`, `Expanded`/`DefaultExpanded []K`, `OnMove`, `Scroll`, `Format` | `value`, `expanded`, items / `setValue`, `toggle`, `clear`, `expand`, `collapse`, `move` (with `OnMove`) |
 | `command` | `Root` > `Input`, `List` > `Empty`, `Group` > `Item{Value, Keywords, OnSelect}`; `Dialog{Shortcut}` holds `dialog` parts with a `Root` in `dialog.Content` | `Value` (highlight), `Query`, `FilterMode`, `OnSelect`; `Dialog`: `Open`, `Shortcut` (`mod+k`), `NoCloseOnSelect` | `query`, `value`, every command as items / `run` (value, label or `Group > Label`; works while the `Dialog` is closed) |
+| `progress` | `Root` > `Indicator`, `Value` | `Value func() float64` (nil or NaN: indeterminate), `Max`, `ValueText` | `value`, `max`, `valueText`, `indeterminate`, `status` / none |
+| `meter` | `Root` > `Indicator`, `Value` | `Value func() float64`, `Min`, `Max`, `Low`/`High`/`Optimum *float64`, `ValueText` | `value`, `min`, `max`, `low`, `high`, `optimum`, `valueText`, `level` / none |
+| `pagination` | `Root` > `First`, `Previous`, `Pages{Item}` > `Page{Page}`, `Ellipsis`, `Next`, `Last` | `Page`/`DefaultPage int`, `Count func() int`, `Siblings`, `Boundaries` | `page`, `count` / `setPage` (number), `next`, `previous` |
+| `separator` | `Root` | `Orientation`, `Decorative` | not registered |
 
 ## A settings screen
 
@@ -158,5 +164,7 @@ func Pickers(cx *core.Scope) core.Node {
 - `tree.OnMove` reports `Move{Key, Target, Parent, HasParent, Index}` and the app moves its data; the Index counts the new parent's other children. With `OnMove` set, Space on an item picks it up for a keyboard drag, so a multiple tree toggles with Enter. Give each `Item` a `View.Label`: its children are inside it.
 - `combobox.Content` is mounted only while open. `combobox.Input`'s `Value` belongs to the Root: use `InputValue`/`OnInputValueChange`.
 - `Panel.Lazy` and `Content.Lazy` unmount closed content, so agents can no longer reveal it. Use them only for expensive content agents never need.
+- `progress`, `meter` and `separator` draw nothing themselves: style `Indicator` (its width is set to the filled percent) and the line. Agents only read progress and meter.
+- `pagination.Pages.Item` returns a `Page` or an `Ellipsis` per `behavior.PageItem`; `Siblings`/`Boundaries` of 0 mean 1, negative none.
 - `toolbar.Root`'s label becomes a section, so its items are addressed as `"Formatting > Bold"`.
 - Use `TestID` on parts you will select in tests (`"id:<TestID>"`).
