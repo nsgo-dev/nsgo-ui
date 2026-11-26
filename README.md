@@ -16,6 +16,17 @@ Composable UI behaviors, headless primitives, an in-process semantic agent bridg
 - **`contract`** (`github.com/oneo-me/nsgo-ui/contract`): Headless verification helpers over `nsgo/nsgotest` — `CheckPattern` for every v0.1 pattern (tabs, radio group, toolbar, switch, checkbox, disclosure, accordion, dialog, alert dialog, popover, menu, listbox, combobox), `CheckRTL` (mirrored arrow keys and layout), `CheckAgentReady` (names, component shapes, secrets, hidden subtrees, confirmation and `Reveals`), `CheckFocus` and the `Desktop` test environment.
 - **`examples/playground`**: A workspace showing every v0.1 headless component, a custom `Segmented` control assembled from `behavior` and `primitive`, and an Agent Console running `Snapshot`, `Query` (`Within`), `Act`, `Reveals`, `Confirm`, `Secret` and `Hidden` scenarios.
 
+## Agent skill
+
+[`skills/nsgo-ui/`](skills/nsgo-ui/SKILL.md) is a skill for AI coding agents. It ships with the module. `SKILL.md` helps an agent pick shipped components or assemble custom ones from `behavior` + `primitive`, lists the conventions and ends with a verification checklist. `references/` holds focused pages the agent reads when a task needs them:
+
+- [Build an interface](skills/nsgo-ui/references/build-interface.md): components, parts and agent actions.
+- [Create a component](skills/nsgo-ui/references/create-component.md): custom controls on `behavior` + `primitive`.
+- [Make an app agent-ready](skills/nsgo-ui/references/agent-ready.md): `agent.Bridge`, safety wrappers, MCP and LLM tools.
+- [Test with contract](skills/nsgo-ui/references/testing.md): `CheckPattern`, `CheckRTL` and `CheckAgentReady`.
+
+Copy the directory into your agent's skills folder, for example `.claude/skills/nsgo-ui`. Its Go snippets are code from `internal/skilldocs` tests, so `go tool nsgo test ./...` compiles and runs them.
+
 ## Documentation
 
 - [Requirements](docs/requirements.md)
