@@ -2,7 +2,7 @@
 
 遵循「先打牢底层原语与组装形状，再扩展组件矩阵」的节奏，每个阶段均以测试全绿和 Playground 实测为交付标准。
 
-## Phase 1 — v0.1：核心底座与首版闭环
+## Phase 1 — v0.1：核心底座与首版闭环（已完成）
 
 目标：打通「原语组装 + 首批高频无头组件 + Agent 运行时与技能文档 + 契约测试」完整闭环。
 
@@ -23,13 +23,14 @@
    - 编写 `skills/nsgo-ui/`（`SKILL.md` 及分主题参考文档）。
    - 更新 `examples/playground`，覆盖首批无头组件与自定义组装范例。
 
-## Phase 2 — v0.2：扩展行为与常用组件矩阵
+## Phase 2 — v0.2：扩展行为与常用组件矩阵（已完成）
 
 目标：覆盖绝大多数桌面与移动应用的日常交互组件。
 
 - **行为原语扩展**：拖拽排序（`DragDrop`）、数值步进与格式化（`Number` / `Range`）、直接操作与手势控制、列表过滤与分页辅助。
 - **无头组件扩展**：`Command`（命令面板）、`Tooltip`、`HoverCard`、`Toggle`、`SegmentedControl`、`Drawer`、`Toast`、`Tree`、`Progress`、`Meter`、`NumberInput`、`PasswordInput`、`OTPInput`、`TokenInput`、`Pagination`、`Separator`。
 - **测试与技能同步**：为每个新增组件补充 `contract` 校验与 `skills/nsgo-ui/` 按需文档页。
+- **收尾**：`drawer` 与 `toast` 经 `Swipe` 滑动关闭；Playground 展示全部新增组件与对应的 Agent Console 场景。
 
 ## Phase 3 — v0.3+：高级复合组件与生态完善
 
