@@ -71,6 +71,75 @@ const (
 	// opens Content listing RoleOption Items, Escape closes it with focus
 	// kept in the input, and pressing an option selects it.
 	PatternCombobox
+	// PatternToggleButton verifies a RoleButton (Selector) whose press,
+	// Space and Enter flip its Pressed state.
+	PatternToggleButton
+	// PatternToggleGroup verifies a RoleGroup (Selector) of RoleButton
+	// Items behind a single Tab stop: arrow keys and Home/End move the
+	// focus without pressing, skipping disabled items, and Enter flips the
+	// focused item.
+	PatternToggleGroup
+	// PatternSegmented verifies a RoleRadioGroup (Selector) of RoleRadio
+	// Items behind a single Tab stop on the selected one: arrow keys and
+	// Home/End move the focus and the selection together, skipping
+	// disabled items, and pressing the selected item keeps it.
+	PatternSegmented
+	// PatternProgress verifies a RoleProgressBar (Selector) that takes no
+	// focus and reports a range whose value, unless indeterminate, lies
+	// inside it, with a value text.
+	PatternProgress
+	// PatternMeter verifies PatternProgress for a meter, which always has a
+	// value.
+	PatternMeter
+	// PatternPagination verifies a RoleNavigation (Selector) whose page
+	// buttons, Items from page 1 on, are each a Tab stop with exactly one
+	// Selected as the current page; pressing a page selects it, Next and
+	// Previous step through them and Previous is disabled on page 1.
+	PatternPagination
+	// PatternSpinButton verifies a RoleSpinButton input (Selector) with a
+	// finite range: Home and End go to its bounds and Up and Down step
+	// inside it, as do the optional Next (increment) and Previous
+	// (decrement) buttons.
+	PatternSpinButton
+	// PatternOTP verifies one-time code slots (Items) that start empty:
+	// focusing a slot past the code moves to the first empty one, typing
+	// fills a slot and moves on, Backspace on an empty slot clears the one
+	// before, and Left moves back between filled slots. It leaves the
+	// slots filled with Text's characters ("1234…" by default).
+	PatternOTP
+	// PatternTokenInput verifies a token input: its text input (Trigger)
+	// commits Text ("token" by default) on Enter as a new RoleOption inside
+	// the RoleListbox Content, and Backspace in the empty input selects
+	// the last token and then removes it, the focus staying in the input.
+	PatternTokenInput
+	// PatternTooltip verifies a tooltip: its Trigger, described by the
+	// tooltip, shows Content on focus without losing focus, Escape hides
+	// it, and resting the pointer on the Trigger shows it until the
+	// pointer leaves.
+	PatternTooltip
+	// PatternHoverCard verifies PatternTooltip for a RoleGroup card that
+	// does not describe its Trigger.
+	PatternHoverCard
+	// PatternDrawer verifies PatternDialog for a drawer, whose Content
+	// also closes when swiped toward the side it lies against.
+	PatternDrawer
+	// PatternToastRegion verifies a RoleRegion (Selector) of RoleStatus
+	// toasts (Items, oldest first): the Shortcut (F6 by default) focuses
+	// the newest, and the toasts stay while focus is inside the region.
+	PatternToastRegion
+	// PatternCommand verifies a command palette: a RoleCombobox input
+	// (Trigger) keeping the focus while Down, Up, Home and End move the
+	// highlighted (Selected) RoleOption among Items inside the RoleListbox
+	// Content, skipping disabled ones, and typing an item's label
+	// highlights it.
+	PatternCommand
+	// PatternTree verifies a RoleTree (Selector) whose top-level
+	// RoleTreeItem Items, the first a collapsed branch, form one Tab stop:
+	// Up/Down/Home/End move between them, Right expands the branch and
+	// enters it, Left goes back and collapses it. With Reorder, Space
+	// picks the focused item up, Escape puts it back, and Down then Enter
+	// moves it, keeping the focus on it.
+	PatternTree
 )
 
 var patternNames = map[Pattern]string{
@@ -87,6 +156,22 @@ var patternNames = map[Pattern]string{
 	PatternMenu:        "menu",
 	PatternListbox:     "listbox",
 	PatternCombobox:    "combobox",
+
+	PatternToggleButton: "togglebutton",
+	PatternToggleGroup:  "togglegroup",
+	PatternSegmented:    "segmented",
+	PatternProgress:     "progress",
+	PatternMeter:        "meter",
+	PatternPagination:   "pagination",
+	PatternSpinButton:   "spinbutton",
+	PatternOTP:          "otp",
+	PatternTokenInput:   "tokeninput",
+	PatternTooltip:      "tooltip",
+	PatternHoverCard:    "hovercard",
+	PatternDrawer:       "drawer",
+	PatternToastRegion:  "toastregion",
+	PatternCommand:      "command",
+	PatternTree:         "tree",
 }
 
 // String returns the pattern's lower-case name.
@@ -117,6 +202,21 @@ type PatternOptions struct {
 	ForwardKey string
 	// BackwardKey overrides the backward arrow key ("left" or "up").
 	BackwardKey string
+	// Next and Previous locate a pagination's Next and Previous buttons,
+	// or a spin button's increment and decrement buttons.
+	Next     string
+	Previous string
+	// Text is what PatternOTP and PatternTokenInput type, a value the
+	// component accepts.
+	Text string
+	// Shortcut is the key PatternToastRegion presses to reach the toasts;
+	// "f6" when empty.
+	Shortcut string
+	// Reorder makes PatternTree verify keyboard drag reordering too.
+	Reorder bool
+	// LayoutOnly makes CheckRTL verify the mirrored layout without arrow
+	// keys, for components whose items are each a Tab stop.
+	LayoutOnly bool
 	// BaseEnv optionally supplies the desktop environment used by CheckRTL when
 	// toggling RTL on and off; defaults to macOS desktop.
 	BaseEnv core.Environment
@@ -211,6 +311,34 @@ func CheckPattern(t testing.TB, app *nsgotest.App, pattern Pattern, opts Pattern
 		checkListbox(t, app, opts)
 	case PatternCombobox:
 		checkCombobox(t, app, opts)
+	case PatternToggleButton:
+		checkToggleButton(t, app, opts)
+	case PatternToggleGroup:
+		checkToggleGroup(t, app, opts)
+	case PatternSegmented:
+		checkSegmented(t, app, opts)
+	case PatternProgress, PatternMeter:
+		checkRange(t, app, pattern, opts)
+	case PatternPagination:
+		checkPagination(t, app, opts)
+	case PatternSpinButton:
+		checkSpinButton(t, app, opts)
+	case PatternOTP:
+		checkOTP(t, app, opts)
+	case PatternTokenInput:
+		checkTokenInput(t, app, opts)
+	case PatternTooltip:
+		checkHoverOverlay(t, app, pattern, opts)
+	case PatternHoverCard:
+		checkHoverOverlay(t, app, pattern, opts)
+	case PatternDrawer:
+		checkDrawer(t, app, opts)
+	case PatternToastRegion:
+		checkToastRegion(t, app, opts)
+	case PatternCommand:
+		checkCommand(t, app, opts)
+	case PatternTree:
+		checkTree(t, app, opts)
 	default:
 		t.Fatalf("contract.CheckPattern: unknown pattern %d", pattern)
 	}
@@ -525,22 +653,36 @@ func checkCombobox(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 
 // CheckRTL switches app to RTL layout, verifies the horizontal items in
 // opts.Items lay out mirrored and Left moves focus forward across them
-// (mirroring LTR Right), and restores LTR before returning.
+// (mirroring LTR Right), and restores LTR before returning. With
+// LayoutOnly it verifies the layout alone. With Content and no Items it
+// verifies that the shown Content, such as a drawer's panel against its
+// start or end side or a tooltip beside its trigger, mirrors across the
+// window.
 func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	t.Helper()
 	enabled := opts.enabled()
-	if len(enabled) < 2 {
+	side := opts.Content != "" && len(opts.Items) == 0
+	if !side && len(enabled) < 2 {
 		t.Fatalf("CheckRTL: need at least 2 enabled items, got %d", len(enabled))
 	}
 	env := opts.BaseEnv
 	if env.OS == "" && env.Idiom == 0 {
 		env = desktopEnv
 	}
-	startIdx := firstFocusable(app, enabled)
-	nextIdx := (startIdx + 1) % len(enabled)
-
-	first, second := enabled[0], enabled[1]
-	ltrFirst := app.Find(first).Frame.Origin.X < app.Find(second).Frame.Origin.X
+	var ltrX, ltrW, winW core.Points
+	if side {
+		if !app.Exists(opts.Content) {
+			t.Fatalf("CheckRTL: %q must be shown", opts.Content)
+		}
+		v := app.Find(opts.Content)
+		ltrX, ltrW, winW = windowX(v), v.Frame.Size.Width, windowWidth(v)
+	}
+	var first, second string
+	var ltrFirst bool
+	if !side {
+		first, second = enabled[0], enabled[1]
+		ltrFirst = app.Find(first).Frame.Origin.X < app.Find(second).Frame.Origin.X
+	}
 
 	rtlEnv := env
 	rtlEnv.RTL = true
@@ -551,10 +693,22 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 		app.SetEnvironment(ltrEnv)
 	}()
 
+	if side {
+		v := app.Find(opts.Content)
+		if x, want := windowX(v), winW-ltrX-ltrW; abs(x-want) > 0.5 || v.Frame.Size.Width != ltrW {
+			t.Errorf("CheckRTL: %q at x %v width %v in RTL, want x %v width %v", opts.Content, x, v.Frame.Size.Width, want, ltrW)
+		}
+		return
+	}
 	if a, b := app.Find(first), app.Find(second); ltrFirst && a.Parent == b.Parent && !(a.Frame.Origin.X > b.Frame.Origin.X) {
 		t.Errorf("CheckRTL: %q should lay out right of %q in RTL (x %v vs %v)", first, second, a.Frame.Origin.X, b.Frame.Origin.X)
 	}
+	if opts.LayoutOnly {
+		return
+	}
 
+	startIdx := firstFocusable(app, enabled)
+	nextIdx := (startIdx + 1) % len(enabled)
 	app.Focus(enabled[startIdx])
 	if !app.Find(enabled[startIdx]).Focused {
 		t.Errorf("CheckRTL: expected %q focused", enabled[startIdx])
@@ -567,6 +721,31 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	if !app.Find(enabled[startIdx]).Focused {
 		t.Errorf("CheckRTL: expected Right in RTL to move focus back to %q", enabled[startIdx])
 	}
+}
+
+// windowX is v's left edge in the window, its frames being relative to
+// their parents'.
+func windowX(v *nsgotest.View) core.Points {
+	var x core.Points
+	for ; v != nil; v = v.Parent {
+		x += v.Frame.Origin.X
+	}
+	return x
+}
+
+// windowWidth is the width of the outermost view holding v.
+func windowWidth(v *nsgotest.View) core.Points {
+	for v.Parent != nil {
+		v = v.Parent
+	}
+	return v.Frame.Size.Width
+}
+
+func abs(v core.Points) core.Points {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // ComponentCheck describes a component an agent must see, as

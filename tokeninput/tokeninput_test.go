@@ -197,6 +197,15 @@ func TestPressTokenAndRemove(t *testing.T) {
 	}
 }
 
+func TestTokenInputPattern(t *testing.T) {
+	h := start(t, tokeninput.Root{DefaultValue: []string{"go", "zig"}})
+	contract.CheckPattern(t, h.app, contract.PatternTokenInput, contract.PatternOptions{Trigger: "id:input", Content: "id:list", Text: "rust"})
+	h.want(t, "go", "zig")
+	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
+		Components: []contract.ComponentCheck{{Ref: "Tags", Kind: "tokeninput", State: map[string]any{"value": []string{"go", "zig"}}}},
+	})
+}
+
 func TestAgent(t *testing.T) {
 	h := start(t, tokeninput.Root{
 		DefaultValue: []string{"go"},
