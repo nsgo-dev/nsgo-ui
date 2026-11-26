@@ -20,6 +20,10 @@
 //     and an OnReveal handler finds the pane holding a target with Contains.
 //   - Orientation maps a component's horizontal or vertical layout to the
 //     behavior.Axis its RovingFocus group moves along.
+//   - FieldContext carries a form field's label, description, error and
+//     invalid, required and disabled states down the scope (ProvideField,
+//     FieldOf). New and the nsgoui wrappers apply it, so nested controls are
+//     named by the field's label and inherit its states.
 //
 // Everything is owned by the *core.Scope passed to its constructor and is
 // cleaned up with it.
@@ -45,4 +49,9 @@
 //     struct as a plain view and skip its Render.
 //   - Change callbacks take (value, *Details) so callers can Cancel a change
 //     and read its Reason and Source.
+//   - A package that only provides context to the controls inside it, such
+//     as field, registers no Component of its own.
+//
+// Controls that register agent entries themselves apply FieldOf, so they
+// also work inside fields.
 package primitive

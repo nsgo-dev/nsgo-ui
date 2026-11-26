@@ -9,8 +9,10 @@ import "github.com/nsgo-dev/nsgo/core"
 //     caller's own values override.
 //   - Selected, Checked and Expanded are owned by the component and replace
 //     the caller's.
-//   - Disabled and Hidden combine with the caller's: either one returning true
-//     wins.
+//   - Description is a default the caller's AccessibilityDescription or
+//     AccessibilityDescriptionFunc overrides.
+//   - Disabled, Invalid and Hidden combine with the caller's: either one
+//     returning true wins.
 //   - OnPress, OnFocus and OnBlur run the part's handler and then the
 //     caller's. OnKeyDown runs the caller's first; when it consumes the key
 //     the part's is skipped.
@@ -21,7 +23,9 @@ type Part struct {
 	LabelFunc     func() string
 	LabelledBy    []*core.Ref
 	TestID        string
+	Description   func() string
 	Disabled      func() bool
+	Invalid       func() bool
 	Hidden        func() bool
 	Selected      func() bool
 	Checked       func() bool
@@ -47,6 +51,9 @@ func (p Part) Bind(v core.View) core.View {
 	if v.TestID == "" {
 		v.TestID = p.TestID
 	}
+	if v.AccessibilityDescription == "" && v.AccessibilityDescriptionFunc == nil {
+		v.AccessibilityDescriptionFunc = p.Description
+	}
 	if p.Selected != nil {
 		v.Selected = p.Selected
 	}
@@ -58,6 +65,7 @@ func (p Part) Bind(v core.View) core.View {
 	}
 	v.ShowsExpanded = v.ShowsExpanded || p.ShowsExpanded
 	v.Disabled = Any(p.Disabled, v.Disabled)
+	v.Invalid = Any(p.Invalid, v.Invalid)
 	v.AccessibilityElementsHidden = Any(p.Hidden, v.AccessibilityElementsHidden)
 	v.OnPress = Chain(p.OnPress, v.OnPress)
 	v.OnFocus = Chain0(p.OnFocus, v.OnFocus)
