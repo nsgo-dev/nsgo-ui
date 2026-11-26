@@ -19,7 +19,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 ## Pick your path
 
-1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts.
+1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, feedback, the command palette and the tree.
 2. **No shipped component fits** (a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
 3. **Make the app operable by agents** (bridge, safety, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
 4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
