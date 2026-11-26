@@ -10,47 +10,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/primitive"
 )
-
-func argString(args []any, action string) (string, error) {
-	if len(args) == 0 {
-		return "", fmt.Errorf("%s requires a string argument", action)
-	}
-	v, ok := args[0].(string)
-	if !ok {
-		return "", fmt.Errorf("%s argument must be a string", action)
-	}
-	return v, nil
-}
-
-func argBool(args []any, action string) (bool, error) {
-	if len(args) == 0 {
-		return false, fmt.Errorf("%s requires a boolean argument", action)
-	}
-	v, ok := args[0].(bool)
-	if !ok {
-		return false, fmt.Errorf("%s argument must be a boolean", action)
-	}
-	return v, nil
-}
-
-func argFloat(args []any, action string) (float64, error) {
-	if len(args) == 0 {
-		return 0, fmt.Errorf("%s requires a numeric argument", action)
-	}
-	switch v := args[0].(type) {
-	case float64:
-		return v, nil
-	case float32:
-		return float64(v), nil
-	case int:
-		return float64(v), nil
-	case int64:
-		return float64(v), nil
-	default:
-		return 0, fmt.Errorf("%s argument must be a number", action)
-	}
-}
 
 func is(fn func() bool) bool { return fn != nil && fn() }
 
@@ -183,7 +144,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {
-				next, err := argString(args, "setValue")
+				next, err := primitive.ArgString(args, "setValue")
 				if err != nil {
 					return nil, err
 				}
@@ -251,7 +212,7 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
-				next, err := argBool(args, "setChecked")
+				next, err := primitive.ArgBool(args, "setChecked")
 				if err != nil {
 					return nil, err
 				}
@@ -319,7 +280,7 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
-				next, err := argBool(args, "setChecked")
+				next, err := primitive.ArgBool(args, "setChecked")
 				if err != nil {
 					return nil, err
 				}
@@ -396,7 +357,7 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 	us.OnChange = func(v T) { apply(v, "select") }
 	actions := map[string]agent.ActionFunc{
 		"setValue": func(args []any) (any, error) {
-			want, err := argString(args, "setValue")
+			want, err := primitive.ArgString(args, "setValue")
 			if err != nil {
 				return nil, err
 			}
@@ -539,7 +500,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {
-				v, err := argFloat(args, "setValue")
+				v, err := primitive.ArgFloat(args, "setValue")
 				if err != nil {
 					return nil, err
 				}

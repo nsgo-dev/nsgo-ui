@@ -38,6 +38,7 @@ flowchart TD
     Play --> NSGoUI
     Skill -.指导使用.-> NSGoUI
 
+    Controls --> Primitive
     Controls --> Agent
     Controls --> UI
     Components --> Primitive
@@ -58,10 +59,10 @@ flowchart TD
 | 模块 | 路径 | 职责与依赖边界 |
 | --- | --- | --- |
 | 交互行为原语 | `behavior/` | 单一职责的交互控制器（焦点漫游、焦点恢复、前缀输入定位、弹层状态与关闭、二维网格、输入历史、单/多选、折叠披露、快捷键等）。全部绑定 `*core.Scope` 生命周期，**仅依赖 `nsgo/core`**。 |
-| 组件组装内核 | `primitive/` | 提供受控/非受控状态管理、变更详情（原因/来源/取消）、部件（Parts）绑定及 `agent` 自动注册与变更派发，统一内置组件与自定义组件的编写形状。 |
+| 组件组装内核 | `primitive/` | `State[T]`（受控/非受控，`OnChange(value, *Details)` 可 `Cancel`，`Details` 带 `behavior.Reason` 与 `agent.ChangeSource`）、`Part.Bind`（合并部件的 Ref、角色、标签、状态与事件，不覆盖调用方回调）、`Component`（`agent.Register` 自动注册，`Expose` 暴露状态并经 `agent.EmitChange` 派发变更，无 Bridge 时为空操作）与 `Choice`（字符串值 + 封闭选项 + `setValue` 动作），统一内置组件与自定义组件的编写形状。 |
 | 语义运行时 | `agent/` | 基于 `core.NewKey` 在 Scope 树上挂载每图独立的 `Bridge`，提供 `Snapshot`、`Query`、`Act`、`Observe`、`Tools`、`CallTool` 与 `RegisterMCP`；提供 `Section`、`Confirm`、`Secret`、`Hidden` 声明式包装和 `Source` 变更来源追踪。 |
 | 基础控件包装 | 根包 `nsgoui`（`controls.go` 等） | 为 `nsgo/ui` 常用视觉控件（`Button`、`Input`、`Switch`、`Checkbox`、`Select[T]`、`Slider`）提供零入侵的 Agent 语义包装。 |
-| 无头复合组件 | 独立组件包（待组装内核落地时定型） | 无样式、分部件的复合控件（如 `Tabs`、`Dialog`、`Popover`、`Menu`、`Listbox`、`Combobox` 等），全部由 `behavior` + `primitive` 组合实现。 |
+| 无头复合组件 | 每个组件族一个根目录小写包（`tabs/`、`radiogroup/`、`toolbar/`、`collapsible/`、`accordion/`、`field/`、`dialog/`、`popover/`、`menu/`、`listbox/`、`combobox/` 等） | 无样式、分部件的复合控件，全部由 `behavior` + `primitive` 组合实现。约定：`Root` 类型持有用 `primitive.NewState` 创建的状态（字段为 `Value` / `DefaultValue` / `OnValueChange`，披露类为 `Open` / `DefaultOpen` / `OnOpenChange`），并注册一个 `Kind` 为包名的 `primitive.Component`；各部件（`Trigger`、`Panel`、`Item` 等）是独立导出类型，经 `core.NewKey` 上下文读取 `Root`，用 `primitive.Part` 绑定到调用方传入的 `core.View`；变更回调签名统一为 `(value, *primitive.Details)`。 |
 | 契约测试 | `contract/` | 封装在 `nsgo/nsgotest` 之上的无头测试辅助：`CheckPattern`（WAI-ARIA 角色与键盘）、`CheckRTL`（RTL 方向镜像）、`CheckAgentReady`（命名完整性、隐私脱敏、隐藏屏蔽与确认拦截）。 |
 | Agent 技能与演示 | `skills/nsgo-ui/`、`examples/playground/` | `skills/nsgo-ui/` 存放面向 AI Agent 的任务路由与按需参考文档；`examples/playground/` 提供可运行的交互演示与 Agent Console。 |
 
