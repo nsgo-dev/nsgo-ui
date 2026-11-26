@@ -1,0 +1,6 @@
+name: UI SDK Playground
+id: dev.oneo.nsgoui.playground
+version: 0.1.0
+
+dev:
+  target: native
