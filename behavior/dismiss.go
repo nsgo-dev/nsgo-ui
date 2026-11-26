@@ -228,6 +228,23 @@ func (s *LayerStack) inPersistentPoint(pt core.Point) bool {
 	return false
 }
 
+func (s *LayerStack) persistentHoldsFocus() bool {
+	if s == nil {
+		return false
+	}
+	for _, l := range s.layers {
+		if !l.persistent || !l.activeState {
+			continue
+		}
+		for _, ref := range l.refs {
+			if ref != nil && ref.HoldsFocus() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // DismissEscape routes an Escape/Back gesture to the topmost active layer only.
 // It returns true if a layer handled or blocked the event.
 func (s *LayerStack) DismissEscape() bool {
@@ -921,12 +938,13 @@ func (d *Dismiss) BindTrigger(v core.View) core.View {
 
 // containsFocus reports whether focus stays inside the layer for focus
 // containment: in its panel, another of its refs or a child layer, but not
-// on its trigger, which sits outside the panel.
+// on its trigger, which sits outside the panel. Focus in a persistent layer
+// (a toast region) above it counts too, so its shortcut can reach it.
 func (d *Dismiss) containsFocus() bool {
 	if d.trigger != nil && d.trigger.HoldsFocus() && !d.panelHoldsFocus() {
 		return false
 	}
-	return d.panelHoldsFocus() || d.layer.holdsFocusTree()
+	return d.panelHoldsFocus() || d.layer.holdsFocusTree() || d.layer.stack.persistentHoldsFocus()
 }
 
 func (d *Dismiss) panelHoldsFocus() bool {
