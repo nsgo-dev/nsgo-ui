@@ -138,6 +138,25 @@ func (c *Component) Action(name string, fn agent.ActionFunc) { c.actions[name] =
 // with targetID becomes visible.
 func (c *Component) OnReveal(fn func(targetID string) bool) { c.reveals = fn }
 
+// Region marks the components rendered below cx as lying inside c's pane key
+// (a tab panel's value, an accordion item's value, ...), so an OnReveal
+// handler can find the pane holding a target with Contains. While shown
+// returns false agents treat those components as not visible and reveal them
+// before acting. It is a no-op when no agent.Bridge is active.
+func (c *Component) Region(cx *core.Scope, key string, shown func() bool) {
+	if c.id != "" {
+		agent.ProvideRegion(cx, c.regionToken(key), shown)
+	}
+}
+
+// Contains reports whether the component with agent ref targetID was mounted
+// inside c's pane key marked with Region.
+func (c *Component) Contains(key, targetID string) bool {
+	return c.id != "" && agent.InRegion(c.cx, targetID, c.regionToken(key))
+}
+
+func (c *Component) regionToken(key string) string { return c.id + "\x00" + key }
+
 // Emit publishes a semantic change of key to agent observers.
 func (c *Component) Emit(key string, before, after any, d *Details) {
 	ev := agent.ChangeEvent{

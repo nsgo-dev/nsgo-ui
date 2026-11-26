@@ -181,7 +181,7 @@ func (b *Bridge) Snapshot() []Component {
 	out := make([]Component, 0, min(len(recs), b.opts.MaxSnapshot))
 	total := 0
 	for _, rec := range recs {
-		if rec.meta.Hidden || !isVisible(rec.entry) {
+		if rec.meta.Hidden || !isVisible(rec) {
 			continue
 		}
 		total++
@@ -246,7 +246,7 @@ func (b *Bridge) Query(q QueryParams) QueryResult {
 		if kind != "" && strings.ToLower(rec.entry.Kind) != kind {
 			continue
 		}
-		comp := b.describe(rec, !isVisible(rec.entry))
+		comp := b.describe(rec, !isVisible(rec))
 		if needle != "" {
 			hay := strings.ToLower(comp.Label + " " + comp.Section + " " + comp.Component)
 			if !strings.Contains(hay, needle) {
@@ -295,7 +295,7 @@ func (b *Bridge) Act(ctx context.Context, steps []Step) ActResult {
 			return ActResult{OK: false, Changes: changes, Error: actErr}
 		}
 
-		if !isVisible(rec.entry) {
+		if !isVisible(rec) {
 			b.tryReveal(rec.entry.ID)
 		}
 
@@ -439,7 +439,13 @@ func (b *Bridge) orderedRecords() []*record {
 	return out
 }
 
-func isVisible(e Entry) bool {
+func isVisible(rec *record) bool {
+	for _, shown := range rec.meta.shown {
+		if !shown() {
+			return false
+		}
+	}
+	e := rec.entry
 	if e.Visible != nil {
 		return e.Visible()
 	}
@@ -528,7 +534,7 @@ func (b *Bridge) resolve(ref string, allowHidden bool) (*record, *ActError) {
 		if rec.meta.Hidden {
 			continue
 		}
-		if !allowHidden && !isVisible(rec.entry) {
+		if !allowHidden && !isVisible(rec) {
 			continue
 		}
 		candidates = append(candidates, rec)
@@ -563,7 +569,7 @@ func (b *Bridge) resolve(ref string, allowHidden bool) (*record, *ActError) {
 			continue
 		}
 		lbl := strings.ToLower(labelOf(rec.entry))
-		vis := isVisible(rec.entry)
+		vis := isVisible(rec)
 		switch {
 		case lbl != "" && lbl == targetLower:
 			if vis {
@@ -609,7 +615,7 @@ func (b *Bridge) resolve(ref string, allowHidden bool) (*record, *ActError) {
 
 	var available []string
 	for _, rec := range candidates {
-		if isVisible(rec.entry) {
+		if isVisible(rec) {
 			available = append(available, fmt.Sprintf("%s (%s %q)", rec.entry.ID, rec.entry.Kind, labelOf(rec.entry)))
 		}
 	}
@@ -620,11 +626,14 @@ func (b *Bridge) resolve(ref string, allowHidden bool) (*record, *ActError) {
 	}
 }
 
+// tryReveal asks every container in document order to reveal targetID, so
+// nested containers (tabs inside a tab panel, ...) each switch to the pane
+// holding it.
 func (b *Bridge) tryReveal(targetID string) {
 	WithSource(b.cx, SourceAgent, func() {
 		for _, rec := range b.orderedRecords() {
-			if rec.entry.Reveals != nil && rec.entry.Reveals(targetID) {
-				return
+			if rec.entry.Reveals != nil {
+				rec.entry.Reveals(targetID)
 			}
 		}
 	})

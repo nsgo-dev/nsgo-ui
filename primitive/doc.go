@@ -12,7 +12,14 @@
 //     actions and Reveals, and publishes every applied change through
 //     agent.EmitChange.
 //   - Choice wires a string State to a closed set of agent.Items with a
-//     "setValue" action, the core of radio groups, tabs and listboxes.
+//     "setValue" action, the core of radio groups, tabs and listboxes;
+//     ItemSet collects the item parts a component's children mount, in tree
+//     order, as those Items.
+//   - Component.Region marks a pane's subtree (a tab panel, an accordion
+//     item, ...) so agents treat its controls as hidden while the pane is,
+//     and an OnReveal handler finds the pane holding a target with Contains.
+//   - Orientation maps a component's horizontal or vertical layout to the
+//     behavior.Axis its RovingFocus group moves along.
 //
 // Everything is owned by the *core.Scope passed to its constructor and is
 // cleaned up with it.
@@ -32,6 +39,10 @@
 //   - Parts are separate exported types (Trigger, Panel, Item, ...) that read
 //     the Root through a core.NewKey context and bind themselves with Part, so
 //     callers pass ordinary core.View fields for styling and handlers.
+//   - Root and every part take the caller's element as a named field
+//     View core.View (holding its Label, Disabled, Children, ...). Do not
+//     embed core.View: its promoted unexported methods make NSGo mount the
+//     struct as a plain view and skip its Render.
 //   - Change callbacks take (value, *Details) so callers can Cancel a change
 //     and read its Reason and Source.
 package primitive
