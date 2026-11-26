@@ -52,6 +52,10 @@ type Root struct {
 	title   *core.Ref
 	desc    *core.Ref
 	mounted *core.Ref
+	// fromTrigger is set while the overlay was opened by its trigger; prev
+	// is the element focused when something else opened it.
+	fromTrigger bool
+	prev        *core.Ref
 }
 
 // New creates a Root owned by cx and registers its agent component.
@@ -64,8 +68,13 @@ func New(cx *core.Scope, o Options) *Root {
 		OnChange: o.OnOpenChange,
 	})
 	r.popup = behavior.NewPopup(cx, behavior.PopupOptions{
-		Open:         r.state.Get,
-		OnOpenChange: func(open bool, reason behavior.Reason) { r.state.Set(open, reason) },
+		Open: r.state.Get,
+		OnOpenChange: func(open bool, reason behavior.Reason) {
+			if open {
+				r.fromTrigger = reason == behavior.ReasonTriggerPress
+			}
+			r.state.Set(open, reason)
+		},
 	})
 	r.dismiss = behavior.NewDismiss(cx, behavior.DismissOptions{
 		Popup:                 r.popup,
@@ -73,7 +82,16 @@ func New(cx *core.Scope, o Options) *Root {
 		NoCloseOnEscape:       o.NoCloseOnEscape,
 		NoCloseOnOutsidePress: o.NoCloseOnOutsidePress,
 		InitialFocus:          o.InitialFocus,
-		ReturnFocus:           func() *core.Ref { return r.mounted },
+		ReturnFocus:           r.returnFocus,
+	})
+	cx.Effect(func() {
+		if r.state.Get() {
+			cx.Untrack(func() {
+				if !r.fromTrigger {
+					r.prev = core.FocusedRef(cx)
+				}
+			})
+		}
 	})
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      o.Kind,
@@ -139,6 +157,18 @@ func (r *Root) TitleRef() *core.Ref { return r.title }
 
 // DescriptionRef returns the Ref the Description part binds by default.
 func (r *Root) DescriptionRef() *core.Ref { return r.desc }
+
+// returnFocus is where focus returns as the overlay closes: the trigger, or
+// the element focused before when something else, such as a shortcut or an
+// agent, opened it.
+func (r *Root) returnFocus() *core.Ref {
+	target := r.mounted
+	if !r.fromTrigger && r.prev != nil {
+		target = r.prev
+	}
+	r.fromTrigger, r.prev = false, nil
+	return target
+}
 
 func (r *Root) visible() bool {
 	if r.state.Peek() {
