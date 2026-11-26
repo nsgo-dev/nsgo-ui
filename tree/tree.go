@@ -1,0 +1,909 @@
+// Package tree is a headless hierarchical list of selectable, expandable
+// items, which can be reordered and nested by dragging.
+//
+// A Root holds the selected and the expanded keys and registers a "tree"
+// component with the active agent.Bridge. Each Item is one node; a Group
+// inside it holds its children and makes it a branch, and a Toggle expands
+// and collapses it:
+//
+//	tree.Root[string]{View: core.View{Label: "Files", Children: []core.Node{
+//		tree.Item[string]{Value: "src", View: core.View{Label: "src", Children: []core.Node{
+//			tree.Toggle{View: core.View{Children: ...}},
+//			core.Text{Content: "src"},
+//			tree.Group{View: core.View{Children: []core.Node{
+//				tree.Item[string]{Value: "main.go", View: core.View{Label: "main.go", ...}},
+//			}}},
+//		}}},
+//	}}}
+//
+// Items form one Tab stop. Up and Down move between the visible items, Home
+// and End jump to the first and last, Right expands a collapsed branch or
+// enters an expanded one, Left collapses an expanded branch or goes to the
+// parent (both mirrored in RTL), "*" expands every sibling of the focused
+// item, and typing focuses the next item whose label starts with what was
+// typed. A single selection follows the focus; a multiple one keeps it apart
+// as a listbox does: Enter, Space or a press toggle the focused item, Shift
+// extends a range and mod+a selects every visible item. Disabled items are
+// skipped and cannot be selected.
+//
+// With OnMove set the items can be dragged: a pointer drops an item before,
+// after or inside the item under it, and on the focused item Space picks it
+// up (so a multiple selection toggles with Enter), Up and Down move it
+// through the places it can go, Space or Enter drops it and Escape or Tab
+// cancels. OnMove reports the new parent and index; the application moves
+// its data, and the moved item keeps the focus and shows inside its new,
+// expanded parent.
+//
+// Agents read "value" (the selected keys, as a listbox's), "expanded" and
+// the items in tree order, and act with "setValue", "toggle", "clear",
+// "expand", "collapse" and, with OnMove, "move". A collapsed Group stays
+// mounted but hidden, so an agent acting on a control inside it expands
+// every ancestor first through Reveals.
+package tree
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/internal/pick"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+var (
+	rootKey = core.NewKey[any]("nsgo-ui/tree.root", nil)
+	itemKey = core.NewKey[any]("nsgo-ui/tree.item", nil)
+)
+
+// Move is where a drag or an agent moved the item Key: to Target, which
+// puts it under Parent (the top level when HasParent is false) at Index
+// among Parent's other children.
+type Move[K comparable] struct {
+	Key       K
+	Target    behavior.DropTarget[K]
+	Parent    K
+	HasParent bool
+	Index     int
+}
+
+// Root is a tree of items keyed by K. Its View defaults to RoleTree;
+// View.Label names it for agents and View.Disabled disables every item.
+type Root[K comparable] struct {
+	View core.View
+	// Value makes the selection controlled; OnValueChange must store
+	// accepted values. A single selection holds at most one key.
+	Value func() []K
+	// DefaultValue is the initial selection when Value is nil.
+	DefaultValue []K
+	// OnValueChange runs before each selection change; Details.Cancel keeps
+	// the value.
+	OnValueChange func(value []K, details *primitive.Details)
+	// Multiple allows several selected items.
+	Multiple bool
+	// Expanded makes the expanded items controlled; OnExpandedChange must
+	// store accepted values.
+	Expanded func() []K
+	// DefaultExpanded is the initially expanded items when Expanded is nil.
+	DefaultExpanded []K
+	// OnExpandedChange runs before each expansion change; Details.Cancel
+	// keeps the items as they are.
+	OnExpandedChange func(expanded []K, details *primitive.Details)
+	// OnMove, when set, lets users drag items and agents move them. It runs
+	// for each move with Reason ReasonDrag or ReasonKeyboard; Details.Cancel
+	// rejects an agent's move. Moving an item to its own place does not run
+	// it.
+	OnMove func(move Move[K], details *primitive.Details)
+	// Scroll is the scroll view holding the tree, which a drag scrolls near
+	// its edges.
+	Scroll *core.Ref
+	// Format names a key for agents; fmt.Sprint when nil.
+	Format func(K) string
+}
+
+type node[K comparable] struct {
+	s          *state[K]
+	key        K
+	parent     *node[K]
+	ref        *core.Ref
+	group      *core.Ref
+	label      func() string
+	disabled   func() bool
+	branch     *core.Signal[bool]
+	disclosure *behavior.Disclosure
+}
+
+type state[K comparable] struct {
+	cx       *core.Scope
+	comp     *primitive.Component
+	set      *pick.Set[K]
+	expanded *primitive.State[[]K]
+	roving   *behavior.RovingFocus
+	ta       *behavior.Typeahead
+	drag     *behavior.DragDrop[K]
+	onMove   func(Move[K], *primitive.Details)
+	disabled func() bool
+	nodes    []*node[K]
+	// refocus is the item a keyboard move gives the focus back to.
+	refocus *K
+}
+
+// Render implements core.Node.
+func (r Root[K]) Render(cx *core.Scope) core.Node {
+	v := r.View
+	v.Ref = primitive.RefOr(v.Ref)
+	comp := primitive.New(cx, primitive.Spec{
+		Kind:      "tree",
+		Label:     v.Label,
+		LabelFunc: v.LabelFunc,
+		Ref:       v.Ref,
+		Role:      core.RoleTree,
+		Disabled:  v.Disabled,
+		Closed:    true,
+	})
+	s := &state[K]{
+		cx:       cx,
+		comp:     comp,
+		disabled: comp.Disabled,
+		onMove:   r.OnMove,
+		ta:       behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
+		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
+			Axis:     behavior.AxisVertical,
+			HomeKeys: true,
+			NoWrap:   true,
+			Manual:   r.Multiple,
+		}),
+		set: pick.New(cx, pick.Options[K]{
+			Kind:     "tree",
+			Value:    r.Value,
+			Default:  r.DefaultValue,
+			OnChange: r.OnValueChange,
+			Multiple: r.Multiple,
+			Disabled: comp.Disabled,
+			Format:   r.Format,
+		}),
+		expanded: primitive.NewStateFunc(cx, primitive.StateOptions[[]K]{
+			Value:    r.Expanded,
+			Default:  slices.Clone(r.DefaultExpanded),
+			Disabled: comp.Disabled,
+			OnChange: r.OnExpandedChange,
+		}, slices.Equal[[]K]),
+	}
+	if r.OnMove != nil {
+		s.drag = behavior.NewDragDrop(cx, behavior.DragDropOptions[K]{
+			Nest:     true,
+			Scroll:   r.Scroll,
+			Disabled: comp.Disabled,
+			Label:    s.labelOf,
+			CanDrop:  s.canDrop,
+			Targets:  s.targets,
+			OnDrop: func(d behavior.Drop[K]) {
+				_ = s.move(d.From, d.To, d.Reason)
+			},
+		})
+	}
+	rootKey.Provide(cx, s)
+	s.register()
+	s.keepFocusShown()
+
+	v.Children = append(slices.Clip(v.Children), s.roving.Keys())
+	if s.set.Multiple() {
+		v.Children = append(v.Children, s.rangeKeys())
+	}
+	if s.drag != nil {
+		v.Children = append(v.Children, s.drag.Keys())
+	}
+	return comp.Root(primitive.Part{MultiSelectable: r.Multiple}.Bind(v))
+}
+
+func (s *state[K]) format(k K) string { return s.set.Format(k) }
+
+func (s *state[K]) node(k K) *node[K] {
+	for _, n := range s.nodes {
+		if n.key == k {
+			return n
+		}
+	}
+	return nil
+}
+
+func (s *state[K]) labelOf(k K) string {
+	if n := s.node(k); n != nil {
+		return core.Untracked(s.cx, n.label)
+	}
+	return s.format(k)
+}
+
+// sorted returns the nodes in tree order.
+func (s *state[K]) sorted() []*node[K] {
+	out := slices.Clone(s.nodes)
+	slices.SortStableFunc(out, func(a, b *node[K]) int {
+		switch {
+		case a.ref.Before(b.ref):
+			return -1
+		case b.ref.Before(a.ref):
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+// children returns parent's children (the top level for nil) in tree order.
+func (s *state[K]) children(parent *node[K]) []*node[K] {
+	return slices.DeleteFunc(s.sorted(), func(n *node[K]) bool { return n.parent != parent })
+}
+
+// shown returns the visible, enabled nodes in tree order.
+func (s *state[K]) shown() []*node[K] {
+	return slices.DeleteFunc(s.sorted(), func(n *node[K]) bool {
+		return core.Untracked(s.cx, func() bool { return n.disabled() || !n.visible() })
+	})
+}
+
+func (s *state[K]) shownKeys() []K {
+	var keys []K
+	for _, n := range s.shown() {
+		keys = append(keys, n.key)
+	}
+	return keys
+}
+
+func (s *state[K]) focused() *node[K] {
+	ref := core.Untracked(s.cx, s.roving.Focused)
+	for _, n := range s.nodes {
+		if n.ref == ref {
+			return n
+		}
+	}
+	return nil
+}
+
+// focus moves the focus to n, which a single selection follows.
+func (s *state[K]) focus(n *node[K]) {
+	if s.roving.Focus(n.ref) && !s.set.Multiple() {
+		_ = s.set.Select(n.key, behavior.ReasonSelect)
+	}
+}
+
+// setExpanded requests the keys of ns expanded or collapsed for reason and
+// reports whether each is in that state afterwards.
+func (s *state[K]) setExpanded(ns []*node[K], open bool, reason behavior.Reason) bool {
+	s.expanded.Update(func(cur []K) []K {
+		next := slices.Clone(cur)
+		for _, n := range ns {
+			has := slices.Contains(next, n.key)
+			switch {
+			case open && !has:
+				next = append(next, n.key)
+			case !open && has:
+				next = slices.DeleteFunc(next, func(k K) bool { return k == n.key })
+			}
+		}
+		return next
+	}, reason)
+	for _, n := range ns {
+		if core.Untracked(s.cx, n.open) != open {
+			return false
+		}
+	}
+	return true
+}
+
+// keepFocusShown moves the focus from an item a collapse hides to its
+// nearest shown ancestor.
+func (s *state[K]) keepFocusShown() {
+	s.cx.Effect(func() {
+		ref := s.roving.Focused()
+		var n *node[K]
+		for _, x := range s.nodes {
+			if x.ref == ref {
+				n = x
+			}
+		}
+		if n == nil || n.visible() {
+			return
+		}
+		s.cx.Untrack(func() {
+			for p := n.parent; p != nil; p = p.parent {
+				if p.visible() {
+					s.roving.Focus(p.ref)
+					return
+				}
+			}
+		})
+	})
+}
+
+// rangeKeys binds the multiple-selection range and select-all keys while an
+// item has the focus.
+func (s *state[K]) rangeKeys() core.Node {
+	return core.Show{
+		When: func() bool { return s.roving.Focused() != nil },
+		Then: func(cx *core.Scope) core.Node {
+			opts := core.KeyOptions{When: core.KeyNotEditing, Repeat: true}
+			extend := func(key string, step behavior.RovingStep) {
+				cx.OnKeyWith(key, opts, func() {
+					if s.roving.Move(step) {
+						if n := s.focused(); n != nil {
+							_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonSelect)
+						}
+					}
+				})
+			}
+			extend("shift+up", behavior.StepPrevious)
+			extend("shift+down", behavior.StepNext)
+			extend("shift+home", behavior.StepFirst)
+			extend("shift+end", behavior.StepLast)
+			cx.OnKeyWith("mod+a", core.KeyOptions{When: core.KeyNotEditing}, func() {
+				_ = s.set.Commit(s.shownKeys(), behavior.ReasonSelect)
+			})
+			return nil
+		},
+	}
+}
+
+// press selects or toggles n as a press with mods does.
+func (s *state[K]) press(n *node[K], mods core.Modifiers) {
+	switch {
+	case core.Untracked(s.cx, n.disabled):
+	case !s.set.Multiple():
+		_ = s.set.Select(n.key, behavior.ReasonSelect)
+	case mods.Shift:
+		_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonSelect)
+	default:
+		_ = s.set.Toggle(n.key, behavior.ReasonSelect)
+	}
+}
+
+// keyDown handles the tree's own keys on the focused item n.
+func (s *state[K]) keyDown(n *node[K], ev core.KeyEvent) bool {
+	m := ev.Modifiers
+	if m.Control || m.Alt || m.Platform {
+		return false
+	}
+	right, left := "right", "left"
+	if core.Untracked(s.cx, s.cx.Env().RTL) {
+		right, left = left, right
+	}
+	switch {
+	case ev.Key == "*" || ev.Key == "8" && m.Shift:
+		s.expandSiblings(n)
+	case m.Shift:
+		return s.typeahead(n, ev)
+	case ev.Key == right:
+		s.enter(n)
+	case ev.Key == left:
+		s.leave(n)
+	default:
+		return s.typeahead(n, ev)
+	}
+	return true
+}
+
+// enter expands a collapsed branch, or focuses an expanded one's first child.
+func (s *state[K]) enter(n *node[K]) {
+	if !core.Untracked(s.cx, n.branch.Get) {
+		return
+	}
+	if !core.Untracked(s.cx, n.open) {
+		s.setExpanded([]*node[K]{n}, true, behavior.ReasonTriggerPress)
+		return
+	}
+	for _, c := range s.shown() {
+		if c.parent == n {
+			s.focus(c)
+			return
+		}
+	}
+}
+
+// leave collapses an expanded branch, or focuses the parent.
+func (s *state[K]) leave(n *node[K]) {
+	if core.Untracked(s.cx, n.branch.Get) && core.Untracked(s.cx, n.open) {
+		s.setExpanded([]*node[K]{n}, false, behavior.ReasonTriggerPress)
+		return
+	}
+	if p := n.parent; p != nil && !core.Untracked(s.cx, p.disabled) {
+		s.focus(p)
+	}
+}
+
+func (s *state[K]) expandSiblings(n *node[K]) {
+	var ns []*node[K]
+	for _, c := range s.children(n.parent) {
+		if core.Untracked(s.cx, c.branch.Get) {
+			ns = append(ns, c)
+		}
+	}
+	if len(ns) > 0 {
+		s.setExpanded(ns, true, behavior.ReasonTriggerPress)
+	}
+}
+
+// typeahead focuses the next visible item whose label starts with what was
+// typed.
+func (s *state[K]) typeahead(n *node[K], ev core.KeyEvent) bool {
+	ch, ok := behavior.IsTypeaheadKey(ev)
+	if !ok {
+		return false
+	}
+	shown := s.shown()
+	cur := slices.Index(shown, n)
+	i, ok := s.ta.Match(ch, len(shown),
+		func(i int) string { return core.Untracked(s.cx, shown[i].label) },
+		nil, cur)
+	if ok {
+		s.focus(shown[i])
+	}
+	return true
+}
+
+// canDrop keeps an item from being dropped on itself or inside its own
+// descendants.
+func (s *state[K]) canDrop(from K, to behavior.DropTarget[K]) bool {
+	n, t := s.node(from), s.node(to.Key)
+	return n != nil && t != nil && t != n && !t.within(n)
+}
+
+// resolve returns where dropping n at to puts it.
+func (s *state[K]) resolve(n *node[K], to behavior.DropTarget[K]) (Move[K], bool) {
+	t := s.node(to.Key)
+	if t == nil {
+		return Move[K]{}, false
+	}
+	m := Move[K]{Key: n.key, Target: to}
+	parent := t.parent
+	if to.Position == behavior.DropInside {
+		parent = t
+	}
+	if parent != nil {
+		m.Parent, m.HasParent = parent.key, true
+	}
+	siblings := slices.DeleteFunc(s.children(parent), func(c *node[K]) bool { return c == n })
+	switch to.Position {
+	case behavior.DropInside:
+		m.Index = len(siblings)
+	case behavior.DropBefore, behavior.DropAfter:
+		m.Index = slices.Index(siblings, t)
+		if to.Position == behavior.DropAfter {
+			m.Index++
+		}
+	default:
+		return Move[K]{}, false
+	}
+	return m, true
+}
+
+// inPlace reports whether m leaves n where it is.
+func (s *state[K]) inPlace(n *node[K], m Move[K]) bool {
+	samePar := n.parent == nil && !m.HasParent || n.parent != nil && m.HasParent && n.parent.key == m.Parent
+	return samePar && slices.Index(s.children(n.parent), n) == m.Index
+}
+
+// targets lists the places the keyboard moves from through, in the order
+// they show: before each visible item, inside each collapsed one or leaf,
+// and after the last child of each level, leaving out from's descendants
+// and the places equal to its own.
+func (s *state[K]) targets(from K) ([]behavior.DropTarget[K], int) {
+	n := s.node(from)
+	origin := behavior.DropTarget[K]{Key: from, Position: behavior.DropBefore}
+	if n == nil {
+		return []behavior.DropTarget[K]{origin}, 0
+	}
+	var out []behavior.DropTarget[K]
+	start := 0
+	add := func(key K, pos behavior.DropPosition) {
+		t := behavior.DropTarget[K]{Key: key, Position: pos}
+		if m, ok := s.resolve(n, t); ok && !s.inPlace(n, m) {
+			out = append(out, t)
+		}
+	}
+	var walk func(parent *node[K])
+	walk = func(parent *node[K]) {
+		kids := s.children(parent)
+		last := -1
+		for i, c := range kids {
+			if c != n {
+				last = i
+			}
+		}
+		for i, c := range kids {
+			if c == n {
+				start = len(out)
+				out = append(out, origin)
+				continue
+			}
+			add(c.key, behavior.DropBefore)
+			open := core.Untracked(s.cx, c.open) && slices.ContainsFunc(s.children(c), func(k *node[K]) bool { return k != n })
+			if open {
+				// The end of an expanded branch is after its last child.
+				walk(c)
+			} else {
+				add(c.key, behavior.DropInside)
+			}
+			if i == last {
+				add(c.key, behavior.DropAfter)
+			}
+		}
+	}
+	walk(nil)
+	return out, start
+}
+
+// move commits dropping from at to for reason.
+func (s *state[K]) move(from K, to behavior.DropTarget[K], reason behavior.Reason) error {
+	n := s.node(from)
+	if n == nil {
+		return fmt.Errorf("unknown tree item %q", s.format(from))
+	}
+	if !s.canDrop(from, to) {
+		return fmt.Errorf("cannot move tree item %q %s %q", s.labelOf(from), to.Position, s.labelOf(to.Key))
+	}
+	m, ok := s.resolve(n, to)
+	if !ok {
+		return fmt.Errorf("unknown drop position %q", to.Position)
+	}
+	if s.inPlace(n, m) {
+		return nil
+	}
+	d := primitive.NewDetails(s.cx, reason)
+	s.onMove(m, d)
+	if d.Canceled() {
+		return primitive.ErrCanceled
+	}
+	s.comp.Emit("move", s.format(from), to.Position.String()+" "+s.format(to.Key), d)
+	if m.HasParent {
+		// Show the item where it went.
+		if p := s.node(m.Parent); p != nil {
+			s.setExpanded(append(p.ancestors(), p), true, reason)
+		}
+	}
+	if reason == behavior.ReasonKeyboard {
+		// The moved item may mount again elsewhere: give it the focus back
+		// once it shows.
+		s.refocus = &from
+	}
+	return nil
+}
+
+// laidOut gives n the focus back as it is laid out after a keyboard move
+// mounted it again.
+func (s *state[K]) laidOut(n *node[K]) {
+	if s.refocus != nil && *s.refocus == n.key {
+		s.refocus = nil
+		if s.focused() != n {
+			s.roving.Focus(n.ref)
+		}
+	}
+}
+
+// find returns the node whose name or label matches want.
+func (s *state[K]) find(want string) (*node[K], error) {
+	sorted := s.sorted()
+	items := make([]agent.Item, len(sorted))
+	for i, n := range sorted {
+		items[i] = agent.Item{Value: s.format(n.key), Label: core.Untracked(s.cx, n.label)}
+	}
+	if i := primitive.FindItem(items, want); i >= 0 {
+		return sorted[i], nil
+	}
+	return nil, fmt.Errorf("unknown tree item %q", want)
+}
+
+func (s *state[K]) agentEntries() ([]agent.Item, []K) {
+	sorted := s.sorted()
+	items := make([]agent.Item, len(sorted))
+	keys := make([]K, len(sorted))
+	for i, n := range sorted {
+		items[i] = agent.Item{
+			Value:    s.format(n.key),
+			Label:    core.Untracked(s.cx, n.label),
+			Disabled: core.Untracked(s.cx, n.disabled),
+		}
+		keys[i] = n.key
+	}
+	return items, keys
+}
+
+func (s *state[K]) expandedNames(keys []K) any {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = s.format(k)
+	}
+	return out
+}
+
+// register wires the agent state, actions and reveal handler.
+func (s *state[K]) register() {
+	c := s.comp
+	s.set.Register(c, pick.Agent[K]{Entries: s.agentEntries})
+	primitive.ExposeAs(c, "expanded", s.expanded, s.expandedNames)
+	expand := func(name string, open bool) agent.ActionFunc {
+		return func(args []any) (any, error) {
+			want, err := primitive.ArgString(args, name)
+			if err != nil {
+				return nil, err
+			}
+			n, err := s.find(want)
+			if err != nil {
+				return nil, err
+			}
+			ns := []*node[K]{n}
+			if open {
+				// Expanding an item shows it too.
+				ns = append(n.ancestors(), n)
+			}
+			if !s.setExpanded(ns, open, behavior.ReasonTriggerPress) {
+				if core.Untracked(s.cx, s.expanded.Disabled) {
+					return nil, fmt.Errorf("tree %q is disabled", c.Label())
+				}
+				return nil, primitive.ErrCanceled
+			}
+			return s.expandedNames(s.expanded.Peek()), nil
+		}
+	}
+	c.Action("expand", expand("expand", true))
+	c.Action("collapse", expand("collapse", false))
+	if s.onMove != nil {
+		c.Action("move", func(args []any) (any, error) {
+			names, err := primitive.ArgStrings(args, "move")
+			if err != nil || len(names) != 3 {
+				return nil, fmt.Errorf("move takes the item, the target item and before, after or inside")
+			}
+			n, err := s.find(names[0])
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.find(names[1])
+			if err != nil {
+				return nil, err
+			}
+			var pos behavior.DropPosition
+			switch strings.ToLower(strings.TrimSpace(names[2])) {
+			case "before":
+				pos = behavior.DropBefore
+			case "after":
+				pos = behavior.DropAfter
+			case "inside":
+				pos = behavior.DropInside
+			default:
+				return nil, fmt.Errorf("move position must be before, after or inside, not %q", names[2])
+			}
+			if err := s.move(n.key, behavior.DropTarget[K]{Key: t.key, Position: pos}, behavior.ReasonDrag); err != nil {
+				return nil, err
+			}
+			return "moved", nil
+		})
+	}
+	c.OnReveal(func(target string) bool {
+		var ns []*node[K]
+		for _, n := range s.sorted() {
+			if c.Contains(s.format(n.key), target) {
+				ns = append(ns, n)
+			}
+		}
+		return len(ns) > 0 && s.setExpanded(ns, true, behavior.ReasonFocus)
+	})
+}
+
+func (n *node[K]) open() bool { return slices.Contains(n.s.expanded.Get(), n.key) }
+
+// visible reports whether every ancestor of n is expanded.
+func (n *node[K]) visible() bool {
+	for p := n.parent; p != nil; p = p.parent {
+		if !p.open() {
+			return false
+		}
+	}
+	return true
+}
+
+func (n *node[K]) level() int {
+	l := 1
+	for p := n.parent; p != nil; p = p.parent {
+		l++
+	}
+	return l
+}
+
+// within reports whether n is a descendant of a.
+func (n *node[K]) within(a *node[K]) bool {
+	for p := n.parent; p != nil; p = p.parent {
+		if p == a {
+			return true
+		}
+	}
+	return false
+}
+
+// ancestors returns n's ancestors from the top level down.
+func (n *node[K]) ancestors() []*node[K] {
+	var out []*node[K]
+	for p := n.parent; p != nil; p = p.parent {
+		out = append(out, p)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// area is n's own row: its box above its expanded Group.
+func (n *node[K]) area() (core.Bounds, bool) {
+	if !core.Untracked(n.s.cx, n.visible) {
+		return core.Bounds{}, false
+	}
+	b, ok := n.ref.Bounds()
+	if !ok {
+		return b, false
+	}
+	if core.Untracked(n.s.cx, n.open) {
+		if g, ok := n.group.Bounds(); ok && g.Origin.Y > b.Origin.Y && g.Size.Height > 0 {
+			b.Size.Height = min(b.Size.Height, g.Origin.Y-b.Origin.Y)
+		}
+	}
+	return b, true
+}
+
+// Item is one node of the Root it is inside, a child of the Item whose Group
+// holds it. Its View defaults to RoleTreeItem and reports the item's level,
+// selection and expansion; View.Label names it for typeahead, screen readers
+// and agents (the key's name when empty) and View.Disabled keeps it from
+// being focused and selected.
+type Item[K comparable] struct {
+	View core.View
+	// Value is the item's key; it must be unique in the tree.
+	Value K
+}
+
+// Render implements core.Node.
+func (i Item[K]) Render(cx *core.Scope) core.Node {
+	s, ok := rootKey.Use(cx).(*state[K])
+	if !ok {
+		panic("tree: Item must be inside a tree.Root of the same key type")
+	}
+	parent, _ := itemKey.Use(cx).(*node[K])
+	n := &node[K]{
+		s:      s,
+		key:    i.Value,
+		parent: parent,
+		ref:    primitive.RefOr(i.View.Ref),
+		group:  new(core.Ref),
+		label:  primitive.LabelOf(i.View, s.format(i.Value)),
+		branch: core.NewSignal(cx, false),
+	}
+	selected := func() bool { return s.set.Has(i.Value) }
+	v := primitive.Part{
+		Ref:           n.ref,
+		Role:          core.RoleTreeItem,
+		LabelFunc:     n.label,
+		Disabled:      s.disabled,
+		Selected:      selected,
+		SelectionItem: func() bool { return true },
+		Expanded:      func() bool { return n.branch.Get() && n.open() },
+		OnPress:       func(ev core.PressEvent) { s.press(n, ev.Modifiers) },
+		OnKeyDown:     func(ev core.KeyEvent) bool { return s.keyDown(n, ev) },
+		OnFocus: func() {
+			s.refocus = nil
+			s.set.Sel.SetCursor(i.Value)
+		},
+	}.Bind(i.View)
+	layout := v.OnLayout
+	v.OnLayout = func(b core.Bounds) {
+		s.laidOut(n)
+		if layout != nil {
+			layout(b)
+		}
+	}
+	v.Expandable = n.branch.Get
+	if v.AccessibilityLevel == nil {
+		v.AccessibilityLevel = n.level
+	}
+	n.disabled = v.Disabled
+	if n.disabled == nil {
+		n.disabled = func() bool { return false }
+	}
+	n.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
+		Open:         n.open,
+		Disabled:     s.disabled,
+		OnOpenChange: func(open bool, reason behavior.Reason) { s.setExpanded([]*node[K]{n}, open, reason) },
+		PanelRef:     n.group,
+	})
+
+	s.nodes = append(s.nodes, n)
+	cx.Cleanup(func() {
+		s.nodes = slices.DeleteFunc(s.nodes, func(x *node[K]) bool { return x == n })
+	})
+	itemKey.Provide(cx, n)
+
+	var activate func()
+	if !s.set.Multiple() {
+		activate = func() { _ = s.set.Select(i.Value, behavior.ReasonSelect) }
+	}
+	v = s.roving.Bind(cx, v, behavior.RovingItem{
+		Current:  selected,
+		Disabled: func() bool { return n.disabled() || !n.visible() },
+		Activate: activate,
+	})
+	if s.drag != nil {
+		v = s.drag.Bind(cx, v, behavior.DragItem[K]{Key: i.Value, Disabled: n.disabled, Area: n.area})
+	}
+	return v
+}
+
+// Group holds the children of the Item it is inside, which makes that item
+// a branch. Its View defaults to RoleGroup and is hidden while the item is
+// collapsed; it stays mounted unless Lazy is set.
+type Group struct {
+	View core.View
+	// Lazy mounts the children only while the item is expanded. Agents cannot
+	// reveal or select items inside unmounted children.
+	Lazy bool
+}
+
+// Render implements core.Node.
+func (g Group) Render(cx *core.Scope) core.Node {
+	b, ok := itemKey.Use(cx).(interface {
+		bindGroup(*core.Scope, Group) core.Node
+	})
+	if !ok {
+		panic("tree.Group must be inside a tree.Item")
+	}
+	return b.bindGroup(cx, g)
+}
+
+func (n *node[K]) bindGroup(cx *core.Scope, g Group) core.Node {
+	n.branch.Set(true)
+	cx.Cleanup(func() { cx.Untrack(func() { n.branch.Set(false) }) })
+	render := func(cx *core.Scope) core.Node {
+		n.s.comp.Region(cx, n.s.format(n.key), n.open)
+		v := g.View
+		if v.Role == core.RoleNone {
+			v.Role = core.RoleGroup
+		}
+		if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
+			v.LabelledBy = []*core.Ref{n.ref}
+		}
+		return n.disclosure.BindPanel(v)
+	}
+	if g.Lazy {
+		return core.Show{When: n.open, Then: render}
+	}
+	return render(cx)
+}
+
+// Toggle expands and collapses the Item it is inside when pressed, as an
+// item's chevron does. It reports the expanded state but takes no keyboard
+// focus and is hidden from screen readers, which expand the item with its
+// own keys. Pressing it on an item without a Group does nothing.
+type Toggle struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (t Toggle) Render(cx *core.Scope) core.Node {
+	b, ok := itemKey.Use(cx).(interface{ bindToggle(core.View) core.View })
+	if !ok {
+		panic("tree.Toggle must be inside a tree.Item")
+	}
+	return b.bindToggle(t.View)
+}
+
+func (n *node[K]) bindToggle(v core.View) core.View {
+	own := v.OnPress
+	v.OnPress = nil
+	v = n.disclosure.BindTrigger(v)
+	toggle := v.OnPress
+	v.OnPress = func(ev core.PressEvent) {
+		if core.Untracked(n.s.cx, n.branch.Get) {
+			toggle(ev)
+		}
+		if own != nil {
+			own(ev)
+		}
+	}
+	v.NoFocus = true
+	v.AccessibilityElementsHidden = primitive.Any(func() bool { return true }, v.AccessibilityElementsHidden)
+	return v
+}
