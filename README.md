@@ -5,6 +5,7 @@ Composable UI behaviors, headless primitives, an in-process semantic agent bridg
 ## Packages
 
 - **`behavior`** (`github.com/oneo-me/nsgo-ui/behavior`): Scope-owned interaction primitives built on `nsgo/core` — `RovingFocus`, `FocusRecovery`, `Typeahead`, `Popup`, `GridFocus`, `InputHistory`, and `Selection[K]`.
+- **`primitive`** (`github.com/oneo-me/nsgo-ui/primitive`): Assembly kernel for headless and custom components — controlled/uncontrolled `State[T]` with cancelable `Details` (`Reason`, `Source`), `Part` binding that merges into caller views without clobbering their handlers, and `Component`/`Choice` that register with the active `agent.Bridge` automatically.
 - **`agent`** (`github.com/oneo-me/nsgo-ui/agent`): Per-graph semantic runtime bridge using `core.NewKey` scope context — declarative safety and section wrappers (`Confirm`, `Secret`, `Hidden`, `Section`), provenance tracking (`Source`), `Snapshot`, `Query`, `Act`, `Observe`, JSON Schema `Tools`, and `RegisterMCP`.
 - **`nsgoui`** (`github.com/oneo-me/nsgo-ui`): Agent-ready wrappers over `nsgo/ui` controls (`Button`, `Input`, `Switch`, `Checkbox`, `Select[T]`, `Slider`).
 - **`contract`** (`github.com/oneo-me/nsgo-ui/contract`): Headless verification helpers over `nsgo/nsgotest` — `CheckPattern`, `CheckRTL`, and `CheckAgentReady`.

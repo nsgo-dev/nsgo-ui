@@ -1,0 +1,37 @@
+// Package primitive is the assembly kernel shared by nsgo-ui's headless
+// components and application-defined custom controls. It gives every
+// component the same shape:
+//
+//   - State holds a controlled or uncontrolled value on a core.Signal and
+//     routes each change request through a cancelable Details carrying its
+//     behavior.Reason and agent.ChangeSource.
+//   - Part binds a component part's Ref, role, label, state and handlers onto
+//     a user-supplied core.View without clobbering the user's own callbacks.
+//   - Component registers the control with the agent.Bridge active on its
+//     scope (a no-op when none is mounted), exposes State values, Items,
+//     actions and Reveals, and publishes every applied change through
+//     agent.EmitChange.
+//   - Choice wires a string State to a closed set of agent.Items with a
+//     "setValue" action, the core of radio groups, tabs and listboxes.
+//
+// Everything is owned by the *core.Scope passed to its constructor and is
+// cleaned up with it.
+//
+// # Component package layout
+//
+// Headless components built on primitive and behavior live one package per
+// component family under the module root, named after the family in lower
+// case (tabs, radiogroup, toolbar, collapsible, accordion, field, dialog,
+// popover, menu, listbox, combobox, ...). Each package follows the same
+// conventions:
+//
+//   - A Root type (a core.Node) owns the component's State values, created
+//     with NewState from Value/DefaultValue/OnValueChange fields (or
+//     Open/DefaultOpen/OnOpenChange for disclosures), and registers one
+//     Component with Kind set to the package name.
+//   - Parts are separate exported types (Trigger, Panel, Item, ...) that read
+//     the Root through a core.NewKey context and bind themselves with Part, so
+//     callers pass ordinary core.View fields for styling and handlers.
+//   - Change callbacks take (value, *Details) so callers can Cancel a change
+//     and read its Reason and Source.
+package primitive
