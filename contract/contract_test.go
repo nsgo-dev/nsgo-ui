@@ -2,6 +2,7 @@ package contract_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,4 +226,58 @@ func TestOverlayPatternAndReveals(t *testing.T) {
 	wantFailure(t, failures(t, func(tb testing.TB) {
 		contract.CheckPattern(tb, app, contract.PatternDialog, dialogOpts)
 	}), "must start closed")
+}
+
+func TestV02PatternsReportBrokenComponents(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		env := cx.Env()
+		return core.View{Style: core.Style{Width: core.Pt(400), Height: core.Pt(300)}, Children: []core.Node{
+			nsgoui.Button{TestID: "plain", Label: "Plain", Text: "Plain", OnPress: func() {}},
+			core.View{TestID: "bar", Role: core.RoleProgressBar, Label: "Upload", Style: core.Style{Height: core.Pt(4)}},
+			core.View{TestID: "busy", Role: core.RoleProgressBar, Label: "Sync", Style: core.Style{Height: core.Pt(4)},
+				AccessibilityValue: func() core.AccessibilityValue { return core.AccessibilityValue{Max: 100, NoNow: true} }},
+			core.Input{TestID: "field", Label: "Amount"},
+			// pinned undoes the mirroring, staying on the left in RTL.
+			core.View{TestID: "pinned", Label: "Pinned", StyleFunc: func() core.Style {
+				left := core.Points(10)
+				if env.RTL() {
+					left = 340
+				}
+				return core.Style{Position: core.Absolute, Left: core.Pt(left), Width: core.Pt(50), Height: core.Pt(20)}
+			}},
+			dialog.Root{Label: "Rename", Children: []core.Node{
+				dialog.Trigger{View: core.View{TestID: "trigger", Children: text("Rename")}},
+				dialog.Content{View: core.View{TestID: "panel", Children: text("Name")}},
+			}},
+		}}
+	}, contract.Desktop)
+
+	cases := []struct {
+		name    string
+		pattern contract.Pattern
+		opts    contract.PatternOptions
+		want    string
+	}{
+		{"button is no toggle", contract.PatternToggleButton, contract.PatternOptions{Selector: "id:plain"}, "left Pressed"},
+		{"progress without a range", contract.PatternProgress, contract.PatternOptions{Selector: "id:bar"}, "reports no range"},
+		{"meter without a value", contract.PatternMeter, contract.PatternOptions{Selector: "id:busy"}, "must report its value"},
+		{"input is no spin button", contract.PatternSpinButton, contract.PatternOptions{Selector: "id:field"}, "has role"},
+		{"dialog is no tooltip", contract.PatternTooltip, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"}, "did not show"},
+		{"dialog does not swipe", contract.PatternDrawer, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"}, "no swipe closed"},
+		{"button is no tree", contract.PatternTree, contract.PatternOptions{Selector: "id:plain", Items: []string{"id:plain", "id:trigger"}}, "has role"},
+		{"toast region needs toasts", contract.PatternToastRegion, contract.PatternOptions{Selector: "id:bar"}, "need a shown toast"},
+	}
+	// The app belongs to this goroutine, so the cases do not run as subtests.
+	for _, c := range cases {
+		errs := failures(t, func(tb testing.TB) { contract.CheckPattern(tb, app, c.pattern, c.opts) })
+		if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, c.want) }) {
+			t.Errorf("%s: expected a failure containing %q, got %q", c.name, c.want, errs)
+		}
+	}
+	wantFailure(t, failures(t, func(tb testing.TB) {
+		contract.CheckRTL(tb, app, contract.PatternOptions{Content: "id:pinned"})
+	}), "in RTL")
+	if got := contract.PatternCommand.String(); got != "command" {
+		t.Fatalf("PatternCommand = %q", got)
+	}
 }

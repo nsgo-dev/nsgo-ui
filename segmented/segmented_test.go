@@ -50,6 +50,7 @@ func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
 	}
 
 	opts := contract.PatternOptions{
+		Selector: "id:view",
 		Items:    []string{"id:list", "id:grid", "id:board", "id:table"},
 		Disabled: []string{"id:grid"},
 	}
@@ -101,6 +102,7 @@ func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
 	if !app.Find("id:list").Props.Selected {
 		t.Fatal("agent change not rendered")
 	}
+	contract.CheckPattern(t, app, contract.PatternSegmented, opts)
 }
 
 func TestSegmentedVerticalControlledCancel(t *testing.T) {

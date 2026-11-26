@@ -287,6 +287,27 @@ func TestKeyboardDragReordersAndNests(t *testing.T) {
 	}
 }
 
+func TestTreePattern(t *testing.T) {
+	f := newFiles()
+	f.disabled["src"] = true
+	app := nsgotest.Start(t, f.render(tree.Root[string]{OnMove: f.move}), contract.Desktop)
+	contract.CheckPattern(t, app, contract.PatternTree, contract.PatternOptions{
+		Selector: "id:tree",
+		Items:    []string{"id:docs", "id:src", "id:readme"},
+		Disabled: []string{"id:src"},
+		Reorder:  true,
+	})
+	// Down passes inside the disabled src, which cannot expand to show docs.
+	if !slices.Equal(f.moves, []string{"docs->[1] keyboard user"}) {
+		t.Fatalf("moves = %v", f.moves)
+	}
+	// A pointer cannot drop inside it either.
+	app.DragTo("id:readme-row", "id:src-row")
+	if slices.ContainsFunc(f.moves, func(m string) bool { return strings.HasPrefix(m, "readme->src") }) {
+		t.Fatalf("dropped inside a disabled item: %v", f.moves)
+	}
+}
+
 func TestPointerDragNestsAndReorders(t *testing.T) {
 	f := newFiles()
 	app := nsgotest.Start(t, f.render(tree.Root[string]{OnMove: f.move}), contract.Desktop)

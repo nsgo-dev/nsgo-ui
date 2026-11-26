@@ -27,7 +27,7 @@ type harness struct {
 func slots(n int) []core.Node {
 	out := make([]core.Node, n)
 	for i := range out {
-		out[i] = otpinput.Slot{Index: i, View: core.Input{TestID: fmt.Sprint("s", i)}}
+		out[i] = otpinput.Slot{Index: i, View: core.Input{TestID: fmt.Sprint("s", i), Style: core.Style{Width: core.Pt(40)}}}
 	}
 	return out
 }
@@ -195,6 +195,20 @@ func TestPattern(t *testing.T) {
 	if h.code() != "A7" {
 		t.Fatalf("pattern: %q", h.code())
 	}
+}
+
+func TestOTPPattern(t *testing.T) {
+	h := start(t, otpinput.Root{Length: 4, View: core.View{Style: core.Style{Direction: core.Row}}})
+	slots := []string{"id:s0", "id:s1", "id:s2", "id:s3"}
+	contract.CheckPattern(t, h.app, contract.PatternOTP, contract.PatternOptions{Items: slots, Text: "2468"})
+	if h.code() != "2468" || len(h.complete) != 1 {
+		t.Fatalf("code %q complete %v", h.code(), h.complete)
+	}
+	contract.CheckRTL(t, h.app, contract.PatternOptions{Items: slots})
+	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
+		SecretLabels: []string{"Code"},
+		Components:   []contract.ComponentCheck{{Ref: "Code", Kind: "otpinput", State: map[string]any{"complete": true}}},
+	})
 }
 
 func TestAgentSecret(t *testing.T) {

@@ -263,6 +263,16 @@ func TestCanceledChangeKeepsValue(t *testing.T) {
 	}
 }
 
+func TestSpinButtonPattern(t *testing.T) {
+	h := start(t, numberinput.Root{Min: 0, Max: 100, Step: 5, DefaultValue: 20})
+	contract.CheckPattern(t, h.app, contract.PatternSpinButton, contract.PatternOptions{
+		Selector: "id:input", Next: "id:inc", Previous: "id:dec",
+	})
+	if h.get() != 95 {
+		t.Fatalf("value after the pattern = %v, want 95", h.get())
+	}
+}
+
 func TestAgent(t *testing.T) {
 	h := start(t, numberinput.Root{Min: 0, Max: 100, Step: 5, DefaultValue: 20})
 	app := h.app
