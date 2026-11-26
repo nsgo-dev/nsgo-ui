@@ -57,13 +57,18 @@ type Component struct {
 	items   func() []agent.Item
 	actions map[string]agent.ActionFunc
 	reveals func(string) bool
+	field   *FieldContext
 }
 
 // New creates a Component owned by cx and registers it with the agent.Bridge
-// active on cx until cx is cleaned up.
+// active on cx until cx is cleaned up. Inside a field (FieldOf) the component
+// is named by the field's label when it has none, inherits the field's
+// disabled, invalid and required states, and its root adopts the field's
+// ControlRef when Spec.Ref is nil.
 func New(cx *core.Scope, spec Spec) *Component {
-	spec.Ref = RefOr(spec.Ref)
-	c := &Component{cx: cx, spec: spec, actions: map[string]agent.ActionFunc{}}
+	field := FieldOf(cx)
+	spec.Ref = field.ClaimRef(cx, spec.Ref)
+	c := &Component{cx: cx, spec: spec, actions: map[string]agent.ActionFunc{}, field: field}
 	c.id = agent.Register(cx, agent.Entry{
 		Kind:     spec.Kind,
 		Ref:      spec.Ref,
@@ -93,8 +98,15 @@ func (c *Component) Ref() *core.Ref { return c.spec.Ref }
 // Kind returns Spec.Kind.
 func (c *Component) Kind() string { return c.spec.Kind }
 
-// Label returns the component's current label.
+// Label returns the component's current label, or else its field's.
 func (c *Component) Label() string {
+	if l := c.ownLabel(); l != "" {
+		return l
+	}
+	return c.field.LabelText()
+}
+
+func (c *Component) ownLabel() string {
 	if c.spec.LabelFunc != nil {
 		if l := c.spec.LabelFunc(); l != "" {
 			return l
@@ -103,17 +115,27 @@ func (c *Component) Label() string {
 	return c.spec.Label
 }
 
-// Disabled reports Spec.Disabled, tracked inside reactive computations.
-func (c *Component) Disabled() bool { return c.spec.Disabled != nil && c.spec.Disabled() }
+// Field returns the FieldContext c was created in, or nil.
+func (c *Component) Field() *FieldContext { return c.field }
 
-// Root binds the component's root part (Ref, Role, label and Disabled) into v.
+// Disabled reports Spec.Disabled or its field's Disabled, tracked inside
+// reactive computations. Pass it as StateOptions.Disabled.
+func (c *Component) Disabled() bool {
+	return c.spec.Disabled != nil && c.spec.Disabled() || c.field.IsDisabled()
+}
+
+// Root binds the component's root part (Ref, Role, label, Disabled and its
+// field's metadata) into v.
 func (c *Component) Root(v core.View) core.View {
-	return Part{
-		Ref:       c.spec.Ref,
-		Role:      c.spec.Role,
-		LabelFunc: c.Label,
-		Disabled:  c.spec.Disabled,
-	}.Bind(v)
+	p := Part{
+		Ref:      c.spec.Ref,
+		Role:     c.spec.Role,
+		Disabled: c.spec.Disabled,
+	}
+	if c.spec.Label != "" || c.spec.LabelFunc != nil || c.field == nil {
+		p.LabelFunc = c.Label
+	}
+	return c.field.Control(p).Bind(v)
 }
 
 // SetState adds fn's entries to the semantic state agents read, alongside
@@ -175,7 +197,7 @@ func (c *Component) Emit(key string, before, after any, d *Details) {
 }
 
 func (c *Component) state() map[string]any {
-	out := map[string]any{}
+	out := c.field.State(map[string]any{})
 	if c.extra != nil {
 		for k, v := range core.Untracked(c.cx, c.extra) {
 			out[k] = v
