@@ -416,3 +416,34 @@ func TestDismissReturnsFocusAfterFocusLeftForNothing(t *testing.T) {
 		t.Fatal("closing pulled focus back from an element outside the popup")
 	}
 }
+
+func TestDismissModalFocusContainmentSkipsTrigger(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		insideRef := new(core.Ref)
+		dismiss := behavior.NewDismiss(cx, behavior.DismissOptions{
+			Open:         func() bool { return true },
+			Modal:        true,
+			InitialFocus: func() *core.Ref { return insideRef },
+		})
+		button := func(id string, ref *core.Ref) core.View {
+			return core.View{Ref: ref, Role: core.RoleButton, TestID: id, OnPress: func(core.PressEvent) {},
+				Children: []core.Node{core.Text{Content: id}}}
+		}
+		return core.View{Children: []core.Node{
+			// Tab from the last panel button wraps to the trigger.
+			dismiss.BindTrigger(button("trigger", nil)),
+			button("page", nil),
+			dismiss.BindPanel(cx, core.View{Role: core.RoleDialog, Children: []core.Node{button("inside", insideRef)}}),
+		}}
+	}, desktopEnv)
+
+	if !app.Find("id:inside").Focused {
+		t.Fatal("expected the inside button focused")
+	}
+	for range 3 {
+		app.Key("tab")
+		if !app.Find("id:inside").Focused {
+			t.Fatalf("Tab moved focus out of the modal panel\n%s", app.Dump())
+		}
+	}
+}

@@ -875,7 +875,7 @@ func (d *Dismiss) BindPanel(cx *core.Scope, v core.View) core.View {
 			if d.disposed || !d.openUntracked() || !d.layer.isTopUntracked() {
 				return
 			}
-			if d.panelHoldsFocus() || d.layer.holdsFocusTree() {
+			if d.containsFocus() {
 				d.panelFocused = true
 				return
 			}
@@ -917,6 +917,16 @@ func (d *Dismiss) BindTrigger(v core.View) core.View {
 	}
 	d.layer.AddRef(v.Ref)
 	return v
+}
+
+// containsFocus reports whether focus stays inside the layer for focus
+// containment: in its panel, another of its refs or a child layer, but not
+// on its trigger, which sits outside the panel.
+func (d *Dismiss) containsFocus() bool {
+	if d.trigger != nil && d.trigger.HoldsFocus() && !d.panelHoldsFocus() {
+		return false
+	}
+	return d.panelHoldsFocus() || d.layer.holdsFocusTree()
 }
 
 func (d *Dismiss) panelHoldsFocus() bool {
