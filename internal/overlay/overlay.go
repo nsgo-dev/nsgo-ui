@@ -1,5 +1,6 @@
 // Package overlay is the open state, dismissal and agent wiring shared by
-// nsgo-ui's overlay components (dialog, alertdialog, popover and menu). It
+// nsgo-ui's overlay components (dialog, alertdialog, drawer, popover, menu,
+// tooltip and hovercard). It
 // composes behavior.Popup and behavior.Dismiss with a primitive.State and a
 // primitive.Component and binds the parts those components have in common.
 //
@@ -35,6 +36,11 @@ type Options struct {
 	InitialFocus func() *core.Ref
 	// Confirm requires human approval for agent actions when non-empty.
 	Confirm string
+	// OnDismiss runs after Escape or a press outside closed the overlay.
+	OnDismiss func(reason behavior.Reason)
+	// Visible overrides the agent visibility of the component, which is by
+	// default open or with its trigger mounted.
+	Visible func() bool
 }
 
 // content is the Region key of an overlay's content.
@@ -83,6 +89,7 @@ func New(cx *core.Scope, o Options) *Root {
 		NoCloseOnOutsidePress: o.NoCloseOnOutsidePress,
 		InitialFocus:          o.InitialFocus,
 		ReturnFocus:           r.returnFocus,
+		OnDismiss:             o.OnDismiss,
 	})
 	cx.Effect(func() {
 		if r.state.Get() {
@@ -93,12 +100,16 @@ func New(cx *core.Scope, o Options) *Root {
 			})
 		}
 	})
+	visible := o.Visible
+	if visible == nil {
+		visible = r.visible
+	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      o.Kind,
 		Label:     o.Label,
 		LabelFunc: o.LabelFunc,
 		Ref:       r.trigger,
-		Visible:   r.visible,
+		Visible:   visible,
 		Confirm:   o.Confirm,
 	})
 	primitive.Expose(r.comp, "open", r.state)
@@ -189,6 +200,30 @@ func (r *Root) Trigger(v core.View) core.View {
 	}.Bind(v)
 	r.mounted = v.Ref
 	return r.dismiss.BindTrigger(v)
+}
+
+// Anchor binds v as the element the overlay is placed against and focus
+// returns to, without the trigger's button semantics: a hover popup's
+// trigger.
+func (r *Root) Anchor(v core.View) core.View {
+	if v.Ref == nil {
+		v.Ref = r.trigger
+	}
+	r.mounted = v.Ref
+	return r.dismiss.BindTrigger(v)
+}
+
+// Hover wires v to h as a hover trigger: the pointer entering and leaving,
+// keyboard focus coming to v or a view inside it and leaving them, and a
+// mouse button or a press going down on it report to h, after v's own handlers.
+func Hover(h *behavior.HoverIntent, v core.View) core.View {
+	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) { h.Enter() })
+	v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) { h.Leave() })
+	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, h.Focus)
+	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, h.Blur)
+	v.OnMouseDown = primitive.Chain(v.OnMouseDown, func(core.MouseButtonEvent) { h.Press() })
+	v.OnPressDown = primitive.Chain(v.OnPressDown, func(core.PressEvent) { h.Press() })
+	return v
 }
 
 // Panel binds v as the overlay's content panel with role: it is labelled by
