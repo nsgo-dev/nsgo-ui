@@ -14,8 +14,9 @@
 //	}
 //
 // The code has no gaps: focusing a slot past its end moves the focus to the
-// first empty slot. Typing a character fills the focused slot, replacing
-// what it held, and moves to the next one; a character Accept refuses is
+// first empty slot, and Tab from the first empty slot leaves the code.
+// Typing a character fills the focused slot, replacing what it held, and
+// moves to the next one; a character Accept refuses is
 // ignored, and only digits are accepted by default. Backspace clears the
 // focused slot, or on an empty slot the one before it, and moves back. Left
 // and Right move between the filled slots (mirrored in RTL). Pasting, or the
@@ -83,6 +84,8 @@ type root struct {
 	digits     bool
 	slots      map[int]*core.Ref
 	focused    *core.Signal[int]
+	// blurred is the slot that has just lost the focus, or -1.
+	blurred int
 }
 
 func use(cx *core.Scope, part string) *root {
@@ -116,6 +119,7 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		digits:     o.Accept == nil,
 		slots:      map[int]*core.Ref{},
 		focused:    core.NewSignal(cx, -1),
+		blurred:    -1,
 	}
 	if r.length <= 0 {
 		r.length = DefaultLength
@@ -316,12 +320,27 @@ func (s Slot) Render(cx *core.Scope) core.Node {
 		Disabled: r.comp.Disabled,
 		OnFocus: func() {
 			if end := min(len(r.peek()), r.length-1); i > end {
+				if r.blurred == i-1 {
+					// The focus moves on from the slot before, as Tab
+					// does: it goes past the slots after the code, which
+					// would send it back and keep it from leaving.
+					core.MoveFocus(r.cx, core.FocusDirNext, true)
+					return
+				}
 				r.focus(end)
 				return
 			}
 			r.focused.Set(i)
 		},
 		OnBlur: func() {
+			// The focus moving on from this slot reaches the next one in
+			// the same turn.
+			r.blurred = i
+			r.cx.Post(func() {
+				if r.blurred == i {
+					r.blurred = -1
+				}
+			})
 			if r.focused.GetUntracked() == i {
 				r.focused.Set(-1)
 			}
