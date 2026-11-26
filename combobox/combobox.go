@@ -9,12 +9,11 @@
 // matches:
 //
 //	combobox.Root[string]{
-//		Label: "Fruit",
 //		Items: []combobox.Item[string]{{Value: "apple", Label: "Apple"}, ...},
-//		View: core.View{Children: []core.Node{
+//		View: core.View{Label: "Fruit", Children: []core.Node{
 //			combobox.Input{},
 //			combobox.Trigger{View: core.View{...}},
-//			combobox.Content{Overlay: core.Overlay{Children: []core.Node{
+//			combobox.Content{View: core.Overlay{Children: []core.Node{
 //				combobox.Empty{View: core.View{...}},
 //				combobox.List[string]{Row: func(cx *core.Scope, item func() combobox.Item[string]) core.Node {
 //					return combobox.Option[string]{Value: item().Value, View: core.View{...}}
@@ -58,8 +57,11 @@ type Item[K comparable] struct {
 	Disabled bool
 }
 
-// Root is a combobox of items keyed by K.
+// Root is a combobox of items keyed by K. Its View is the element holding
+// the parts; View.Label names the combobox for agents and its input, and
+// View.Disabled disables every part.
 type Root[K comparable] struct {
+	View core.View
 	// Items, or ItemsFunc when non-nil, are every option in order.
 	Items     []Item[K]
 	ItemsFunc func() []Item[K]
@@ -97,13 +99,6 @@ type Root[K comparable] struct {
 	Loop bool
 	// Format names a key for agents; fmt.Sprint when nil.
 	Format func(K) string
-	// Label and LabelFunc name the combobox.
-	Label     string
-	LabelFunc func() string
-	// Disabled disables the whole combobox.
-	Disabled func() bool
-	// View is the root element holding the parts: its style and children.
-	View core.View
 }
 
 type highlight[K comparable] struct {
@@ -155,14 +150,20 @@ func useKeyed[K comparable](cx *core.Scope, part string) *state[K] {
 
 // Render implements core.Node.
 func (r Root[K]) Render(cx *core.Scope) core.Node {
-	disabled := r.Disabled
-	if disabled == nil {
-		disabled = func() bool { return false }
-	}
+	comp := primitive.New(cx, primitive.Spec{
+		Kind:      "combobox",
+		Label:     r.View.Label,
+		LabelFunc: r.View.LabelFunc,
+		Ref:       primitive.RefOr(r.View.Ref),
+		Disabled:  r.View.Disabled,
+		Closed:    true,
+	})
+	disabled := comp.Disabled
 	b := &base{
 		cx:       cx,
+		comp:     comp,
 		disabled: disabled,
-		rootRef:  primitive.RefOr(r.View.Ref),
+		rootRef:  comp.Ref(),
 		inputRef: new(core.Ref),
 		panelRef: new(core.Ref),
 		focused:  core.NewSignal(cx, false),
@@ -210,14 +211,6 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 	rootKey.Provide(cx, b)
 	s.followList()
 
-	b.comp = primitive.New(cx, primitive.Spec{
-		Kind:      "combobox",
-		Label:     r.Label,
-		LabelFunc: r.LabelFunc,
-		Ref:       b.rootRef,
-		Disabled:  disabled,
-		Closed:    true,
-	})
 	s.set.Register(b.comp, pick.Agent[K]{
 		Entries: s.agentEntries,
 		Set: func(keys []K) error {
@@ -465,13 +458,13 @@ func (s *state[K]) agentEntries() ([]agent.Item, []K) {
 // Input is the combobox's text field. The Root owns its Value and OnChange
 // runs after the Root has taken the text.
 type Input struct {
-	Field core.Input
+	View core.Input
 }
 
 // Render implements core.Node.
 func (i Input) Render(cx *core.Scope) core.Node {
 	b := use(cx, "Input")
-	in := i.Field
+	in := i.View
 	if in.Ref != nil {
 		b.inputRef = in.Ref
 	}
@@ -534,7 +527,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 // anchored to the Root unless the caller anchors it. Escape and presses
 // outside it and the Root close it.
 type Content struct {
-	Overlay core.Overlay
+	View core.Overlay
 }
 
 // Render implements core.Node.
@@ -543,7 +536,7 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	return core.Show{
 		When: b.open.Get,
 		Then: func(cx *core.Scope) core.Node {
-			o := c.Overlay
+			o := c.View
 			if o.Ref == nil {
 				o.Ref = b.panelRef
 			} else {
@@ -583,26 +576,21 @@ func (l List[K]) Render(cx *core.Scope) core.Node {
 
 // Option is the row of one item; pressing it selects the item. It is styled
 // Focused, with the "highlighted" data attribute, while highlighted.
+//
+// View.Label names the option; the item's label when empty.
 type Option[K comparable] struct {
+	View core.View
 	// Value is the item's key.
 	Value K
-	// Label and LabelFunc name the option; the item's label when empty.
-	Label     string
-	LabelFunc func() string
-	View      core.View
 }
 
 // Render implements core.Node.
 func (o Option[K]) Render(cx *core.Scope) core.Node {
 	s := useKeyed[K](cx, "Option")
+	own := primitive.LabelOf(o.View, "")
 	label := func() string {
-		if o.LabelFunc != nil {
-			if l := o.LabelFunc(); l != "" {
-				return l
-			}
-		}
-		if o.Label != "" {
-			return o.Label
+		if l := own(); l != "" {
+			return l
 		}
 		it, _ := s.find(o.Value)
 		return s.label(it)

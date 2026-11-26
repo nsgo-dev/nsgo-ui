@@ -25,9 +25,9 @@ var fruits = []combobox.Item[string]{
 
 func parts() []core.Node {
 	return []core.Node{
-		combobox.Input{Field: core.Input{TestID: "input"}},
+		combobox.Input{View: core.Input{TestID: "input"}},
 		combobox.Trigger{View: core.View{TestID: "trigger", Label: "Show fruits", Children: []core.Node{core.Text{Content: "▾"}}}},
-		combobox.Content{Overlay: core.Overlay{TestID: "content", Children: []core.Node{
+		combobox.Content{View: core.Overlay{TestID: "content", Children: []core.Node{
 			combobox.Empty{View: core.View{TestID: "empty", Children: []core.Node{core.Text{Content: "No fruit"}}}},
 			combobox.List[string]{
 				View: core.View{TestID: "list"},
@@ -65,7 +65,6 @@ func TestSingleFilterKeyboardSelectAndDismiss(t *testing.T) {
 		bridge = agent.New(cx, agent.Options{})
 		openSig = core.NewSignal(cx, false)
 		return combobox.Root[string]{
-			Label:         "Fruit",
 			Items:         fruits,
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
 			Open:          openSig.Get,
@@ -76,7 +75,7 @@ func TestSingleFilterKeyboardSelectAndDismiss(t *testing.T) {
 			OnInputValueChange: func(text string, d *primitive.Details) {
 				inputs = append(inputs, text+":"+d.Reason.String())
 			},
-			View: core.View{TestID: "root", Children: parts()},
+			View: core.View{Label: "Fruit", TestID: "root", Children: parts()},
 		}
 	}, desktopEnv)
 
@@ -171,13 +170,12 @@ func TestMultipleToggleKeepsOpenAndAutoHighlight(t *testing.T) {
 	var value []string
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return combobox.Root[string]{
-			Label:         "Fruit",
 			Items:         fruits,
 			Multiple:      true,
 			AutoHighlight: true,
 			Loop:          true,
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
-			View:          core.View{Children: parts()},
+			View:          core.View{Label: "Fruit", Children: parts()},
 		}
 	}, desktopEnv)
 
@@ -217,7 +215,6 @@ func TestControlledInputAndValue(t *testing.T) {
 		text = core.NewSignal(cx, "ch")
 		value = core.NewSignalFunc(cx, []string{}, slices.Equal[[]string])
 		return combobox.Root[string]{
-			Label:       "Fruit",
 			Items:       fruits,
 			DefaultOpen: true,
 			InputValue:  text.Get,
@@ -232,7 +229,7 @@ func TestControlledInputAndValue(t *testing.T) {
 				}
 				value.Set(v)
 			},
-			View: core.View{Children: parts()},
+			View: core.View{Label: "Fruit", Children: parts()},
 		}
 	}, desktopEnv)
 
@@ -266,11 +263,10 @@ func TestAgentQuerySetValueAndClear(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return combobox.Root[string]{
-			Label:              "Fruit",
 			Items:              fruits,
 			OnValueChange:      func(v []string, _ *primitive.Details) { value = v },
 			OnInputValueChange: func(v string, _ *primitive.Details) { text = v },
-			View:               core.View{Children: parts()},
+			View:               core.View{Label: "Fruit", Children: parts()},
 		}
 	}, desktopEnv)
 
@@ -321,7 +317,7 @@ func TestAgentMultipleSetValue(t *testing.T) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
-		return combobox.Root[string]{Label: "Fruit", Items: fruits, Multiple: true, View: core.View{Children: parts()}}
+		return combobox.Root[string]{Items: fruits, Multiple: true, View: core.View{Label: "Fruit", Children: parts()}}
 	}, desktopEnv)
 	app.Post(func() {
 		res := bridge.Act(context.Background(), []agent.Step{
@@ -348,11 +344,9 @@ func TestOutsidePressBlurAndDisabled(t *testing.T) {
 			core.View{TestID: "outside", Role: core.RoleButton, OnPress: func(core.PressEvent) {},
 				Children: []core.Node{core.Text{Content: "Elsewhere"}}},
 			combobox.Root[string]{
-				Label:        "Fruit",
 				Items:        fruits,
-				Disabled:     disabled.Get,
 				OnOpenChange: func(open bool, d *primitive.Details) { opens = append(opens, d.Reason.String()) },
-				View:         core.View{Children: parts()},
+				View:         core.View{Label: "Fruit", Disabled: disabled.Get, Children: parts()},
 			},
 		}}
 	}, desktopEnv)
@@ -387,7 +381,7 @@ func TestAgentReadyContract(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return agent.Confirm{Message: "Change the fruit?", Children: []core.Node{
-			combobox.Root[string]{Label: "Fruit", Items: fruits, View: core.View{Children: parts()}},
+			combobox.Root[string]{Items: fruits, View: core.View{Label: "Fruit", Children: parts()}},
 		}}
 	}, desktopEnv)
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{

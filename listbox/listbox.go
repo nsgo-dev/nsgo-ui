@@ -4,11 +4,10 @@
 // active agent.Bridge; each Option inside it is one selectable item:
 //
 //	listbox.Root[string]{
-//		Label:    "Fruit",
 //		Multiple: true,
-//		View:     core.View{Children: []core.Node{
-//			listbox.Option[string]{Value: "apple", Label: "Apple", View: core.View{...}},
-//			listbox.Option[string]{Value: "pear", Label: "Pear", View: core.View{...}},
+//		View: core.View{Label: "Fruit", Children: []core.Node{
+//			listbox.Option[string]{Value: "apple", View: core.View{Label: "Apple", ...}},
+//			listbox.Option[string]{Value: "pear", View: core.View{Label: "Pear", ...}},
 //		}},
 //	}
 //
@@ -36,8 +35,10 @@ import (
 
 var rootKey = core.NewKey[any]("nsgo-ui/listbox.root", nil)
 
-// Root is a listbox of options keyed by K.
+// Root is a listbox of options keyed by K. Its View defaults to RoleListbox;
+// View.Label names it for agents and View.Disabled disables every option.
 type Root[K comparable] struct {
+	View core.View
 	// Value makes the selection controlled; OnValueChange must store
 	// accepted values. A single selection holds at most one key.
 	Value func() []K
@@ -51,13 +52,6 @@ type Root[K comparable] struct {
 	Loop bool
 	// Format names a key for agents; fmt.Sprint when nil.
 	Format func(K) string
-	// Label and LabelFunc name the listbox.
-	Label     string
-	LabelFunc func() string
-	// Disabled disables the whole listbox.
-	Disabled func() bool
-	// View is the listbox element: its style, children and handlers.
-	View core.View
 }
 
 type entry[K comparable] struct {
@@ -78,10 +72,18 @@ type state[K comparable] struct {
 
 // Render implements core.Node.
 func (r Root[K]) Render(cx *core.Scope) core.Node {
-	disabled := r.Disabled
-	if disabled == nil {
-		disabled = func() bool { return false }
-	}
+	v := r.View
+	v.Ref = primitive.RefOr(v.Ref)
+	comp := primitive.New(cx, primitive.Spec{
+		Kind:      "listbox",
+		Label:     v.Label,
+		LabelFunc: v.LabelFunc,
+		Ref:       v.Ref,
+		Role:      core.RoleListbox,
+		Disabled:  v.Disabled,
+		Closed:    true,
+	})
+	disabled := comp.Disabled
 	s := &state[K]{
 		cx:       cx,
 		disabled: disabled,
@@ -103,19 +105,8 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		}),
 	}
 	rootKey.Provide(cx, s)
-
-	comp := primitive.New(cx, primitive.Spec{
-		Kind:      "listbox",
-		Label:     r.Label,
-		LabelFunc: r.LabelFunc,
-		Ref:       r.View.Ref,
-		Role:      core.RoleListbox,
-		Disabled:  disabled,
-		Closed:    true,
-	})
 	s.set.Register(comp, pick.Agent[K]{Entries: s.agentEntries})
 
-	v := r.View
 	v.Children = append(slices.Clip(v.Children), s.roving.Keys())
 	if s.set.Multiple() {
 		v.Children = append(v.Children, s.rangeKeys())
@@ -232,19 +223,14 @@ func (s *state[K]) typeahead(ev core.KeyEvent) bool {
 	return true
 }
 
-// Option is one selectable item of the Root it is inside.
+// Option is one selectable item of the Root it is inside. Its View defaults
+// to RoleOption; View.Label names it for typeahead and agents (the key's name
+// when empty) and View.Disabled keeps it from being focused by the arrow keys
+// and selected.
 type Option[K comparable] struct {
+	View core.View
 	// Value is the option's key.
 	Value K
-	// Label and LabelFunc name the option for assistive technology,
-	// typeahead and agents; the key's name when both are empty.
-	Label     string
-	LabelFunc func() string
-	// Disabled keeps the option from being focused by the arrow keys and
-	// selected.
-	Disabled func() bool
-	// View is the option element: its style, children and handlers.
-	View core.View
 }
 
 // Render implements core.Node.
@@ -254,26 +240,16 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 		panic("listbox: Option must be inside a listbox.Root of the same key type")
 	}
 	e := &entry[K]{
-		ref: primitive.RefOr(o.View.Ref),
-		key: o.Value,
-		label: func() string {
-			if o.LabelFunc != nil {
-				if l := o.LabelFunc(); l != "" {
-					return l
-				}
-			}
-			if o.Label != "" {
-				return o.Label
-			}
-			return s.set.Format(o.Value)
-		},
+		ref:   primitive.RefOr(o.View.Ref),
+		key:   o.Value,
+		label: primitive.LabelOf(o.View, s.set.Format(o.Value)),
 	}
 	selected := func() bool { return s.set.Has(o.Value) }
 	v := primitive.Part{
 		Ref:           e.ref,
 		Role:          core.RoleOption,
 		LabelFunc:     e.label,
-		Disabled:      primitive.Any(s.disabled, o.Disabled),
+		Disabled:      s.disabled,
 		Selected:      selected,
 		SelectionItem: func() bool { return true },
 		OnPress:       func(ev core.PressEvent) { s.press(e, ev.Modifiers) },
