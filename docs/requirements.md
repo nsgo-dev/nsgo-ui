@@ -1,0 +1,49 @@
+# 需求文档
+
+## 项目定位
+
+`nsgo-ui` 是面向 [NSGo](https://github.com/nsgo-dev/nsgo) 的底层 UI 行为原语与无头组件库。它不提供强绑定视觉风格的业务组件套件，而是沉淀界面底层最易出错的交互能力（键盘导航、焦点管理、选择、弹层关闭、RTL 与无障碍语义）以及面向 AI Agent 的语义运行时，让开发者和 Agent 既能开箱组合常用无头组件，也能用同一套基本元素自由创作任意自定义组件。
+
+## 目标用户
+
+1. **NSGo 应用开发者**：需要为桌面与跨端应用构建键盘完善、无障碍规范、支持自由定制视觉的交互组件。
+2. **AI Coding Agent 与自动化代理**：
+   - **构建期**：借助统一简洁的组合 API、随库技能文档与无头契约测试，用更少上下文稳定生成自定义组件并自我验证。
+   - **运行期**：通过进程内语义桥接与安全护栏，安全地感知、查询并操作运行中的界面。
+
+## 核心原则
+
+- **行为与视觉解耦**：交互规则、焦点流转、快捷键、RTL 镜像与无障碍角色全部收敛在无样式原语与无头组件层；外观和主题由应用层或 `nsgo/ui` 决定。
+- **基本元素可组合**：内置无头组件与开发者自定义组件共用同一套行为原语和组装约定，自定义控件（如看板、时间线、自定义选择器等）无需从零手写焦点和键盘逻辑。
+- **构建期与运行期双层 Agent 友好**：
+  - 统一、可预测的 API 形状，配套随库分发的精简文档与技能说明。
+  - 组件默认接入语义注册表，支持标签检索、分区消歧、状态断言、人工确认与隐私脱敏。
+- **纯 NSGo 公开 API**：不修改 `nsgo` 核心，不引入额外第三方运行时依赖。
+
+## 首版范围（v0.1）
+
+1. **核心交互行为原语（`behavior`）**
+   - 保留并完善现有 7 个原语：`RovingFocus`、`FocusRecovery`、`Typeahead`、`Popup`、`GridFocus`、`InputHistory`、`Selection[K]`。
+   - 补齐构建复合组件所需的基础原语：弹层关闭与层叠管理（Escape/外部点击/焦点返回）、折叠披露（`Disclosure`）、作用域快捷键管理（`Shortcut`），以及统一的变更原因与来源约定。
+2. **统一组件组装内核（`primitive`）**
+   - 提供轻量的原语定义与部件绑定约定，统一受控/非受控状态、无障碍 Role/Label 与 `agent` 语义注册及变更上报，显著减少自定义组件的样板代码。
+3. **无头复合组件与基础控件包装**
+   - 保持并完善根包对 `nsgo/ui` 基础控件的 Agent 友好包装：`Button`、`Input`、`Switch`、`Checkbox`、`Select[T]`、`Slider`。
+   - 基于 `behavior` 与 `primitive` 组合出首批高频无头复合组件：`Tabs`、`RadioGroup`、`Collapsible`、`Accordion`、`Dialog`、`AlertDialog`、`Popover`、`Menu`、`Listbox`、`Combobox`、`Toolbar`、`Field`。
+4. **Agent 语义运行时（`agent`）**
+   - 维护并增强进程内 `Bridge`（`Snapshot`、`Query`、`Act`、`Observe`、`Tools`、`CallTool`、`RegisterMCP`）及声明式边界（`Section`、`Confirm`、`Secret`、`Hidden`）。
+   - 确保所有内置无头组件与包装控件开箱支持语义状态读取、动作执行与折叠容器自动展开（`Reveals`）。
+5. **无头契约测试（`contract`）**
+   - 扩展 `CheckPattern`、`CheckRTL` 与 `CheckAgentReady`，覆盖首版全部 WAI-ARIA 复合与切换模式、RTL 方向镜像及 Agent 就绪与安全校验。
+6. **随库 Agent Skill 与文档索引**
+   - 在仓库内维护 `skills/nsgo-ui/`（含 `SKILL.md` 与按需参考文档），供 AI Agent 快速查阅组件选型、原语组装规范、Agent 桥接接入与测试方式。
+7. **交互式演示场（`examples/playground`）**
+   - 作为全部行为原语、首批无头组件、自定义组装范例及内置 Agent Console 的集成验证应用。
+
+## 明确不做的事
+
+- **不修改 `nsgo` 核心**：所有能力必须仅通过 `nsgo` 公开包实现。
+- **不引入额外运行时依赖**：除 `github.com/nsgo-dev/nsgo` 及其既有依赖树外，不新增第三方运行时库。
+- **不做强绑定设计系统的视觉主题库**：不替代 `nsgo/ui` 的默认视觉外观。
+- **不引入 Web/DOM 抽象**：所有接口均采用 Go 与 NSGo 原生 `core.Scope`、`core.Node`、`core.Ref` 语义。
+- **Android 端不做底层架构绕过**：仅使用 NSGo 现有 Android 原生能力。
