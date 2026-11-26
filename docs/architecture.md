@@ -58,7 +58,7 @@ flowchart TD
 
 | 模块 | 路径 | 职责与依赖边界 |
 | --- | --- | --- |
-| 交互行为原语 | `behavior/` | 单一职责的交互控制器（焦点漫游、焦点恢复、前缀输入定位、弹层状态与关闭、二维网格、输入历史、单/多选、折叠披露、快捷键等）。全部绑定 `*core.Scope` 生命周期，**仅依赖 `nsgo/core`**。 |
+| 交互行为原语 | `behavior/` | 单一职责的交互控制器（焦点漫游、焦点恢复、前缀输入定位、弹层状态与关闭、二维网格、输入历史、单/多选、折叠披露、快捷键，以及数值范围与格式化、按住连发、悬停意图与互斥分组、查询过滤和分页页码等）。全部绑定 `*core.Scope` 生命周期，**仅依赖 `nsgo/core`**。 |
 | 组件组装内核 | `primitive/` | `State[T]`（受控/非受控，`OnChange(value, *Details)` 可 `Cancel`，`Details` 带 `behavior.Reason` 与 `agent.ChangeSource`）、`Part.Bind` / `Part.BindInput`（把部件的 Ref、角色、标签、状态与事件合并进 `core.View` 或 `core.Input`，不覆盖调用方回调）、`Component`（`agent.Register` 自动注册，`Expose` / `ExposeAs` 暴露状态并经 `agent.EmitChange` 派发变更，无 Bridge 时为空操作）、`Choice`（字符串值 + 封闭选项 + `setValue` 动作）与 `ItemSet`（按树序收集条目部件作为选项）、`Component.Region` / `Contains`（标记面板区域：区域未显示时其中控件对 Agent 不可见，`OnReveal` 据此找到目标所在面板）`Orientation`（横向/纵向到 `behavior.Axis` 的映射）以及 `FieldContext`（`ProvideField` / `FieldOf`，沿 Scope 向下传递表单字段的标签、描述、错误及无效/必填/禁用状态，`New` 与根包包装控件自动应用），统一内置组件与自定义组件的编写形状。 |
 | 语义运行时 | `agent/` | 基于 `core.NewKey` 在 Scope 树上挂载每图独立的 `Bridge`，提供 `Snapshot`、`Query`、`Act`、`Observe`、`Tools`、`CallTool` 与 `RegisterMCP`；提供 `Section`、`Confirm`、`Secret`、`Hidden` 声明式包装，自绘根视图的容器用 `ProvideSection` / `ProvideRegion` 推入分区与区域（`InRegion` 查询），以及 `Source` 变更来源追踪；`Act` 遇到不可见目标时让所有容器依次尝试 `Reveals`，嵌套容器各自切到目标所在面板。 |
 | 基础控件包装 | 根包 `nsgoui`（`controls.go` 等） | 为 `nsgo/ui` 常用视觉控件（`Button`、`Input`、`Switch`、`Checkbox`、`Select[T]`、`Slider`）提供零入侵的 Agent 语义包装，并继承所在 `field` 的标签与状态。 |
