@@ -14,18 +14,15 @@ func TestCustomComponents(t *testing.T) {
 		return Custom(cx)
 	}, contract.Desktop)
 
-	segments := contract.PatternOptions{
-		Items:    []string{"id:segment-low", "id:segment-medium", "id:segment-urgent", "id:segment-high"},
-		Disabled: []string{"id:segment-urgent"},
-	}
-	contract.CheckPattern(t, app, contract.PatternRadioGroup, segments)
-	contract.CheckRTL(t, app, segments)
+	stars := contract.PatternOptions{Items: []string{"id:star-1", "id:star-2", "id:star-3", "id:star-4", "id:star-5"}}
+	contract.CheckPattern(t, app, contract.PatternRadioGroup, stars)
+	contract.CheckRTL(t, app, stars)
 	contract.CheckPattern(t, app, contract.PatternDisclosure, contract.PatternOptions{Trigger: "id:network", Content: "id:network-body"})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
-		RequiredLabels: []string{"Priority", "Network"},
+		RequiredLabels: []string{"Rating", "Network"},
 		HiddenLabels:   []string{"Proxy"},
 		Components: []contract.ComponentCheck{
-			{Ref: "Priority", Kind: "segmented", Actions: []string{"setValue"}, Items: []string{"low", "medium", "urgent", "high"}},
+			{Ref: "Rating", Kind: "rating", Actions: []string{"setValue"}, Items: []string{"1", "2", "3", "4", "5"}},
 			{Ref: "Network", Kind: "expander", State: map[string]any{"open": false}, Actions: []string{"setOpen", "toggle"}},
 		},
 		Reveals: []contract.RevealCheck{{
@@ -50,12 +47,24 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternMenu` | `Trigger`, `Content`, `Items`, `Disabled` |
 | `PatternListbox` | `Selector` (the list), `Items`, `Disabled` |
 | `PatternCombobox` | `Trigger` (the input), `Content` (the popup), `Items`, `Disabled` |
+| `PatternToggleButton` | `Selector` |
+| `PatternToggleGroup`, `PatternSegmented` | `Selector` (the group), `Items`, `Disabled` |
+| `PatternProgress`, `PatternMeter` | `Selector` |
+| `PatternPagination` | `Selector` (the nav), `Items` (pages from 1, at least 3), `Next`, `Previous` |
+| `PatternSpinButton` | `Selector` (a `numberinput.Input` with finite `Min` and `Max`), optional `Next`/`Previous` (increment and decrement) |
+| `PatternOTP` | `Items` (the empty slots in order), optional `Text` (the code typed, digits by default) |
+| `PatternTokenInput` | `Trigger` (the input), `Content` (the `tokeninput.List`), optional `Text` (a token it accepts) |
+| `PatternTooltip`, `PatternHoverCard` | `Trigger` (the focusable control inside `Trigger`), `Content` |
+| `PatternDrawer` | `Trigger`, `Content`; also swipes the panel closed |
+| `PatternToastRegion` | `Selector` (the `Toaster`'s view), `Items` (the shown toasts, oldest first), optional `Shortcut` |
+| `PatternCommand` | `Trigger` (the input), `Content` (the list), `Items`, `Disabled`; the palette must be shown |
+| `PatternTree` | `Selector` (the tree), `Items` (top-level items, the first a collapsed branch), `Disabled`, `Reorder` to drag with the keyboard |
 
-`ForwardKey` and `BackwardKey` override the arrow keys (`"down"`/`"up"` for vertical items). A custom control is checked against the pattern it implements: a segmented control is a radio group, an expander a disclosure.
+`ForwardKey` and `BackwardKey` override the arrow keys (`"down"`/`"up"` for vertical items). A custom control is checked against the pattern it implements: a rating is a radio group, an expander a disclosure.
 
 ## Other checks
 
-- `contract.CheckRTL(t, app, opts)` runs for horizontal composites with the same `Items`. It checks that the items lay out mirrored and that Left moves forward, then restores LTR.
+- `contract.CheckRTL(t, app, opts)` runs for horizontal composites with the same `Items`. It checks that the items lay out mirrored and that Left moves forward, then restores LTR. Set `LayoutOnly` for items that are each a Tab stop (pagination). With `Content` and no `Items` it checks that a shown, side-anchored part (an open drawer's panel) mirrors across the window.
 - `contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{...})` checks:
   - `RequiredLabels`: visible and named; `"Section > Label"` works.
   - `SecretLabels`: no value exposed.

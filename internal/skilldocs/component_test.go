@@ -1,7 +1,10 @@
 package skilldocs
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -13,53 +16,66 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-// Segmented picks one of Options: a closed Choice behind one Tab stop.
-type Segmented struct {
+// Rating scores from 1 to Max stars: a closed Choice behind one Tab stop.
+type Rating struct {
 	// View is the root element; View.Label names the control.
 	View core.View
-	// Options are the segments in order; a Disabled one is skipped.
-	Options []agent.Item
-	// Value makes the control controlled; OnValueChange must store it.
+	// Max is the number of stars; 5 when 0.
+	Max int
+	// Value makes the control controlled; OnValueChange must store it. The
+	// score is the number of stars as text.
 	Value         func() string
 	DefaultValue  string
 	OnValueChange func(value string, details *primitive.Details)
 }
 
 // Render implements core.Node.
-func (s Segmented) Render(cx *core.Scope) core.Node {
+func (r Rating) Render(cx *core.Scope) core.Node {
+	n := cmp.Or(r.Max, 5)
+	var stars []agent.Item
+	for i := 1; i <= n; i++ {
+		stars = append(stars, agent.Item{Value: strconv.Itoa(i), Label: fmt.Sprintf("%d of %d stars", i, n)})
+	}
 	comp := primitive.New(cx, primitive.Spec{
-		Kind:      "segmented",
-		Label:     s.View.Label,
-		LabelFunc: s.View.LabelFunc,
-		Ref:       s.View.Ref,
+		Kind:      "rating",
+		Label:     r.View.Label,
+		LabelFunc: r.View.LabelFunc,
+		Ref:       r.View.Ref,
 		Role:      core.RoleRadioGroup,
-		Disabled:  s.View.Disabled,
+		Disabled:  r.View.Disabled,
 		Closed:    true,
 	})
-	choice := primitive.NewChoice(comp, primitive.NewState(cx, primitive.StateOptions[string]{
-		Value:    s.Value,
-		Default:  s.DefaultValue,
+	state := primitive.NewState(cx, primitive.StateOptions[string]{
+		Value:    r.Value,
+		Default:  r.DefaultValue,
 		Disabled: comp.Disabled,
-		OnChange: s.OnValueChange,
-	}), func() []agent.Item { return s.Options })
+		OnChange: r.OnValueChange,
+	})
+	choice := primitive.NewChoice(comp, state, func() []agent.Item { return stars })
 	rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisHorizontal, HomeKeys: true})
+	score := func() int { s, _ := strconv.Atoi(state.Get()); return s }
 
-	v := s.View
+	v := r.View
 	v.Style = core.Style{Direction: core.Row, Gap: 4}.Merge(v.Style)
 	v.Children = slices.Clone(v.Children)
-	for _, opt := range s.Options {
-		selected := func() bool { return choice.Is(opt.Value) }
-		pick := func() { choice.Select(opt.Value, behavior.ReasonSelect) }
+	for i, star := range stars {
+		selected := func() bool { return choice.Is(star.Value) }
+		pick := func() { choice.Select(star.Value, behavior.ReasonSelect) }
 		v.Children = append(v.Children, rf.Bind(cx, primitive.Part{
 			Role:     core.RoleRadio,
-			Label:    opt.Label,
-			Disabled: primitive.Any(comp.Disabled, func() bool { return opt.Disabled }),
+			Label:    star.Label,
+			Disabled: comp.Disabled,
 			Selected: selected,
 			Checked:  selected,
 			OnPress:  func(core.PressEvent) { pick() },
 		}.Bind(core.View{
-			TestID:   "segment-" + opt.Value,
-			Children: []core.Node{core.Text{Content: opt.Label}},
+			TestID: "star-" + star.Value,
+			Children: []core.Node{core.Text{ContentFunc: func() string {
+				if i < score() {
+					return "★"
+				}
+				return "☆"
+			}}},
 		}), behavior.RovingItem{Current: selected, Activate: pick}))
 	}
 	v.Children = append(v.Children, rf.Keys())
@@ -138,16 +154,7 @@ func (e Expander) Render(cx *core.Scope) core.Node {
 func Custom(cx *core.Scope) core.Node {
 	proxy := core.NewSignal(cx, "")
 	return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
-		Segmented{
-			View:         core.View{Label: "Priority"},
-			DefaultValue: "medium",
-			Options: []agent.Item{
-				{Value: "low", Label: "Low"},
-				{Value: "medium", Label: "Medium"},
-				{Value: "urgent", Label: "Urgent", Disabled: true},
-				{Value: "high", Label: "High"},
-			},
-		},
+		Rating{View: core.View{Label: "Rating"}, DefaultValue: "3"},
 		Expander{
 			View:    core.View{Label: "Network"},
 			Trigger: core.View{TestID: "network", Children: text("Network")},
@@ -165,18 +172,15 @@ func TestCustomComponents(t *testing.T) {
 		return Custom(cx)
 	}, contract.Desktop)
 
-	segments := contract.PatternOptions{
-		Items:    []string{"id:segment-low", "id:segment-medium", "id:segment-urgent", "id:segment-high"},
-		Disabled: []string{"id:segment-urgent"},
-	}
-	contract.CheckPattern(t, app, contract.PatternRadioGroup, segments)
-	contract.CheckRTL(t, app, segments)
+	stars := contract.PatternOptions{Items: []string{"id:star-1", "id:star-2", "id:star-3", "id:star-4", "id:star-5"}}
+	contract.CheckPattern(t, app, contract.PatternRadioGroup, stars)
+	contract.CheckRTL(t, app, stars)
 	contract.CheckPattern(t, app, contract.PatternDisclosure, contract.PatternOptions{Trigger: "id:network", Content: "id:network-body"})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
-		RequiredLabels: []string{"Priority", "Network"},
+		RequiredLabels: []string{"Rating", "Network"},
 		HiddenLabels:   []string{"Proxy"},
 		Components: []contract.ComponentCheck{
-			{Ref: "Priority", Kind: "segmented", Actions: []string{"setValue"}, Items: []string{"low", "medium", "urgent", "high"}},
+			{Ref: "Rating", Kind: "rating", Actions: []string{"setValue"}, Items: []string{"1", "2", "3", "4", "5"}},
 			{Ref: "Network", Kind: "expander", State: map[string]any{"open": false}, Actions: []string{"setOpen", "toggle"}},
 		},
 		Reveals: []contract.RevealCheck{{

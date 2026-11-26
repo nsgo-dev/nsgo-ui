@@ -37,56 +37,69 @@ Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a b
 
 ## A single-choice control
 
-`Choice` adds `value`, the items and `setValue`. `RovingFocus` gives one Tab stop, arrow keys mirrored in RTL, and Home/End:
+A rating nsgo-ui does not ship. `Choice` adds `value`, the items and `setValue`. `RovingFocus` gives one Tab stop, arrow keys mirrored in RTL, and Home/End; each arrow picks the star it moves to:
 
 ```go
-// Segmented picks one of Options: a closed Choice behind one Tab stop.
-type Segmented struct {
+// Rating scores from 1 to Max stars: a closed Choice behind one Tab stop.
+type Rating struct {
 	// View is the root element; View.Label names the control.
 	View core.View
-	// Options are the segments in order; a Disabled one is skipped.
-	Options []agent.Item
-	// Value makes the control controlled; OnValueChange must store it.
+	// Max is the number of stars; 5 when 0.
+	Max int
+	// Value makes the control controlled; OnValueChange must store it. The
+	// score is the number of stars as text.
 	Value         func() string
 	DefaultValue  string
 	OnValueChange func(value string, details *primitive.Details)
 }
 
 // Render implements core.Node.
-func (s Segmented) Render(cx *core.Scope) core.Node {
+func (r Rating) Render(cx *core.Scope) core.Node {
+	n := cmp.Or(r.Max, 5)
+	var stars []agent.Item
+	for i := 1; i <= n; i++ {
+		stars = append(stars, agent.Item{Value: strconv.Itoa(i), Label: fmt.Sprintf("%d of %d stars", i, n)})
+	}
 	comp := primitive.New(cx, primitive.Spec{
-		Kind:      "segmented",
-		Label:     s.View.Label,
-		LabelFunc: s.View.LabelFunc,
-		Ref:       s.View.Ref,
+		Kind:      "rating",
+		Label:     r.View.Label,
+		LabelFunc: r.View.LabelFunc,
+		Ref:       r.View.Ref,
 		Role:      core.RoleRadioGroup,
-		Disabled:  s.View.Disabled,
+		Disabled:  r.View.Disabled,
 		Closed:    true,
 	})
-	choice := primitive.NewChoice(comp, primitive.NewState(cx, primitive.StateOptions[string]{
-		Value:    s.Value,
-		Default:  s.DefaultValue,
+	state := primitive.NewState(cx, primitive.StateOptions[string]{
+		Value:    r.Value,
+		Default:  r.DefaultValue,
 		Disabled: comp.Disabled,
-		OnChange: s.OnValueChange,
-	}), func() []agent.Item { return s.Options })
+		OnChange: r.OnValueChange,
+	})
+	choice := primitive.NewChoice(comp, state, func() []agent.Item { return stars })
 	rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisHorizontal, HomeKeys: true})
+	score := func() int { s, _ := strconv.Atoi(state.Get()); return s }
 
-	v := s.View
+	v := r.View
 	v.Style = core.Style{Direction: core.Row, Gap: 4}.Merge(v.Style)
 	v.Children = slices.Clone(v.Children)
-	for _, opt := range s.Options {
-		selected := func() bool { return choice.Is(opt.Value) }
-		pick := func() { choice.Select(opt.Value, behavior.ReasonSelect) }
+	for i, star := range stars {
+		selected := func() bool { return choice.Is(star.Value) }
+		pick := func() { choice.Select(star.Value, behavior.ReasonSelect) }
 		v.Children = append(v.Children, rf.Bind(cx, primitive.Part{
 			Role:     core.RoleRadio,
-			Label:    opt.Label,
-			Disabled: primitive.Any(comp.Disabled, func() bool { return opt.Disabled }),
+			Label:    star.Label,
+			Disabled: comp.Disabled,
 			Selected: selected,
 			Checked:  selected,
 			OnPress:  func(core.PressEvent) { pick() },
 		}.Bind(core.View{
-			TestID:   "segment-" + opt.Value,
-			Children: []core.Node{core.Text{Content: opt.Label}},
+			TestID: "star-" + star.Value,
+			Children: []core.Node{core.Text{ContentFunc: func() string {
+				if i < score() {
+					return "★"
+				}
+				return "☆"
+			}}},
 		}), behavior.RovingItem{Current: selected, Activate: pick}))
 	}
 	v.Children = append(v.Children, rf.Keys())
