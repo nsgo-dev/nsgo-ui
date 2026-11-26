@@ -255,3 +255,38 @@ func TestToggleGroupMultipleControlledVertical(t *testing.T) {
 		}
 	})
 }
+
+func TestToggleContract(t *testing.T) {
+	var bridge *agent.Bridge
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		bridge = agent.New(cx, agent.Options{})
+		return core.View{Children: []core.Node{
+			toggle.Root{View: core.View{TestID: "mute", Label: "Mute", Children: []core.Node{core.Text{Content: "Mute"}}}},
+			toggle.Group{
+				DefaultValue: []string{"center"},
+				View: core.View{TestID: "align", Label: "Alignment", Style: core.Style{Direction: core.Row}, Children: []core.Node{
+					item("left", "Left", false),
+					item("center", "Center", false),
+					item("justify", "Justify", true),
+					item("right", "Right", false),
+				}},
+			},
+		}}
+	}, contract.Desktop)
+
+	contract.CheckPattern(t, app, contract.PatternToggleButton, contract.PatternOptions{Selector: "id:mute"})
+	opts := contract.PatternOptions{
+		Selector: "id:align",
+		Items:    []string{"id:left", "id:center", "id:justify", "id:right"},
+		Disabled: []string{"id:justify"},
+	}
+	contract.CheckPattern(t, app, contract.PatternToggleGroup, opts)
+	contract.CheckRTL(t, app, opts)
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		RequiredLabels: []string{"Mute", "Alignment"},
+		Components: []contract.ComponentCheck{
+			{Ref: "Mute", Kind: "toggle", Actions: []string{"toggle", "setPressed"}, State: map[string]any{"pressed": true}},
+			{Ref: "Alignment", Kind: "togglegroup", Actions: []string{"setValue"}, State: map[string]any{"value": []string{"right"}}},
+		},
+	})
+}

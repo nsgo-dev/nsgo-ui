@@ -149,6 +149,20 @@ func TestFilterGroupsAndEmpty(t *testing.T) {
 	}
 }
 
+func TestCommandPattern(t *testing.T) {
+	h := startInline(t, command.Root{})
+	var items []string
+	for _, id := range ids {
+		items = append(items, "id:"+id)
+	}
+	contract.CheckPattern(t, h.app, contract.PatternCommand, contract.PatternOptions{
+		Trigger: "id:input", Content: "id:list", Items: items, Disabled: []string{"id:cut"},
+	})
+	if len(h.ran) != 0 {
+		t.Fatalf("the pattern ran %v", h.ran)
+	}
+}
+
 func TestKeyboardHighlightAndEnter(t *testing.T) {
 	var values []string
 	h := startInline(t, command.Root{

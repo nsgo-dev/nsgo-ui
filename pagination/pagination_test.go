@@ -130,6 +130,15 @@ func TestPaginationPagesButtonsAndAgent(t *testing.T) {
 	if !app.Find("id:p2").Props.Selected {
 		t.Fatal("agent page change not rendered")
 	}
+	opts := contract.PatternOptions{
+		Selector: "id:pager",
+		Items:    []string{"id:p1", "id:p2", "id:p3"},
+		Next:     "id:next",
+		Previous: "id:prev",
+	}
+	contract.CheckPattern(t, app, contract.PatternPagination, opts)
+	opts.LayoutOnly = true
+	contract.CheckRTL(t, app, opts)
 }
 
 func TestPaginationBoundsControlledAndDisabled(t *testing.T) {

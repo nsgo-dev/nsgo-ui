@@ -162,6 +162,15 @@ func TestHoverCardInsideDialogClosesFirstOnEscape(t *testing.T) {
 	}
 }
 
+func TestHoverCardPattern(t *testing.T) {
+	h := start(t, func(h *harness) core.Node { return h.card(hovercard.Root{}) })
+	contract.CheckPattern(t, h.app, contract.PatternHoverCard, contract.PatternOptions{Trigger: "label:@ada", Content: "id:card"})
+	want := []string{"open:focus:user", "closed:cancel:user", "open:hover:user", "closed:hover:user"}
+	if !slices.Equal(h.changes, want) {
+		t.Fatalf("changes = %v, want %v", h.changes, want)
+	}
+}
+
 func TestHoverCardAgentOpenCloseAndReveals(t *testing.T) {
 	h := start(t, func(h *harness) core.Node { return h.card(hovercard.Root{}) })
 	app := h.app

@@ -57,6 +57,8 @@ func TestProgressDeterminate(t *testing.T) {
 	if txt := app.Find("id:files-text").Text; txt != "3 of 8 files" {
 		t.Fatalf("custom value text = %q", txt)
 	}
+	contract.CheckPattern(t, app, contract.PatternProgress, contract.PatternOptions{Selector: "id:upload"})
+	contract.CheckPattern(t, app, contract.PatternProgress, contract.PatternOptions{Selector: "id:files"})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		Components: []contract.ComponentCheck{
 			{Ref: "Upload", Kind: "progress", Actions: []string{}, State: map[string]any{
@@ -110,6 +112,7 @@ func TestProgressIndeterminate(t *testing.T) {
 			t.Fatalf("indeterminate indicator should keep the caller's width, got %v", w)
 		}
 	}
+	contract.CheckPattern(t, app, contract.PatternProgress, contract.PatternOptions{Selector: "id:sync"})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		Components: []contract.ComponentCheck{{
 			Ref: "Sync", Kind: "progress", Actions: []string{},

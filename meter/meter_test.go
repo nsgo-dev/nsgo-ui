@@ -45,6 +45,7 @@ func TestMeterValueAndAgent(t *testing.T) {
 	if txt := app.Find("id:text").Text; txt != "25%" {
 		t.Fatalf("value text = %q", txt)
 	}
+	contract.CheckPattern(t, app, contract.PatternMeter, contract.PatternOptions{Selector: "id:disk"})
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		Components: []contract.ComponentCheck{{
 			Ref: "Storage", Kind: "meter", Actions: []string{}, State: map[string]any{

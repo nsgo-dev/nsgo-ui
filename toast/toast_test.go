@@ -227,6 +227,18 @@ func TestToastActionAndClose(t *testing.T) {
 	}
 }
 
+func TestToastRegionPattern(t *testing.T) {
+	h := start(t, toast.Toaster{})
+	first := h.add(toast.Message{Title: "Saved"})
+	second := h.add(toast.Message{Title: "Moved", Description: "To Archive"})
+	contract.CheckPattern(t, h.app, contract.PatternToastRegion, contract.PatternOptions{
+		Selector: "id:region", Items: []string{"id:" + first, "id:" + second},
+	})
+	if len(h.dismissed) != 0 {
+		t.Fatalf("dismissed = %v", h.dismissed)
+	}
+}
+
 func TestToastAgents(t *testing.T) {
 	h := start(t, toast.Toaster{Label: "Alerts"})
 	app := h.app

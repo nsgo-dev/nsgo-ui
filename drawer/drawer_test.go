@@ -58,8 +58,11 @@ func start(t *testing.T, root drawer.Root, side drawer.Side) *harness {
 
 func TestDrawerPattern(t *testing.T) {
 	h := start(t, drawer.Root{}, drawer.SideEnd)
-	contract.CheckPattern(t, h.app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
-	want := []string{"open:triggerPress:user", "closed:cancel:user"}
+	opts := contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"}
+	contract.CheckPattern(t, h.app, contract.PatternDrawer, opts)
+	h.app.Press("id:trigger")
+	contract.CheckRTL(t, h.app, opts)
+	want := []string{"open:triggerPress:user", "closed:cancel:user", "open:triggerPress:user", "closed:swipe:user", "open:triggerPress:user"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
