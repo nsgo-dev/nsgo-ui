@@ -40,6 +40,13 @@
 7. **交互式演示场（`examples/playground`）**
    - 作为全部行为原语、首批无头组件、自定义组装范例及内置 Agent Console 的集成验证应用。
 
+## 第二版范围（v0.2，已交付）
+
+1. **行为原语扩展（`behavior`）**：数值范围与格式化（`NumberRange`、`NumberFormat`）、按住连发（`Repeat`）、悬停意图与互斥分组（`HoverIntent`、`HoverGroup`）、查询过滤（`Filter`）、分页页码（`PageRange`）、拖拽排序与嵌套（`DragDrop[K]`）、直接操作（`Move`）与滑动（`Swipe`）。
+2. **无头组件扩展**：`Separator`、`Toggle` / `ToggleGroup`、`SegmentedControl`、`Progress`、`Meter`、`Pagination`、`NumberInput`、`PasswordInput`、`OTPInput`、`TokenInput`、`Tooltip`、`HoverCard`、`Drawer`、`Toast`、`Command`、`Tree`；`Drawer` 与 `Toast` 支持滑动关闭。
+3. **契约测试**：`CheckPattern` 覆盖全部新增 WAI-ARIA 模式（含树的键盘拖拽排序），`CheckRTL` 覆盖横向与贴边组件，`CheckAgentReady` 覆盖新增组件的形状、隐私与 `Reveals`。
+4. **技能文档与演示场**：`skills/nsgo-ui/` 覆盖全部新增组件与原语；Playground 展示全部新增组件，Agent Console 增加按标签运行命令、写入保密验证码、移动树节点与操作通知的场景。
+
 ## 明确不做的事
 
 - **不修改 `nsgo` 核心**：所有能力必须仅通过 `nsgo` 公开包实现。
