@@ -19,6 +19,17 @@ func checkHoverOverlay(t testing.TB, app *nsgotest.App, p Pattern, opts PatternO
 	if app.Exists(opts.Content) {
 		t.Fatalf("CheckPattern(%s): %q must start closed", p, opts.Content)
 	}
+	app.Hover(opts.Trigger)
+	app.Advance(hoverWait)
+	if !app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): resting the pointer on %q did not show %q", p, opts.Trigger, opts.Content)
+	}
+	app.HoverOut()
+	app.Advance(hoverWait)
+	if app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): %q stayed after the pointer left", p, opts.Content)
+	}
+
 	app.Focus(opts.Trigger)
 	if !app.Exists(opts.Content) {
 		t.Fatalf("CheckPattern(%s): focusing %q did not show %q", p, opts.Trigger, opts.Content)
@@ -39,18 +50,12 @@ func checkHoverOverlay(t testing.TB, app *nsgotest.App, p Pattern, opts PatternO
 		t.Errorf("CheckPattern(%s): Escape did not hide %q", p, opts.Content)
 	}
 	expectFocus(t, app, p, opts.Trigger, "escape")
-	// Escape keeps it closed while the focus stays on the Trigger.
-	app.Key("tab")
 	app.Hover(opts.Trigger)
 	app.Advance(hoverWait)
-	if !app.Exists(opts.Content) {
-		t.Errorf("CheckPattern(%s): resting the pointer on %q did not show %q", p, opts.Trigger, opts.Content)
+	if app.Exists(opts.Content) {
+		t.Errorf("CheckPattern(%s): %q reopened under the pointer after Escape", p, opts.Content)
 	}
 	app.HoverOut()
-	app.Advance(hoverWait)
-	if app.Exists(opts.Content) {
-		t.Errorf("CheckPattern(%s): %q stayed after the pointer left", p, opts.Content)
-	}
 }
 
 // described reports whether v, or the trigger view holding it, has an
