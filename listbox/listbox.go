@@ -217,8 +217,8 @@ func (s *state[K]) typeahead(ev core.KeyEvent) bool {
 		func(i int) string { return core.Untracked(s.cx, sorted[i].label) },
 		func(i int) bool { return core.Untracked(s.cx, sorted[i].disabled) },
 		cur)
-	if ok {
-		s.roving.FocusItem(sorted[i].ref)
+	if ok && s.roving.Focus(sorted[i].ref) && !s.set.Multiple() {
+		_ = s.set.Select(sorted[i].key, behavior.ReasonSelect)
 	}
 	return true
 }
