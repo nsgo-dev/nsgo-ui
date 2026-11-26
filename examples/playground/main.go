@@ -1,6 +1,7 @@
 // Command playground demonstrates github.com/oneo-me/nsgo-ui: composable
-// behaviors (behavior), decoupled semantic agent bridge (agent), agent-ready
-// controls (nsgoui), and contract testing (contract).
+// behaviors (behavior), the component assembly kernel (primitive), decoupled
+// semantic agent bridge (agent), agent-ready controls (nsgoui), and contract
+// testing (contract).
 //
 // Run it from the repository root with:
 //
@@ -21,6 +22,7 @@ import (
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
 func main() {
@@ -192,86 +194,40 @@ func Root(cx *core.Scope) core.Node {
 	}
 
 	priorityPicker := func(cx *core.Scope) core.Node {
-		rootRef := new(core.Ref)
+		levels := []agent.Item{
+			{Value: "low", Label: "Low"},
+			{Value: "medium", Label: "Medium"},
+			{Value: "urgent", Label: "Urgent", Disabled: true},
+			{Value: "high", Label: "High"},
+		}
+		picker := primitive.New(cx, primitive.Spec{
+			Kind:   "priority-picker",
+			Label:  "Priority",
+			Role:   core.RoleRadioGroup,
+			Closed: true,
+		})
+		choice := primitive.NewChoice(picker, primitive.NewState(cx, primitive.StateOptions[string]{
+			Value:    priority.Get,
+			OnChange: func(v string, _ *primitive.Details) { priority.Set(v) },
+		}), func() []agent.Item { return levels })
 		rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{
 			Axis:     behavior.AxisHorizontal,
 			HomeKeys: true,
 		})
-		levels := []struct {
-			id, title string
-			disabled  bool
-		}{
-			{"low", "Low", false},
-			{"medium", "Medium", false},
-			{"urgent", "Urgent", true},
-			{"high", "High", false},
-		}
-		var refID string
-		selectLevel := func(id string) {
-			prev := priority.GetUntracked()
-			if prev == id {
-				return
-			}
-			priority.Set(id)
-			agent.EmitChange(cx, agent.ChangeEvent{
-				Ref:    refID,
-				Kind:   "priority-picker",
-				Label:  "Priority",
-				Key:    "value",
-				Before: prev,
-				After:  id,
-				Reason: "select",
-			})
-		}
-		refID = agent.Register(cx, agent.Entry{
-			Kind:   "priority-picker",
-			Ref:    rootRef,
-			Closed: true,
-			Label:  func() string { return "Priority" },
-			State: func() map[string]any {
-				return map[string]any{"value": priority.GetUntracked()}
-			},
-			Items: func() []agent.Item {
-				out := make([]agent.Item, len(levels))
-				for i, l := range levels {
-					out[i] = agent.Item{Value: l.id, Label: l.title, Disabled: l.disabled}
-				}
-				return out
-			},
-			Actions: map[string]agent.ActionFunc{
-				"setValue": func(args []any) (any, error) {
-					if len(args) == 0 {
-						return nil, fmt.Errorf("setValue requires priority level")
-					}
-					want, ok := args[0].(string)
-					if !ok {
-						return nil, fmt.Errorf("priority must be a string")
-					}
-					for _, l := range levels {
-						if strings.EqualFold(l.id, want) || strings.EqualFold(l.title, want) {
-							if l.disabled {
-								return nil, fmt.Errorf("priority %q is disabled", l.title)
-							}
-							selectLevel(l.id)
-							return l.id, nil
-						}
-					}
-					return nil, fmt.Errorf("unknown priority %q", want)
-				},
-			},
-		})
 
 		items := make([]core.Node, 0, len(levels)+1)
-		for _, lvl := range levels {
-			l := lvl
-			items = append(items, rf.Bind(cx, core.View{
+		for _, l := range levels {
+			selected := func() bool { return choice.Is(l.Value) }
+			pick := func() { choice.Select(l.Value, behavior.ReasonSelect) }
+			items = append(items, rf.Bind(cx, primitive.Part{
 				Role:     core.RoleRadio,
-				Label:    l.title,
-				TestID:   "priority-" + l.id,
-				Disabled: func() bool { return l.disabled },
-				Selected: func() bool { return priority.Get() == l.id },
-				Checked:  func() bool { return priority.Get() == l.id },
-				OnPress:  func(core.PressEvent) { selectLevel(l.id) },
+				Label:    l.Label,
+				Disabled: func() bool { return l.Disabled },
+				Selected: selected,
+				Checked:  selected,
+				OnPress:  func(core.PressEvent) { pick() },
+			}.Bind(core.View{
+				TestID: "priority-" + l.Value,
 				StyleFunc: func() core.Style {
 					st := core.Style{
 						Padding:      core.Symmetric(6, 12),
@@ -280,9 +236,9 @@ func Root(cx *core.Scope) core.Node {
 						BorderColor:  colors.Border(),
 						Background:   cx.Palette().Background,
 					}
-					if l.disabled {
+					if l.Disabled {
 						st.Opacity = core.Alpha(0.45)
-					} else if priority.Get() == l.id {
+					} else if selected() {
 						st.Background = colors.Accent()
 						st.BorderColor = colors.Accent()
 					}
@@ -290,29 +246,23 @@ func Root(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Text{
-						Content: l.title,
+						Content: l.Label,
 						StyleFunc: func() core.Style {
 							c := colors.Text()
-							if priority.Get() == l.id && !l.disabled {
+							if selected() && !l.Disabled {
 								c = colors.OnAccent()
 							}
 							return ui.TypeBody.Merge(core.Style{Color: c})
 						},
 					},
 				},
-			}, behavior.RovingItem{
-				Current:  func() bool { return priority.Get() == l.id },
-				Activate: func() { selectLevel(l.id) },
-			}))
+			}), behavior.RovingItem{Current: selected, Activate: pick}))
 		}
 		items = append(items, rf.Keys())
-		return core.View{
-			Ref:      rootRef,
-			Role:     core.RoleRadioGroup,
-			Label:    "Priority",
+		return picker.Root(core.View{
 			Style:    core.Style{Direction: core.Row, Gap: 8},
 			Children: items,
-		}
+		})
 	}
 
 	tagChips := func(cx *core.Scope) core.Node {
