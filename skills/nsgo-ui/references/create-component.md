@@ -17,6 +17,10 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`) |
 | Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` |
 | Type-to-jump, focus after delete, selection, shortcuts, input history | `Typeahead`, `FocusRecovery`, `Selection[K]`, `Shortcuts`, `InputHistory` |
+| Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat` |
+| Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
+| Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
+| Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange` |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
 
 Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a block's options before using it.
