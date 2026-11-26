@@ -11,8 +11,8 @@
 //		}}},
 //	}}
 //
-// Agents see a "popover" component with an "open" state and a "setOpen"
-// action; acting on a component inside the closed popover opens it first
+// Agents see a "popover" component with an "open" state and the "setOpen",
+// "open", "close" and "toggle" actions; acting on a component inside the closed popover opens it first
 // (Reveals).
 package popover
 
@@ -44,12 +44,12 @@ type Root struct {
 	// Open makes the popover controlled; OnOpenChange then stores changes.
 	Open         func() bool
 	DefaultOpen  bool
-	OnOpenChange func(open bool, d *primitive.Details)
+	OnOpenChange func(open bool, details *primitive.Details)
 	// Label names the popover for agents.
 	Label                 string
 	LabelFunc             func() string
 	NoCloseOnEscape       bool
-	NoCloseOnPressOutside bool
+	NoCloseOnOutsidePress bool
 	// InitialFocus returns the Ref focused as the popover opens; the panel
 	// itself by default.
 	InitialFocus func() *core.Ref
@@ -71,7 +71,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		DefaultOpen:           p.DefaultOpen,
 		OnOpenChange:          p.OnOpenChange,
 		NoCloseOnEscape:       p.NoCloseOnEscape,
-		NoCloseOnOutsidePress: p.NoCloseOnPressOutside,
+		NoCloseOnOutsidePress: p.NoCloseOnOutsidePress,
 		InitialFocus:          initial,
 	})
 	rootKey.Provide(cx, r)

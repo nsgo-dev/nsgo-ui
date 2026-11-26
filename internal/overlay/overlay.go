@@ -24,7 +24,7 @@ type Options struct {
 	// Open, DefaultOpen and OnOpenChange are the Root's open state fields.
 	Open         func() bool
 	DefaultOpen  bool
-	OnOpenChange func(open bool, d *primitive.Details)
+	OnOpenChange func(open bool, details *primitive.Details)
 	// Modal makes the layer modal: it shields lower layers from outside
 	// presses, pauses their shortcuts and keeps focus inside the panel.
 	Modal                 bool
@@ -84,13 +84,17 @@ func New(cx *core.Scope, o Options) *Root {
 		Confirm:   o.Confirm,
 	})
 	primitive.Expose(r.comp, "open", r.state)
+	setOpen := func(open bool) (any, error) { return nil, r.SetOpen(open, behavior.ReasonProgrammatic) }
 	r.comp.Action("setOpen", func(args []any) (any, error) {
 		open, err := primitive.ArgBool(args, "setOpen")
 		if err != nil {
 			return nil, err
 		}
-		return nil, r.SetOpen(open, behavior.ReasonProgrammatic)
+		return setOpen(open)
 	})
+	r.comp.Action("open", func([]any) (any, error) { return setOpen(true) })
+	r.comp.Action("close", func([]any) (any, error) { return setOpen(false) })
+	r.comp.Action("toggle", func([]any) (any, error) { return setOpen(!r.state.Peek()) })
 	r.comp.OnReveal(func(target string) bool {
 		if !r.state.Peek() && r.comp.Contains(content, target) {
 			r.popup.Set(true, behavior.ReasonProgrammatic)
