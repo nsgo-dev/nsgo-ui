@@ -53,6 +53,7 @@ func newConsole(cx *core.Scope) *console {
 			"set Project name = Nova",
 			"set Billing > Auto renew = true",
 			"set Priority = high",
+			"set Rating = 4 stars",
 		}}),
 	}
 	c.bridge = agent.New(cx, agent.Options{Allow: c.allow})
@@ -165,6 +166,12 @@ func (c *console) scenarios() []scenario {
 				{Ref: "Region", Action: "setValue", Args: []any{"EU West"}},
 				{Ref: "Framework", Action: "setValue", Args: []any{"SvelteKit"}},
 				{Ref: "Priority", Action: "setValue", Args: []any{"High"}},
+				{Ref: "Rating", Action: "setValue", Args: []any{"5 stars"}},
+				{Ref: "Pin project", Action: "setPressed", Args: []any{true}},
+				{Ref: "Alignment", Action: "setValue", Args: []any{"Center"}},
+				{Ref: "Deployments", Action: "setPage", Args: []any{3}},
+				{Ref: "Replicas", Action: "setValue", Args: []any{4}},
+				{Ref: "Domains", Action: "add", Args: []any{"app.example.com"}},
 				{Ref: "Formatting > Bold", Action: "press"},
 				{Ref: "Actions", Action: "activate", Args: []any{"Duplicate"}},
 				{Ref: "Project name", Action: "expect", Args: []any{"Atlas"}},
@@ -177,6 +184,25 @@ func (c *console) scenarios() []scenario {
 				{Ref: "Cache dependencies", Action: "setChecked", Args: []any{true}},
 				{Ref: "Only failing", Action: "setChecked", Args: []any{true}},
 				{Ref: "Filters", Action: "close"},
+			})
+		}},
+		{"scenario-command", "Run command", ui.ButtonOutline, func() {
+			c.act("Run command", []agent.Step{
+				{Ref: "Commands", Action: "run", Args: []any{"View > Open environment"}},
+				{Ref: "Preview deployments", Action: "setChecked", Args: []any{true}},
+				{Ref: "Environment", Action: "close"},
+			})
+		}},
+		{"scenario-code", "Enter code", ui.ButtonOutline, func() {
+			c.act("Enter code", []agent.Step{{Ref: "Verification code", Action: "setValue", Args: []any{"482913"}}})
+		}},
+		{"scenario-move", "Move file", ui.ButtonOutline, func() {
+			c.act("Move file", []agent.Step{{Ref: "Files", Action: "move", Args: []any{"README.md", "docs", "inside"}}})
+		}},
+		{"scenario-toast", "Undo deploy", ui.ButtonOutline, func() {
+			c.act("Undo deploy", []agent.Step{
+				{Ref: "Deploy", Action: "press"},
+				{Ref: "Notifications", Action: "act", Args: []any{"Deployed"}},
 			})
 		}},
 		{"scenario-secret", "Rotate secret", ui.ButtonOutline, func() {
