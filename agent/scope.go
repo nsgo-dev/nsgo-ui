@@ -36,6 +36,10 @@ type Meta struct {
 	Secret   bool
 	Hidden   bool
 	Sections []string
+	// Regions lists the ProvideRegion tokens enclosing the subtree, outermost
+	// first, so a container's Reveals can find the targets it holds.
+	Regions []string
+	shown   []func() bool
 }
 
 // Item is one selectable option exposed by a component.
@@ -157,6 +161,48 @@ func WithSource(cx *core.Scope, src ChangeSource, fn func()) {
 	r.source = src
 	defer func() { r.source = prev }()
 	fn()
+}
+
+// ProvideSection pushes label onto the section path inherited by components
+// registered below cx, as Section does, for containers that render their own
+// root view (a toolbar, a fieldset, ...). An empty label is ignored.
+func ProvideSection(cx *core.Scope, label string) {
+	if label == "" {
+		return
+	}
+	m := MetaOf(cx)
+	m.Sections = append(slices.Clone(m.Sections), label)
+	metaKey.Provide(cx, m)
+}
+
+// ProvideRegion marks the components registered below cx as lying inside
+// token, so a container's Reveals can ask InRegion which of its panes holds a
+// target. Tokens should be unique per container, such as its ref ID plus a
+// pane key. While shown returns false (a collapsed or inactive pane kept
+// mounted) those components count as not visible: Snapshot leaves them out
+// and Act asks containers to reveal them first. shown may be nil.
+func ProvideRegion(cx *core.Scope, token string, shown func() bool) {
+	m := MetaOf(cx)
+	m.Regions = append(slices.Clone(m.Regions), token)
+	if shown != nil {
+		m.shown = append(slices.Clone(m.shown), func() bool { return core.Untracked(cx, shown) })
+	}
+	metaKey.Provide(cx, m)
+}
+
+// InRegion reports whether the component registered as id on cx's agent
+// registry was mounted inside ProvideRegion token.
+func InRegion(cx *core.Scope, id, token string) bool {
+	r := registryKey.Use(cx)
+	if r == nil || id == "" {
+		return false
+	}
+	for _, rec := range r.entries {
+		if rec.entry.ID == id {
+			return slices.Contains(rec.meta.Regions, token)
+		}
+	}
+	return false
 }
 
 // Register enrolls a live semantic component into cx's agent registry until cx
@@ -328,11 +374,7 @@ type Section struct {
 
 // Render implements core.Node.
 func (s Section) Render(cx *core.Scope) core.Node {
-	m := MetaOf(cx)
-	if s.Label != "" {
-		m.Sections = append(slices.Clone(m.Sections), s.Label)
-	}
-	metaKey.Provide(cx, m)
+	ProvideSection(cx, s.Label)
 	return core.View{
 		Role:      core.RoleRegion,
 		Label:     s.Label,
