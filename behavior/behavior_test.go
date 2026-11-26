@@ -275,3 +275,45 @@ func TestInputHistoryAndSelection(t *testing.T) {
 		t.Fatalf("after Toggle(c) = %v, want [b d]", got)
 	}
 }
+
+func TestRovingFocusFocusRef(t *testing.T) {
+	var (
+		rf   *behavior.RovingFocus
+		refs = map[string]*core.Ref{}
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		rf = behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisVertical})
+		item := func(id string, disabled bool) core.Node {
+			refs[id] = new(core.Ref)
+			return rf.Bind(cx, core.View{
+				Ref:      refs[id],
+				Role:     core.RoleMenuItem,
+				TestID:   id,
+				Disabled: func() bool { return disabled },
+				OnPress:  func(core.PressEvent) {},
+				Children: []core.Node{core.Text{Content: id}},
+			}, behavior.RovingItem{})
+		}
+		return core.View{Children: []core.Node{item("a", false), item("b", true), item("c", false), rf.Keys()}}
+	}, desktopEnv)
+
+	app.Post(func() {
+		if !rf.Focus(refs["c"]) {
+			t.Error("Focus(c) = false")
+		}
+		if rf.Focus(refs["b"]) {
+			t.Error("Focus on a disabled item = true")
+		}
+		if rf.Focus(new(core.Ref)) {
+			t.Error("Focus on a foreign ref = true")
+		}
+	})
+	app.Settle()
+	if !app.Find("id:c").Focused || rf.Focused() != refs["c"] {
+		t.Fatal("Focus did not move focus to c")
+	}
+	app.Key("up")
+	if !app.Find("id:a").Focused {
+		t.Fatal("arrow keys did not continue from the focused item")
+	}
+}

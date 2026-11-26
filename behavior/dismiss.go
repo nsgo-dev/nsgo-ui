@@ -862,7 +862,13 @@ func (d *Dismiss) BindPanel(cx *core.Scope, v core.View) core.View {
 			return
 		}
 		if !d.containFocus || !d.layer.isTopUntracked() {
-			d.panelFocused = false
+			// Focus that leaves for no element, as a mouse press on a
+			// button inside the panel takes it, still returns on close.
+			d.cx.Post(func() {
+				if core.FocusedRef(d.cx) != nil && !d.panelHoldsFocus() {
+					d.panelFocused = false
+				}
+			})
 			return
 		}
 		d.cx.Post(func() {
