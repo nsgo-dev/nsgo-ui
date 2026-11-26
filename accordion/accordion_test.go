@@ -11,10 +11,9 @@ import (
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/accordion"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
-
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
 
 type section struct {
 	value, title string
@@ -53,7 +52,7 @@ func TestSingleModeAndCollapsible(t *testing.T) {
 					OnValueChange: func(v []string, _ *primitive.Details) { seen = append(seen, v) },
 					View:          core.View{Children: sections(abc...)},
 				}
-			}, desktopEnv)
+			}, contract.Desktop)
 
 			if !app.Find("id:t-a").Props.Expanded || !app.Exists("id:c-a") || app.Exists("id:c-c") {
 				t.Fatal("default item a should be the only open one")
@@ -99,7 +98,7 @@ func TestMultipleControlledAndCancel(t *testing.T) {
 			},
 			View: core.View{Children: sections(abc...)},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Press("id:t-a")
 	app.Press("id:t-c")
@@ -128,37 +127,24 @@ func TestKeyboardNavigatesTriggers(t *testing.T) {
 		return accordion.Root{
 			View: core.View{Children: sections(append(slices.Clone(abc), section{value: "d", title: "Delta"})...)},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
-	focused := func(id string) bool { return app.Find("id:" + id).Focused }
 	app.Key("tab")
-	if !focused("t-a") {
-		t.Fatal("Tab should focus the first trigger")
-	}
-	app.Key("down")
-	if !focused("t-c") {
-		t.Fatal("Down should skip the disabled trigger")
-	}
+	contract.CheckFocus(t, app, "id:t-a")
 	app.Key("end")
-	if !focused("t-d") {
-		t.Fatal("End should focus the last trigger")
-	}
 	app.Key("down")
-	if !focused("t-a") {
-		t.Fatal("Down on the last trigger should wrap to the first")
-	}
+	contract.CheckFocus(t, app, "id:t-a") // wraps to the first
 	app.Key("up")
-	if !focused("t-d") {
-		t.Fatal("Up on the first trigger should wrap to the last")
-	}
-	app.Key("home")
-	if !focused("t-a") {
-		t.Fatal("Home should focus the first trigger")
-	}
+	contract.CheckFocus(t, app, "id:t-d") // wraps to the last
 	if app.Exists("id:c-a") || app.Exists("id:c-d") {
 		t.Fatal("arrow keys must not open items")
 	}
-	app.Key("space")
+
+	// The pattern ends with Space opening the first closed item.
+	contract.CheckPattern(t, app, contract.PatternAccordion, contract.PatternOptions{
+		Items:    []string{"id:t-a", "id:t-b", "id:t-c", "id:t-d"},
+		Disabled: []string{"id:t-b"},
+	})
 	if !app.Exists("id:c-a") {
 		t.Fatal("Space on a trigger should open its item")
 	}
@@ -180,20 +166,20 @@ func TestAgentActionsItemsAndReveals(t *testing.T) {
 				section{value: "about", title: "About"},
 			)},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
+
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		HiddenLabels: []string{"Email", "Wipe"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Settings", Kind: "accordion", Items: []string{"account", "locked", "about"},
+			Actions: []string{"close", "open", "setValue", "toggle"},
+		}},
+	})
 
 	app.Post(func() {
-		snap := bridge.Snapshot()
-		if len(snap) != 1 {
-			t.Fatalf("hidden item controls should not be visible: %+v", snap)
+		if items := bridge.Snapshot()[0].Items; !items[1].Disabled || items[2].Label != "About" {
+			t.Fatalf("items = %+v", items)
 		}
-		c := snap[0]
-		wantItems := []agent.Item{{Value: "account", Label: "Account"}, {Value: "locked", Label: "Locked", Disabled: true}, {Value: "about", Label: "About"}}
-		if c.Component != "accordion" || c.Label != "Settings" || !slices.Equal(c.Items, wantItems) ||
-			!slices.Equal(c.Actions, []string{"close", "open", "setValue", "toggle"}) {
-			t.Fatalf("component = %+v", c)
-		}
-
 		res := bridge.Act(context.Background(), []agent.Step{
 			{Ref: "Settings", Action: "open", Args: []any{"About"}},
 			{Ref: "Settings", Action: "toggle", Args: []any{"account"}},
@@ -217,15 +203,17 @@ func TestAgentActionsItemsAndReveals(t *testing.T) {
 			t.Fatal("unknown item opened")
 		}
 
-		res = bridge.Act(context.Background(), []agent.Step{{Ref: "Email", Action: "setValue", Args: []any{"a@b.c"}}})
-		if !res.OK || email.GetUntracked() != "a@b.c" {
-			t.Fatalf("reveal account: %+v", res)
-		}
 		bridge.Act(context.Background(), []agent.Step{{Ref: "Wipe", Action: "press"}})
 	})
 	app.Settle()
-	if !app.Exists("id:c-account") {
-		t.Fatal("reveal should open the item holding the target")
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		Reveals: []contract.RevealCheck{{
+			Step:  agent.Step{Ref: "Email", Action: "setValue", Args: []any{"a@b.c"}},
+			Shown: []string{"id:c-account"},
+		}},
+	})
+	if email.GetUntracked() != "a@b.c" {
+		t.Fatalf("email = %q after the reveal", email.GetUntracked())
 	}
 	if app.Exists("id:c-locked") {
 		t.Fatal("reveal opened a disabled item")

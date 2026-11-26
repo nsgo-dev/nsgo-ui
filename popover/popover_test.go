@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
 
 type harness struct {
@@ -48,7 +46,7 @@ func start(t *testing.T, root popover.Root) *harness {
 			root,
 			core.View{TestID: "page", Style: core.Style{Margin: core.Edges{Top: 200}}, Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: text("Elsewhere")},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	return h
 }
 
@@ -109,7 +107,7 @@ func TestPopoverOutsidePressKeepsFocus(t *testing.T) {
 }
 
 func TestPopoverNoCloseOptions(t *testing.T) {
-	h := start(t, popover.Root{DefaultOpen: true, NoCloseOnEscape: true, NoCloseOnPressOutside: true})
+	h := start(t, popover.Root{DefaultOpen: true, NoCloseOnEscape: true, NoCloseOnOutsidePress: true})
 	h.app.Key("escape")
 	h.app.PressAt("id:page", core.Point{X: 5, Y: 5})
 	if !h.shown() {
@@ -121,11 +119,6 @@ func TestPopoverAgentOpenAndReveals(t *testing.T) {
 	h := start(t, popover.Root{})
 	app := h.app
 	app.Post(func() {
-		for _, c := range h.bridge.Snapshot() {
-			if c.Label == "Apply" {
-				t.Error("button inside the closed popover is visible to agents")
-			}
-		}
 		if res := h.bridge.Act(context.Background(), []agent.Step{{Ref: "Apply", Action: "press"}}); !res.OK {
 			t.Fatalf("press inside closed popover: %+v", res)
 		}
@@ -145,12 +138,21 @@ func TestPopoverAgentOpenAndReveals(t *testing.T) {
 	}
 }
 
-func TestPopoverAgentReady(t *testing.T) {
+func TestPopoverPatternAndAgentReady(t *testing.T) {
 	h := start(t, popover.Root{})
+	contract.CheckPattern(t, h.app, contract.PatternPopover, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
 	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Filters"},
 		HiddenLabels:   []string{"Apply"},
+		Components: []contract.ComponentCheck{{
+			Ref: "Filters", Kind: "popover", State: map[string]any{"open": false},
+			Actions: []string{"close", "open", "setOpen", "toggle"},
+		}},
+		Reveals: []contract.RevealCheck{{Step: agent.Step{Ref: "Apply", Action: "press"}, Shown: []string{"id:panel"}}},
 	})
+	if h.applied != 1 {
+		t.Fatalf("applied = %d after the reveal", h.applied)
+	}
 }
 
 func TestPopoverOnlyHidesItsContentFromAgents(t *testing.T) {
@@ -164,7 +166,7 @@ func TestPopoverOnlyHidesItsContentFromAgents(t *testing.T) {
 				nsgoui.Button{Label: "Inside", Text: "Inside", OnPress: func() {}},
 			}}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Post(func() {
 		var labels []string
 		for _, c := range bridge.Snapshot() {

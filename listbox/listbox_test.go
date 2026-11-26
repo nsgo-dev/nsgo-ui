@@ -13,8 +13,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 var fruits = []struct {
 	id, label string
 	disabled  bool
@@ -43,11 +41,10 @@ func options() []core.Node {
 	return out
 }
 
-func focused(t *testing.T, app *nsgotest.App, id string) {
-	t.Helper()
-	if !app.Find("id:opt-" + id).Focused {
-		t.Fatalf("expected opt-%s focused\n%s", id, app.Dump())
-	}
+var fruitOptions = contract.PatternOptions{
+	Selector: "id:list",
+	Items:    []string{"id:opt-apple", "id:opt-apricot", "id:opt-banana", "id:opt-blueberry", "id:opt-cherry"},
+	Disabled: []string{"id:opt-banana"},
 }
 
 func TestSingleSelectionKeyboardAndTypeahead(t *testing.T) {
@@ -65,7 +62,7 @@ func TestSingleSelectionKeyboardAndTypeahead(t *testing.T) {
 			},
 			View: core.View{Label: "Fruit", TestID: "list", Children: options()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	list := app.Find("id:list")
 	if list.Props.Role != core.RoleListbox || list.Props.Label != "Fruit" {
@@ -76,21 +73,21 @@ func TestSingleSelectionKeyboardAndTypeahead(t *testing.T) {
 	}
 
 	app.Key("tab")
-	focused(t, app, "apricot")
+	contract.CheckFocus(t, app, "id:opt-apricot")
 	app.Key("down")
-	focused(t, app, "blueberry")
+	contract.CheckFocus(t, app, "id:opt-blueberry")
 	if !slices.Equal(value.Get(), []string{"blueberry"}) {
 		t.Fatalf("selection should follow focus past the disabled option: %v", value.Get())
 	}
 	app.Key("end")
-	focused(t, app, "cherry")
+	contract.CheckFocus(t, app, "id:opt-cherry")
 	app.Key("down")
-	focused(t, app, "cherry")
+	contract.CheckFocus(t, app, "id:opt-cherry")
 	app.Key("home")
-	focused(t, app, "apple")
+	contract.CheckFocus(t, app, "id:opt-apple")
 
 	app.Key("b")
-	focused(t, app, "blueberry")
+	contract.CheckFocus(t, app, "id:opt-blueberry")
 	if !slices.Equal(value.Get(), []string{"blueberry"}) {
 		t.Fatalf("typeahead select = %v", value.Get())
 	}
@@ -126,15 +123,15 @@ func TestMultipleSelectionToggleRangeAndCancel(t *testing.T) {
 			},
 			View: core.View{Label: "Fruit", TestID: "list", Children: options()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	if !app.Find("id:list").Props.MultiSelectable {
 		t.Fatal("multiple listbox should be MultiSelectable")
 	}
 	app.Key("tab")
-	focused(t, app, "apple")
+	contract.CheckFocus(t, app, "id:opt-apple")
 	app.Key("down")
-	focused(t, app, "apricot")
+	contract.CheckFocus(t, app, "id:opt-apricot")
 	if len(got) != 0 {
 		t.Fatalf("focus should not select in multiple mode: %v", got)
 	}
@@ -143,7 +140,7 @@ func TestMultipleSelectionToggleRangeAndCancel(t *testing.T) {
 		t.Fatalf("space toggle = %v", got)
 	}
 	app.Key("shift+down")
-	focused(t, app, "blueberry")
+	contract.CheckFocus(t, app, "id:opt-blueberry")
 	if !slices.Equal(got, []string{"apricot", "blueberry"}) {
 		t.Fatalf("shift+down range = %v", got)
 	}
@@ -179,7 +176,7 @@ func TestDisabledRootBlocksSelection(t *testing.T) {
 			OnValueChange: func([]string, *primitive.Details) { changed = true },
 			View:          core.View{Label: "Fruit", Disabled: func() bool { return true }, Children: options()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 	for _, f := range fruits {
 		if !app.Find("id:opt-" + f.id).Props.Disabled {
 			t.Fatalf("opt-%s should be disabled with its listbox", f.id)
@@ -205,17 +202,11 @@ func TestAgentItemsQueryAndActions(t *testing.T) {
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
 			View:          core.View{Label: "Fruit", Children: options()},
 		}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	app.Post(func() {
-		snap := bridge.Snapshot()
-		if len(snap) != 1 {
-			t.Fatalf("snapshot = %+v", snap)
-		}
-		c := snap[0]
-		if c.Component != "listbox" || c.Label != "Fruit" || len(c.Items) != len(fruits) || !c.Items[2].Disabled ||
-			!slices.Equal(c.State["value"].([]string), []string{"apple"}) || c.State["multiple"] != true ||
-			!slices.Equal(c.Actions, []string{"clear", "setValue", "toggle"}) {
+		c := bridge.Snapshot()[0]
+		if !c.Items[2].Disabled || !slices.Equal(c.State["value"].([]string), []string{"apple"}) || c.State["multiple"] != true {
 			t.Fatalf("component = %+v", c)
 		}
 
@@ -259,7 +250,7 @@ func TestAgentSingleSetValue(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return listbox.Root[string]{View: core.View{Label: "Fruit", Children: options()}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	app.Post(func() {
 		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Fruit", Action: "setValue", Args: []any{"apple", "cherry"}}}); res.OK {
 			t.Fatal("single listbox accepted two values")
@@ -275,21 +266,27 @@ func TestAgentSingleSetValue(t *testing.T) {
 	}
 }
 
-func TestAgentReadyContract(t *testing.T) {
+func TestPatternAndAgentReady(t *testing.T) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return core.View{Children: []core.Node{
-			listbox.Root[string]{View: core.View{Label: "Fruit", Children: options()}},
+			listbox.Root[string]{View: core.View{TestID: "list", Label: "Fruit", Children: options()}},
 			agent.Confirm{Message: "Change the plan?", Children: []core.Node{
 				listbox.Root[string]{View: core.View{Label: "Plan", Children: []core.Node{
 					listbox.Option[string]{Value: "free", View: core.View{Label: "Free", Children: []core.Node{core.Text{Content: "Free"}}}},
 				}}},
 			}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
+	contract.CheckPattern(t, app, contract.PatternListbox, fruitOptions)
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Fruit", "Plan"},
-		ConfirmSteps:   []agent.Step{{Ref: "Plan", Action: "setValue", Args: []any{"free"}}},
+		Components: []contract.ComponentCheck{{
+			Ref: "Fruit", Kind: "listbox", State: map[string]any{"value": "apple", "multiple": false},
+			Actions: []string{"clear", "setValue", "toggle"},
+			Items:   []string{"apple", "apricot", "banana", "blueberry", "cherry"},
+		}},
+		ConfirmSteps: []agent.Step{{Ref: "Plan", Action: "setValue", Args: []any{"free"}}},
 	})
 }

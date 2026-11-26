@@ -15,8 +15,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func textOf(v *nsgotest.View) string {
 	if len(v.Children) == 0 {
 		return ""
@@ -59,7 +57,7 @@ func TestFieldNamesAndStatesNestedControls(t *testing.T) {
 				}},
 			},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	in := app.Find("id:input")
 	if in.Props.Label != "Email" || in.Props.Invalid || in.Props.Disabled {
@@ -163,7 +161,7 @@ func TestFieldReachesHeadlessComponents(t *testing.T) {
 				}},
 			},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 
 	p := app.Find("id:picker")
 	if p.Props.Label != "Tier" || p.Props.Disabled || p.Props.Invalid {
