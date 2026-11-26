@@ -22,8 +22,8 @@ type Message struct {
 	// the Toaster's Duration when 0, and until dismissed when negative.
 	Duration time.Duration
 	// OnDismiss runs as the toast goes, with ReasonTimeout, ReasonSelect
-	// after its action, ReasonCancel after its Close part or
-	// ReasonProgrammatic.
+	// after its action, ReasonCancel after its Close part, ReasonSwipe after
+	// a swipe or ReasonProgrammatic.
 	OnDismiss func(reason behavior.Reason)
 }
 
