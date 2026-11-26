@@ -1,0 +1,572 @@
+// Package nsgoui provides agent-ready wrappers over NSGo's ui controls that
+// register themselves automatically with the active agent.Bridge on their scope.
+package nsgoui
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/nsgo-ui/agent"
+)
+
+func argString(args []any, action string) (string, error) {
+	if len(args) == 0 {
+		return "", fmt.Errorf("%s requires a string argument", action)
+	}
+	v, ok := args[0].(string)
+	if !ok {
+		return "", fmt.Errorf("%s argument must be a string", action)
+	}
+	return v, nil
+}
+
+func argBool(args []any, action string) (bool, error) {
+	if len(args) == 0 {
+		return false, fmt.Errorf("%s requires a boolean argument", action)
+	}
+	v, ok := args[0].(bool)
+	if !ok {
+		return false, fmt.Errorf("%s argument must be a boolean", action)
+	}
+	return v, nil
+}
+
+func argFloat(args []any, action string) (float64, error) {
+	if len(args) == 0 {
+		return 0, fmt.Errorf("%s requires a numeric argument", action)
+	}
+	switch v := args[0].(type) {
+	case float64:
+		return v, nil
+	case float32:
+		return float64(v), nil
+	case int:
+		return float64(v), nil
+	case int64:
+		return float64(v), nil
+	default:
+		return 0, fmt.Errorf("%s argument must be a number", action)
+	}
+}
+
+func is(fn func() bool) bool { return fn != nil && fn() }
+
+// Button wraps ui.Button and registers a semantic "button" entry with "press".
+type Button ui.Button
+
+// Render implements core.Node.
+func (b Button) Render(cx *core.Scope) core.Node {
+	ub := ui.Button(b)
+	if ub.Ref == nil {
+		ub.Ref = new(core.Ref)
+	}
+	label := func() string {
+		if ub.LabelFunc != nil {
+			if s := ub.LabelFunc(); s != "" {
+				return s
+			}
+		}
+		if ub.Label != "" {
+			return ub.Label
+		}
+		if ub.TextFunc != nil {
+			if s := ub.TextFunc(); s != "" {
+				return s
+			}
+		}
+		return ub.Text
+	}
+	agent.Register(cx, agent.Entry{
+		Kind:     "button",
+		Ref:      ub.Ref,
+		Label:    label,
+		Disabled: ub.Disabled,
+		State: func() map[string]any {
+			st := map[string]any{}
+			if ub.Busy != nil {
+				st["busy"] = ub.Busy()
+			}
+			return st
+		},
+		Actions: map[string]agent.ActionFunc{
+			"press": func(_ []any) (any, error) {
+				if ub.OnPress != nil {
+					ub.OnPress()
+				}
+				return true, nil
+			},
+		},
+	})
+	return ub
+}
+
+// Input wraps ui.Input and registers a semantic "input" entry with "setValue",
+// "clear" and "submit". Masked inputs are marked Secret automatically.
+type Input ui.Input
+
+// Render implements core.Node.
+func (in Input) Render(cx *core.Scope) core.Node {
+	uiIn := ui.Input(in)
+	if uiIn.Ref == nil {
+		uiIn.Ref = new(core.Ref)
+	}
+	own := core.NewSignal(cx, uiIn.DefaultValue)
+	curVal := func() string {
+		if uiIn.Value != nil {
+			return core.Untracked(cx, uiIn.Value)
+		}
+		return own.GetUntracked()
+	}
+	label := func() string {
+		if uiIn.LabelFunc != nil {
+			if s := uiIn.LabelFunc(); s != "" {
+				return s
+			}
+		}
+		if uiIn.Label != "" {
+			return uiIn.Label
+		}
+		if uiIn.PlaceholderFunc != nil {
+			return uiIn.PlaceholderFunc()
+		}
+		return uiIn.Placeholder
+	}
+	readonly := func() bool {
+		if uiIn.ReadonlyFunc != nil {
+			return uiIn.ReadonlyFunc()
+		}
+		return uiIn.Readonly
+	}
+	origOnChange := uiIn.OnChange
+	var refID string
+	apply := func(next, reason string) {
+		prev := curVal()
+		if uiIn.Value == nil {
+			own.Set(next)
+		}
+		if origOnChange != nil {
+			origOnChange(next)
+		}
+		agent.EmitChange(cx, agent.ChangeEvent{
+			Ref:    refID,
+			Kind:   "input",
+			Label:  label(),
+			Key:    "value",
+			Before: prev,
+			After:  next,
+			Reason: reason,
+		})
+	}
+	uiIn.OnChange = func(v string) {
+		apply(v, "input")
+	}
+	if uiIn.Value == nil {
+		uiIn.Value = own.Get
+	}
+	refID = agent.Register(cx, agent.Entry{
+		Kind:   "input",
+		Ref:    uiIn.Ref,
+		Label:  label,
+		Secret: uiIn.Masked,
+		Disabled: func() bool {
+			return is(uiIn.Disabled) || readonly()
+		},
+		State: func() map[string]any {
+			st := map[string]any{"value": curVal()}
+			if readonly() {
+				st["readonly"] = true
+			}
+			return st
+		},
+		Actions: map[string]agent.ActionFunc{
+			"setValue": func(args []any) (any, error) {
+				next, err := argString(args, "setValue")
+				if err != nil {
+					return nil, err
+				}
+				apply(next, "setValue")
+				return next, nil
+			},
+			"clear": func(_ []any) (any, error) {
+				apply("", "clear")
+				return "", nil
+			},
+			"submit": func(_ []any) (any, error) {
+				v := curVal()
+				if uiIn.OnSubmit != nil {
+					uiIn.OnSubmit(v)
+				}
+				return v, nil
+			},
+		},
+	})
+	return uiIn
+}
+
+// Switch wraps ui.Switch and registers a semantic "switch" entry.
+type Switch ui.Switch
+
+// Render implements core.Node.
+func (s Switch) Render(cx *core.Scope) core.Node {
+	us := ui.Switch(s)
+	if us.Ref == nil {
+		us.Ref = new(core.Ref)
+	}
+	label := func() string {
+		if us.LabelFunc != nil {
+			if l := us.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		return us.Label
+	}
+	origOnChange := us.OnChange
+	var refID string
+	apply := func(next bool, reason string) {
+		prev := is(us.Checked)
+		if origOnChange != nil {
+			origOnChange(next)
+		}
+		agent.EmitChange(cx, agent.ChangeEvent{
+			Ref:    refID,
+			Kind:   "switch",
+			Label:  label(),
+			Key:    "checked",
+			Before: prev,
+			After:  next,
+			Reason: reason,
+		})
+	}
+	us.OnChange = func(v bool) { apply(v, "press") }
+	refID = agent.Register(cx, agent.Entry{
+		Kind:     "switch",
+		Ref:      us.Ref,
+		Label:    label,
+		Disabled: us.Disabled,
+		State: func() map[string]any {
+			return map[string]any{"checked": is(us.Checked)}
+		},
+		Actions: map[string]agent.ActionFunc{
+			"setChecked": func(args []any) (any, error) {
+				next, err := argBool(args, "setChecked")
+				if err != nil {
+					return nil, err
+				}
+				apply(next, "setChecked")
+				return next, nil
+			},
+			"toggle": func(_ []any) (any, error) {
+				next := !is(us.Checked)
+				apply(next, "toggle")
+				return next, nil
+			},
+		},
+	})
+	return us
+}
+
+// Checkbox wraps ui.Checkbox and registers a semantic "checkbox" entry.
+type Checkbox ui.Checkbox
+
+// Render implements core.Node.
+func (c Checkbox) Render(cx *core.Scope) core.Node {
+	uc := ui.Checkbox(c)
+	if uc.Ref == nil {
+		uc.Ref = new(core.Ref)
+	}
+	label := func() string {
+		if uc.LabelFunc != nil {
+			if l := uc.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		if uc.Label != "" {
+			return uc.Label
+		}
+		if uc.TextFunc != nil {
+			return uc.TextFunc()
+		}
+		return uc.Text
+	}
+	origOnChange := uc.OnChange
+	var refID string
+	apply := func(next bool, reason string) {
+		prev := is(uc.Checked)
+		if origOnChange != nil {
+			origOnChange(next)
+		}
+		agent.EmitChange(cx, agent.ChangeEvent{
+			Ref:    refID,
+			Kind:   "checkbox",
+			Label:  label(),
+			Key:    "checked",
+			Before: prev,
+			After:  next,
+			Reason: reason,
+		})
+	}
+	uc.OnChange = func(v bool) { apply(v, "press") }
+	refID = agent.Register(cx, agent.Entry{
+		Kind:     "checkbox",
+		Ref:      uc.Ref,
+		Label:    label,
+		Disabled: uc.Disabled,
+		State: func() map[string]any {
+			return map[string]any{"checked": is(uc.Checked)}
+		},
+		Actions: map[string]agent.ActionFunc{
+			"setChecked": func(args []any) (any, error) {
+				next, err := argBool(args, "setChecked")
+				if err != nil {
+					return nil, err
+				}
+				apply(next, "setChecked")
+				return next, nil
+			},
+			"toggle": func(_ []any) (any, error) {
+				next := !is(uc.Checked)
+				apply(next, "toggle")
+				return next, nil
+			},
+		},
+	})
+	return uc
+}
+
+// Select wraps ui.Select[T] and registers a semantic "select" entry.
+type Select[T comparable] ui.Select[T]
+
+// Render implements core.Node.
+func (s Select[T]) Render(cx *core.Scope) core.Node {
+	us := ui.Select[T](s)
+	if us.Ref == nil {
+		us.Ref = new(core.Ref)
+	}
+	options := func() []ui.Option[T] {
+		if us.OptionsFunc != nil {
+			return core.Untracked(cx, us.OptionsFunc)
+		}
+		return us.Options
+	}
+	optionLabel := func(o ui.Option[T]) string {
+		if o.LabelFunc != nil {
+			if l := o.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		if o.Label != "" {
+			return o.Label
+		}
+		return fmt.Sprint(o.Value)
+	}
+	label := func() string {
+		if us.LabelFunc != nil {
+			if l := us.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		if us.Label != "" {
+			return us.Label
+		}
+		return us.Placeholder
+	}
+	origOnChange := us.OnChange
+	var refID string
+	apply := func(next T, reason string) {
+		var prev any
+		if us.Value != nil {
+			prev = core.Untracked(cx, us.Value)
+		}
+		if origOnChange != nil {
+			origOnChange(next)
+		}
+		agent.EmitChange(cx, agent.ChangeEvent{
+			Ref:    refID,
+			Kind:   "select",
+			Label:  label(),
+			Key:    "value",
+			Before: prev,
+			After:  next,
+			Reason: reason,
+		})
+	}
+	us.OnChange = func(v T) { apply(v, "select") }
+	actions := map[string]agent.ActionFunc{
+		"setValue": func(args []any) (any, error) {
+			want, err := argString(args, "setValue")
+			if err != nil {
+				return nil, err
+			}
+			wantLower := strings.ToLower(strings.TrimSpace(want))
+			for _, o := range options() {
+				ol := optionLabel(o)
+				valStr := fmt.Sprint(o.Value)
+				if strings.EqualFold(valStr, wantLower) || strings.EqualFold(strings.TrimSpace(ol), wantLower) {
+					if is(o.Disabled) {
+						return nil, fmt.Errorf("option %q is disabled", ol)
+					}
+					apply(o.Value, "setValue")
+					return valStr, nil
+				}
+			}
+			return nil, fmt.Errorf("unknown option %q", want)
+		},
+	}
+	if us.OnClear != nil {
+		actions["clear"] = func(_ []any) (any, error) {
+			us.OnClear()
+			return nil, nil
+		}
+	}
+	refID = agent.Register(cx, agent.Entry{
+		Kind:     "select",
+		Ref:      us.Ref,
+		Label:    label,
+		Disabled: us.Disabled,
+		Closed:   true,
+		State: func() map[string]any {
+			if us.Value != nil {
+				return map[string]any{"value": fmt.Sprint(core.Untracked(cx, us.Value))}
+			}
+			return map[string]any{}
+		},
+		Items: func() []agent.Item {
+			opts := options()
+			out := make([]agent.Item, len(opts))
+			for i, o := range opts {
+				out[i] = agent.Item{
+					Value:    fmt.Sprint(o.Value),
+					Label:    optionLabel(o),
+					Disabled: is(o.Disabled),
+				}
+			}
+			return out
+		},
+		Actions: actions,
+	})
+	return us
+}
+
+// Slider wraps ui.Slider and registers a semantic "slider" entry.
+type Slider ui.Slider
+
+// Render implements core.Node.
+func (s Slider) Render(cx *core.Scope) core.Node {
+	us := ui.Slider(s)
+	if us.ThumbRef == nil {
+		us.ThumbRef = new(core.Ref)
+	}
+	bounds := func() (lo, hi, step float64) {
+		lo, hi, step = us.Min, us.Max, us.Step
+		if us.MinFunc != nil {
+			lo = core.Untracked(cx, us.MinFunc)
+		}
+		if us.MaxFunc != nil {
+			hi = core.Untracked(cx, us.MaxFunc)
+		}
+		if us.StepFunc != nil {
+			step = core.Untracked(cx, us.StepFunc)
+		}
+		if hi <= lo {
+			lo, hi = 0, 100
+		}
+		if step <= 0 {
+			step = 1
+		}
+		return lo, hi, step
+	}
+	clamp := func(v float64) float64 {
+		lo, hi, step := bounds()
+		if v < lo {
+			v = lo
+		}
+		if v > hi {
+			v = hi
+		}
+		if step > 0 {
+			v = lo + math.Round((v-lo)/step)*step
+			if v > hi {
+				v = hi
+			}
+		}
+		return v
+	}
+	label := func() string {
+		if us.LabelFunc != nil {
+			if l := us.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		return us.Label
+	}
+	origOnChange := us.OnChange
+	var refID string
+	apply := func(next float64, reason string) {
+		var prev float64
+		if us.Value != nil {
+			prev = core.Untracked(cx, us.Value)
+		}
+		next = clamp(next)
+		if origOnChange != nil {
+			origOnChange(next)
+		}
+		agent.EmitChange(cx, agent.ChangeEvent{
+			Ref:    refID,
+			Kind:   "slider",
+			Label:  label(),
+			Key:    "value",
+			Before: prev,
+			After:  next,
+			Reason: reason,
+		})
+	}
+	us.OnChange = func(v float64) { apply(v, "drag") }
+	refID = agent.Register(cx, agent.Entry{
+		Kind:     "slider",
+		Ref:      us.ThumbRef,
+		Label:    label,
+		Disabled: us.Disabled,
+		State: func() map[string]any {
+			lo, hi, step := bounds()
+			var cur float64
+			if us.Value != nil {
+				cur = core.Untracked(cx, us.Value)
+			}
+			return map[string]any{"value": cur, "min": lo, "max": hi, "step": step}
+		},
+		Actions: map[string]agent.ActionFunc{
+			"setValue": func(args []any) (any, error) {
+				v, err := argFloat(args, "setValue")
+				if err != nil {
+					return nil, err
+				}
+				apply(v, "setValue")
+				return clamp(v), nil
+			},
+			"increment": func(_ []any) (any, error) {
+				_, _, step := bounds()
+				var cur float64
+				if us.Value != nil {
+					cur = core.Untracked(cx, us.Value)
+				}
+				next := clamp(cur + step)
+				apply(next, "increment")
+				return next, nil
+			},
+			"decrement": func(_ []any) (any, error) {
+				_, _, step := bounds()
+				var cur float64
+				if us.Value != nil {
+					cur = core.Untracked(cx, us.Value)
+				}
+				next := clamp(cur - step)
+				apply(next, "decrement")
+				return next, nil
+			},
+		},
+	})
+	return us
+}
