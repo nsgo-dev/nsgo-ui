@@ -174,7 +174,7 @@ func TestTooltipInsideDialogClosesFirstOnEscape(t *testing.T) {
 func TestTooltipPattern(t *testing.T) {
 	h := start(t, func(h *harness) core.Node { return h.tip("bold") })
 	contract.CheckPattern(t, h.app, contract.PatternTooltip, contract.PatternOptions{Trigger: "label:bold", Content: "id:bold-tip"})
-	want := []string{"open:focus:user", "closed:cancel:user", "open:hover:user", "closed:hover:user"}
+	want := []string{"open:hover:user", "closed:hover:user", "open:focus:user", "closed:cancel:user"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}

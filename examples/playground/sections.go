@@ -38,12 +38,6 @@ var (
 		{Value: "astro", Label: "Astro"},
 		{Value: "gatsby", Label: "Gatsby", Disabled: true},
 	}
-	priorities = []agent.Item{
-		{Value: "low", Label: "Low"},
-		{Value: "medium", Label: "Medium"},
-		{Value: "urgent", Label: "Urgent", Disabled: true},
-		{Value: "high", Label: "High"},
-	}
 )
 
 const disabledRegion = "ap-south"
@@ -398,12 +392,11 @@ func customSection(t theme, s *state) core.Node {
 		Style: t.card(),
 		Children: []core.Node{
 			title("Custom Components (behavior + primitive)"),
-			labelled(t, "Priority — Segmented: primitive.State + Component + Choice, behavior.RovingFocus", Segmented{
-				View:          core.View{Label: "Priority"},
-				Options:       priorities,
-				Value:         s.priority.Get,
-				OnValueChange: func(v string, _ *primitive.Details) { s.priority.Set(v) },
-				TestIDPrefix:  "priority-",
+			labelled(t, "Rating — primitive.State + Component + Choice, behavior.RovingFocus", Rating{
+				View:          core.View{Label: "Rating"},
+				Value:         s.rating.Get,
+				OnValueChange: func(v string, _ *primitive.Details) { s.rating.Set(v) },
+				TestIDPrefix:  "rating-",
 			}),
 			labelled(t, "Tags — behavior.FocusRecovery on delete", core.Func(func(cx *core.Scope) core.Node { return tagChips(cx, s.tags) })),
 			labelled(t, "Quick matrix — behavior.GridFocus 2D arrows", core.Func(quickMatrix)),

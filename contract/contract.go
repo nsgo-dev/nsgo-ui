@@ -112,10 +112,10 @@ const (
 	// the RoleListbox Content, and Backspace in the empty input selects
 	// the last token and then removes it, the focus staying in the input.
 	PatternTokenInput
-	// PatternTooltip verifies a tooltip: its Trigger, described by the
-	// tooltip, shows Content on focus without losing focus, Escape hides
-	// it, and resting the pointer on the Trigger shows it until the
-	// pointer leaves.
+	// PatternTooltip verifies a tooltip: resting the pointer on its
+	// Trigger shows Content until the pointer leaves, focusing the Trigger,
+	// which the tooltip describes, shows it without moving the focus, and
+	// Escape hides it until the pointer leaves the Trigger.
 	PatternTooltip
 	// PatternHoverCard verifies PatternTooltip for a RoleGroup card that
 	// does not describe its Trigger.

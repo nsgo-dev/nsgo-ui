@@ -1,4 +1,4 @@
-// Command playground demonstrates github.com/oneo-me/nsgo-ui: every v0.1
+// Command playground demonstrates github.com/oneo-me/nsgo-ui: every
 // headless component, a custom component assembled from behavior and
 // primitive, the agent-ready nsgoui controls, and an in-process Agent
 // Console driving them all through agent.Bridge.
@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/nsgo-ui/toast"
 )
 
 func main() {
@@ -43,8 +44,25 @@ type state struct {
 	lastAction  *core.Signal[string]
 
 	priority *core.Signal[string]
+	rating   *core.Signal[string]
 	tags     *core.Signal[[]string]
 	deleted  *core.Signal[bool]
+
+	pinned          *core.Signal[bool]
+	align           *core.Signal[[]string]
+	deploy, storage *core.Signal[float64]
+	page            *core.Signal[int]
+
+	replicas         *core.Signal[float64]
+	dbPassword, code *core.Signal[string]
+	verified         *core.Signal[bool]
+	domains          *core.Signal[[]string]
+
+	envOpen, previews, messaged, undone *core.Signal[bool]
+	toasts                              *toast.Manager
+
+	lastCommand *core.Signal[string]
+	files       *files
 }
 
 func newState(cx *core.Scope) *state {
@@ -75,8 +93,30 @@ func newState(cx *core.Scope) *state {
 		lastAction:  core.NewSignal(cx, ""),
 
 		priority: core.NewSignal(cx, "medium"),
+		rating:   core.NewSignal(cx, "3"),
 		tags:     strs("native", "accessible", "agent"),
 		deleted:  core.NewSignal(cx, false),
+
+		pinned:  core.NewSignal(cx, false),
+		align:   strs("left"),
+		deploy:  core.NewSignal(cx, 60.0),
+		storage: core.NewSignal(cx, 18.0),
+		page:    core.NewSignal(cx, 1),
+
+		replicas:   core.NewSignal(cx, 2.0),
+		dbPassword: core.NewSignal(cx, "pg-demo-password"),
+		code:       core.NewSignal(cx, ""),
+		verified:   core.NewSignal(cx, false),
+		domains:    strs("example.com"),
+
+		envOpen:  core.NewSignal(cx, false),
+		previews: core.NewSignal(cx, false),
+		messaged: core.NewSignal(cx, false),
+		undone:   core.NewSignal(cx, false),
+		toasts:   toast.NewManager(cx),
+
+		lastCommand: core.NewSignal(cx, ""),
+		files:       newFiles(cx),
 	}
 }
 
@@ -104,6 +144,10 @@ func Root(cx *core.Scope) core.Node {
 						selectionSection(t, s),
 					}},
 					overlaySection(t, s),
+					controlsSection(t, s),
+					inputsSection(t, s),
+					feedbackSection(t, s),
+					commandSection(t, s),
 					customSection(t, s),
 					safetySection(t, s),
 				},
@@ -121,6 +165,6 @@ func Root(cx *core.Scope) core.Node {
 				Color:      t.Text(),
 			}
 		},
-		Children: []core.Node{workspace, console.view(t)},
+		Children: []core.Node{workspace, console.view(t), toaster(t, s)},
 	}
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // The tests use a window tall enough to show the whole workspace.
-var desktopOpts = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 2400)}
+var desktopOpts = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 4000)}
 
 func start(t *testing.T) (*nsgotest.App, *agent.Bridge) {
 	var bridge *agent.Bridge
@@ -73,8 +73,7 @@ func TestPlaygroundComponentPatterns(t *testing.T) {
 		}, false},
 		{contract.PatternAlertDialog, contract.PatternOptions{Trigger: "id:delete-project", Content: "id:delete-dialog"}, false},
 		{contract.PatternRadioGroup, contract.PatternOptions{
-			Items:    ids("priority-low", "priority-medium", "priority-urgent", "priority-high"),
-			Disabled: ids("priority-urgent"),
+			Items: ids("rating-1", "rating-2", "rating-3", "rating-4", "rating-5"),
 		}, true},
 	}
 	// The App belongs to this goroutine, so the cases run in turn rather
@@ -90,6 +89,69 @@ func TestPlaygroundComponentPatterns(t *testing.T) {
 	}
 	if !app.Find("id:region-us-east").Props.Selected {
 		t.Error("listbox pattern should leave the first region selected")
+	}
+}
+
+func TestPlaygroundV02Patterns(t *testing.T) {
+	app, _ := start(t)
+
+	app.Press("id:command-open")
+	cases := []struct {
+		pattern contract.Pattern
+		opts    contract.PatternOptions
+		rtl     bool
+	}{
+		{contract.PatternToggleButton, contract.PatternOptions{Selector: "id:pin"}, false},
+		{contract.PatternToggleGroup, contract.PatternOptions{
+			Selector: "id:alignment",
+			Items:    ids("align-left", "align-center", "align-justify", "align-right"),
+			Disabled: ids("align-justify"),
+		}, true},
+		{contract.PatternSegmented, contract.PatternOptions{
+			Selector: "id:priority",
+			Items:    ids("priority-low", "priority-medium", "priority-urgent", "priority-high"),
+			Disabled: ids("priority-urgent"),
+		}, true},
+		{contract.PatternProgress, contract.PatternOptions{Selector: "id:deploy-progress"}, false},
+		{contract.PatternMeter, contract.PatternOptions{Selector: "id:storage"}, false},
+		{contract.PatternPagination, contract.PatternOptions{
+			Selector: "id:deployments", Items: ids("page-1", "page-2", "page-3"), Next: "id:page-next", Previous: "id:page-prev", LayoutOnly: true,
+		}, true},
+		{contract.PatternSpinButton, contract.PatternOptions{Selector: "id:replicas", Next: "id:replicas-inc", Previous: "id:replicas-dec"}, false},
+		{contract.PatternOTP, contract.PatternOptions{Items: ids("code-0", "code-1", "code-2", "code-3", "code-4", "code-5")}, true},
+		{contract.PatternTokenInput, contract.PatternOptions{Trigger: "id:domain-input", Content: "id:domains", Text: "docs.example.com"}, false},
+		{contract.PatternTooltip, contract.PatternOptions{Trigger: "id:copy-url", Content: "id:copy-url-tip"}, false},
+		{contract.PatternHoverCard, contract.PatternOptions{Trigger: "id:owner", Content: "id:owner-card"}, false},
+		{contract.PatternDrawer, contract.PatternOptions{Trigger: "id:environment", Content: "id:environment-panel"}, false},
+		{contract.PatternTree, contract.PatternOptions{
+			Selector: "id:files", Items: ids("file-docs", "file-src", "file-README.md"), Reorder: true,
+		}, false},
+	}
+	// The palette's dialog is open, so check the palette before the rest.
+	contract.CheckPattern(t, app, contract.PatternCommand, contract.PatternOptions{
+		Trigger:  "id:command-input",
+		Content:  "id:command-list",
+		Items:    ids("cmd-duplicate", "cmd-archive", "cmd-transfer", "cmd-environment", "cmd-theme"),
+		Disabled: ids("cmd-transfer"),
+	})
+	app.Key("escape")
+	contract.CheckPattern(t, app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:command-open", Content: "id:command-dialog"})
+	for _, c := range cases {
+		contract.CheckPattern(t, app, c.pattern, c.opts)
+		if c.rtl {
+			contract.CheckRTL(t, app, c.opts)
+		}
+	}
+	app.Press("id:environment")
+	contract.CheckRTL(t, app, contract.PatternOptions{Content: "id:environment-panel"})
+	app.Key("escape")
+
+	// A toast is reachable over modals, so the region goes last.
+	app.Press("id:deploy")
+	toastID := app.Find("id:toasts").Children[0].Props.TestID
+	contract.CheckPattern(t, app, contract.PatternToastRegion, contract.PatternOptions{Selector: "id:toasts", Items: ids(toastID)})
+	if got := app.Find("id:code-state").Text; got != "Code verified" {
+		t.Errorf("code state = %q after filling the code", got)
 	}
 }
 
@@ -121,12 +183,16 @@ func TestPlaygroundAgentReady(t *testing.T) {
 		RequiredLabels: []string{
 			"Project name", "API key", "Visibility", "Rate limit", "Billing > Auto renew", "Alerts > Auto renew",
 			"Formatting", "Formatting > Bold", "Settings", "Plan", "Advanced", "Deployment", "Region", "Framework",
-			"Rename project", "Filters", "Actions", "Priority", "Delete project",
+			"Rename project", "Filters", "Actions", "Priority", "Rating", "Delete project",
+			"Pin project", "Alignment", "Deploy", "Deploy progress", "Storage", "Deployments", "Replicas", "Database password",
+			"Verification code", "Domains", "Copy URL", "Ada Lovelace", "Environment", "Notifications",
+			"Commands", "Command palette", "Files",
 		},
-		SecretLabels: []string{"API key"},
+		SecretLabels: []string{"API key", "Database password", "Verification code"},
 		HiddenLabels: []string{
 			"Copy recovery code",                                                               // agent.Hidden
 			"Two-factor auth", "Webhook URL", "Cache dependencies", "Only failing", "New name", // closed containers
+			"Preview deployments", "Message owner", "Copies the deploy URL",
 		},
 		ConfirmSteps: []agent.Step{
 			{Ref: "Delete project", Action: "open"},
@@ -145,6 +211,21 @@ func TestPlaygroundAgentReady(t *testing.T) {
 			{Ref: "Filters", Kind: "popover", State: open, Actions: disclosure},
 			{Ref: "Actions", Kind: "menu", State: open, Items: []string{"duplicate", "archive", "export-json", "export-csv", "transfer"}},
 			{Ref: "Priority", Kind: "segmented", State: map[string]any{"value": "medium"}, Actions: []string{"setValue"}},
+			{Ref: "Rating", Kind: "rating", State: map[string]any{"value": "3"}, Items: []string{"1", "2", "3", "4", "5"}},
+			{Ref: "Pin project", Kind: "toggle", State: map[string]any{"pressed": false}, Actions: []string{"toggle", "setPressed"}},
+			{Ref: "Alignment", Kind: "togglegroup", State: map[string]any{"value": []string{"left"}}, Items: []string{"left", "center", "justify", "right"}},
+			{Ref: "Deploy progress", Kind: "progress", State: map[string]any{"value": 60, "status": "progressing"}, Actions: []string{}},
+			{Ref: "Storage", Kind: "meter", State: map[string]any{"value": 18, "level": "optimum"}, Actions: []string{}},
+			{Ref: "Deployments", Kind: "pagination", State: map[string]any{"page": 1, "count": 12}, Actions: []string{"setPage", "next", "previous"}},
+			{Ref: "Replicas", Kind: "numberinput", State: map[string]any{"value": 2, "min": 1, "max": 10}},
+			{Ref: "Database password", Kind: "passwordinput", State: map[string]any{"visible": false}},
+			{Ref: "Verification code", Kind: "otpinput", State: map[string]any{"length": 6, "complete": false}, Actions: []string{"setValue", "clear"}},
+			{Ref: "Domains", Kind: "tokeninput", State: map[string]any{"value": []string{"example.com"}}},
+			{Ref: "Ada Lovelace", Kind: "hovercard", State: open, Actions: disclosure},
+			{Ref: "Environment", Kind: "drawer", State: open, Actions: disclosure},
+			{Ref: "Notifications", Kind: "toaster", State: map[string]any{"count": 0}, Actions: []string{"act", "clear", "dismiss"}},
+			{Ref: "Commands", Kind: "command", Actions: []string{"run"}},
+			{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "move"}},
 			{Ref: "Delete project", Kind: "alertdialog", State: open, Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"}},
 		},
 		Reveals: []contract.RevealCheck{
@@ -152,6 +233,8 @@ func TestPlaygroundAgentReady(t *testing.T) {
 			{Step: agent.Step{Ref: "Webhook URL", Action: "setValue", Args: []any{"https://example.com"}}, Shown: ids("advanced-content")},
 			{Step: agent.Step{Ref: "Cache dependencies", Action: "setChecked", Args: []any{true}}, Shown: ids("step-build-content")},
 			{Step: agent.Step{Ref: "Only failing", Action: "setChecked", Args: []any{true}}, Shown: ids("filters-panel")},
+			{Step: agent.Step{Ref: "Message owner", Action: "press"}, Shown: ids("owner-card")},
+			{Step: agent.Step{Ref: "Preview deployments", Action: "setChecked", Args: []any{true}}, Shown: ids("environment-panel")},
 		},
 	})
 }
@@ -205,6 +288,19 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 			t.Errorf("configure did not update %s", name)
 		}
 	}
+	more := map[string]bool{
+		"rating-5":     app.Find("id:rating-5").Props.Selected,
+		"pin":          app.Find("id:pin").Props.Pressed,
+		"align-center": app.Find("id:align-center").Props.Pressed,
+		"page-3":       app.Find("id:page-3").Props.Selected,
+		"replicas":     app.Find("id:replicas").Text == "4",
+		"domains":      len(app.Find("id:domains").Children) == 2,
+	}
+	for name, ok := range more {
+		if !ok {
+			t.Errorf("configure did not update %s", name)
+		}
+	}
 	if log := app.Find("id:observe-log").Text; !strings.Contains(log, `[agent] segmented "Priority".value`) {
 		t.Fatalf("observe log:\n%s", log)
 	}
@@ -224,6 +320,46 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 	}
 	if app.Exists("id:filters-panel") || !app.FindMounted("id:only-failing").Props.Checked {
 		t.Fatal("only failing should be on with the popover closed again")
+	}
+
+	// Run a command by its label: it opens the drawer, whose switch the
+	// next step sets before closing it.
+	app.Press("id:scenario-command")
+	expectStatus("Run command: ok")
+	if got := app.Find("id:last-command").Text; got != "Last command: View > Open environment" {
+		t.Fatalf("last command = %q", got)
+	}
+	if app.Exists("id:environment-panel") || !app.FindMounted("id:previews").Props.Checked {
+		t.Fatal("preview deployments should be on with the drawer closed")
+	}
+
+	// Set the one-time code, a secret agents write but never read.
+	app.Press("id:scenario-code")
+	expectStatus("Enter code: ok")
+	if got := app.Find("id:code-state").Text; got != "Code verified" {
+		t.Fatalf("code state = %q", got)
+	}
+	for _, sel := range []string{"id:observe-log", "id:agent-result", "id:snapshot-json"} {
+		if strings.Contains(app.Find(sel).Text, "482913") {
+			t.Fatalf("%s leaks the code", sel)
+		}
+	}
+
+	// Move a tree node.
+	app.Press("id:scenario-move")
+	expectStatus("Move file: ok")
+	if got := app.Find("id:readme-place").Text; got != "README.md is in docs" {
+		t.Fatalf("readme place = %q", got)
+	}
+	if !app.Exists("id:file-README.md") {
+		t.Fatal("the moved file should show inside its expanded folder")
+	}
+
+	// Act on a toast: deploy, then undo through the toaster.
+	app.Press("id:scenario-toast")
+	expectStatus("Undo deploy: ok")
+	if got := app.Find("id:deploy-state").Text; got != "Deploy undone" || len(app.Query("id:toasts")) != 0 {
+		t.Fatalf("deploy state = %q, toasts shown = %d", got, len(app.Query("id:toasts")))
 	}
 
 	// Secret: written, never read back or logged.
