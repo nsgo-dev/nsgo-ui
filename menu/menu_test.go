@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-var desktopEnv = nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop})
-
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
 
 type harness struct {
@@ -27,9 +25,9 @@ type harness struct {
 }
 
 func item(h *harness, value, label string, disabled bool) menu.Item {
-	it := menu.Item{Value: value, Label: label, View: core.View{TestID: value, Children: text(label)}}
+	it := menu.Item{Value: value, View: core.View{TestID: value, Label: label, Children: text(label)}}
 	if disabled {
-		it.Disabled = func() bool { return true }
+		it.View.Disabled = func() bool { return true }
 	}
 	return it
 }
@@ -60,7 +58,7 @@ func start(t *testing.T) *harness {
 						item(h, "new", "New", false),
 						item(h, "open", "Open…", false),
 						menu.Separator{View: core.View{TestID: "sep", Style: core.Style{Height: core.Pt(1)}}},
-						menu.Group{Label: "Recent", View: core.View{TestID: "recent", Children: []core.Node{
+						menu.Group{View: core.View{TestID: "recent", Label: "Recent", Children: []core.Node{
 							item(h, "notes", "Notes.txt", false),
 							item(h, "news", "News.md", true),
 							item(h, "numbers", "Numbers.csv", false),
@@ -71,66 +69,33 @@ func start(t *testing.T) *harness {
 			},
 			core.View{TestID: "page", Style: core.Style{Margin: core.Edges{Top: 250}}, Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: text("Page")},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	return h
 }
 
 func (h *harness) shown() bool { return len(h.app.Query("id:menu")) == 1 }
 
-func (h *harness) focused(t *testing.T, id string) {
-	t.Helper()
-	if !h.app.Find("id:" + id).Focused {
-		var got []string
-		for _, v := range h.app.Query("role:menuitem") {
-			if v.Focused {
-				got = append(got, v.Props.TestID)
-			}
-		}
-		t.Fatalf("focused = %v, want %s", got, id)
-	}
+var menuItems = contract.PatternOptions{
+	Trigger:  "id:trigger",
+	Content:  "id:menu",
+	Items:    []string{"id:new", "id:open", "id:notes", "id:news", "id:numbers", "id:quit"},
+	Disabled: []string{"id:news", "id:quit"},
 }
 
 func TestMenuKeyboardNavigation(t *testing.T) {
 	h := start(t)
 	app := h.app
-
-	if h.shown() {
-		t.Fatal("closed menu is shown")
-	}
-	app.Focus("id:trigger")
-	app.Key("down")
-	if !h.shown() || app.Find("id:menu").Props.Role != core.RoleMenu {
-		t.Fatal("Down did not open the menu")
-	}
-	h.focused(t, "new")
-	app.Key("down")
-	h.focused(t, "open")
-	app.Key("down")
-	h.focused(t, "notes")
-	app.Key("down") // skips the disabled News.md
-	h.focused(t, "numbers")
-	app.Key("down") // skips the disabled Quit and wraps
-	h.focused(t, "new")
-	app.Key("up")
-	h.focused(t, "numbers")
-	app.Key("home")
-	h.focused(t, "new")
-	app.Key("end")
-	h.focused(t, "numbers")
-
-	app.Key("escape")
-	if h.shown() {
-		t.Fatal("Escape did not close the menu")
-	}
-	if !app.Find("id:trigger").Focused {
-		t.Fatal("focus did not return to the trigger")
-	}
+	contract.CheckPattern(t, app, contract.PatternMenu, menuItems)
 
 	app.Key("up")
 	if !h.shown() {
 		t.Fatal("Up did not open the menu")
 	}
-	h.focused(t, "numbers")
+	contract.CheckFocus(t, app, "id:numbers")
+	app.Key("down") // skips the disabled Quit and wraps
+	contract.CheckFocus(t, app, "id:new")
+	app.Key("up")
+	contract.CheckFocus(t, app, "id:numbers")
 }
 
 func TestMenuTypeahead(t *testing.T) {
@@ -138,21 +103,21 @@ func TestMenuTypeahead(t *testing.T) {
 	app := h.app
 	app.Focus("id:trigger")
 	app.Key("enter")
-	h.focused(t, "new")
+	contract.CheckFocus(t, app, "id:new")
 
 	app.Key("o")
-	h.focused(t, "open")
+	contract.CheckFocus(t, app, "id:open")
 	app.Advance(2 * time.Second)
 	app.Key("n")
-	h.focused(t, "notes") // after Open…, skipping nothing
+	contract.CheckFocus(t, app, "id:notes") // after Open…, skipping nothing
 	app.Key("n")
-	h.focused(t, "numbers") // News.md is disabled
+	contract.CheckFocus(t, app, "id:numbers") // News.md is disabled
 	app.Key("n")
-	h.focused(t, "new") // cycles
+	contract.CheckFocus(t, app, "id:new") // cycles
 	app.Advance(2 * time.Second)
 	app.Key("n")
 	app.Key("u")
-	h.focused(t, "numbers") // "nu" prefix
+	contract.CheckFocus(t, app, "id:numbers") // "nu" prefix
 }
 
 func TestMenuActivationClosesAndCancel(t *testing.T) {
@@ -232,21 +197,8 @@ func TestMenuAgentItemsAndActivate(t *testing.T) {
 	act := func(steps ...agent.Step) agent.ActResult { return h.bridge.Act(context.Background(), steps) }
 
 	app.Post(func() {
-		snap := h.bridge.Snapshot()
-		if len(snap) != 1 {
-			t.Fatalf("snapshot = %+v", snap)
-		}
-		m := snap[0]
-		if m.Component != "menu" || m.Label != "File" || m.State["open"] != false ||
-			!slices.Equal(m.Actions, []string{"activate", "setOpen"}) {
-			t.Fatalf("menu = %+v", m)
-		}
-		var values []string
-		for _, it := range m.Items {
-			values = append(values, it.Value)
-		}
-		if !slices.Equal(values, []string{"new", "open", "notes", "news", "numbers", "quit"}) || !m.Items[3].Disabled {
-			t.Fatalf("items = %+v", m.Items)
+		if items := h.bridge.Snapshot()[0].Items; !items[3].Disabled {
+			t.Fatalf("items = %+v", items)
 		}
 
 		if res := act(agent.Step{Ref: "File", Action: "activate", Args: []any{"Notes.txt"}}); !res.OK {
@@ -287,5 +239,12 @@ func TestMenuAgentItemsAndActivate(t *testing.T) {
 
 func TestMenuAgentReady(t *testing.T) {
 	h := start(t)
-	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{RequiredLabels: []string{"File"}})
+	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
+		RequiredLabels: []string{"File"},
+		Components: []contract.ComponentCheck{{
+			Ref: "File", Kind: "menu", State: map[string]any{"open": false},
+			Actions: []string{"activate", "close", "open", "setOpen", "toggle"},
+			Items:   []string{"new", "open", "notes", "news", "numbers", "quit"},
+		}},
+	})
 }

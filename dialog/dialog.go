@@ -12,8 +12,8 @@
 //		}}},
 //	}}
 //
-// Agents see a "dialog" component with an "open" state and a "setOpen"
-// action; acting on a component inside the closed dialog opens it first
+// Agents see a "dialog" component with an "open" state and the "setOpen",
+// "open", "close" and "toggle" actions; acting on a component inside the closed dialog opens it first
 // (Reveals).
 package dialog
 
@@ -45,7 +45,7 @@ type Root struct {
 	// Open makes the dialog controlled; OnOpenChange then stores changes.
 	Open         func() bool
 	DefaultOpen  bool
-	OnOpenChange func(open bool, d *primitive.Details)
+	OnOpenChange func(open bool, details *primitive.Details)
 	// Label names the dialog for agents.
 	Label     string
 	LabelFunc func() string

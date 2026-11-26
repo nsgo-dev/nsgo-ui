@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/dialog"
 	"github.com/oneo-me/nsgo-ui/menu"
 	"github.com/oneo-me/nsgo-ui/popover"
@@ -32,7 +33,7 @@ func TestNestedOverlaysDismissTopDown(t *testing.T) {
 							menu.Root{Label: "Actions", OnSelect: func(v string, _ *primitive.Details) { activated = append(activated, v) }, Children: []core.Node{
 								menu.Trigger{View: core.View{TestID: "menu-trigger", Children: text("Actions")}},
 								menu.Content{View: core.View{TestID: "menu", Children: []core.Node{
-									menu.Item{Value: "copy", Label: "Copy", View: core.View{TestID: "copy", Children: text("Copy")}},
+									menu.Item{Value: "copy", View: core.View{TestID: "copy", Label: "Copy", Children: text("Copy")}},
 								}}},
 							}},
 						}}},
@@ -41,7 +42,7 @@ func TestNestedOverlaysDismissTopDown(t *testing.T) {
 				}}},
 			}},
 		}}
-	}, desktopEnv)
+	}, contract.Desktop)
 	shown := func(id string) bool { return len(app.Query("id:"+id)) == 1 }
 	open := func() {
 		t.Helper()
