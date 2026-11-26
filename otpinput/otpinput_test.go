@@ -286,3 +286,44 @@ func TestPublicAndField(t *testing.T) {
 	})
 	app.Settle()
 }
+
+func TestTabLeavesTheCode(t *testing.T) {
+	var h harness
+	h.app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{Children: []core.Node{
+			core.Input{TestID: "before", Label: "Before"},
+			otpinput.Root{Length: 4, DefaultValue: "1", View: core.View{Label: "Code", Children: slots(4)}},
+			core.Input{TestID: "after", Label: "After"},
+		}}
+	}, contract.Desktop)
+	app := h.app
+	app.Focus("id:before")
+	app.Key("tab")
+	if h.focused() != 0 {
+		t.Fatalf("Tab into the code focused slot %d", h.focused())
+	}
+	app.Key("tab")
+	if h.focused() != 1 {
+		t.Fatalf("Tab to the first empty slot focused slot %d", h.focused())
+	}
+	app.Key("tab")
+	if !app.Find("id:after").Focused {
+		t.Fatalf("Tab past the first empty slot should leave the code, focus on slot %d", h.focused())
+	}
+	app.Key("shift+tab")
+	if h.focused() != 1 {
+		t.Fatalf("Shift+Tab into the code focused slot %d, want the first empty one", h.focused())
+	}
+	app.Key("shift+tab")
+	app.Key("shift+tab")
+	if !app.Find("id:before").Focused {
+		t.Fatalf("Shift+Tab should leave the code backwards, focus on slot %d", h.focused())
+	}
+	// Focusing a later slot from elsewhere still lands on the first empty one.
+	app.Focus("id:s1")
+	app.Press("id:s3")
+	if h.focused() != 1 {
+		t.Fatalf("pressing a slot past the code focused slot %d", h.focused())
+	}
+	app.Focus("id:after")
+}
