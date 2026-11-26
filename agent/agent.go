@@ -39,16 +39,18 @@ type Options struct {
 
 // Component is one mounted semantic component as seen by an agent.
 type Component struct {
-	Ref       string         `json:"ref"`
-	Component string         `json:"component"`
-	Label     string         `json:"label,omitempty"`
-	Section   string         `json:"section,omitempty"`
-	State     map[string]any `json:"state,omitempty"`
-	Items     []Item         `json:"items,omitempty"`
-	More      int            `json:"more,omitempty"`
-	Confirm   string         `json:"confirm,omitempty"`
-	OffPage   bool           `json:"offPage,omitempty"`
-	Actions   []string       `json:"actions"`
+	Ref       string `json:"ref"`
+	Component string `json:"component"`
+	Label     string `json:"label,omitempty"`
+	Section   string `json:"section,omitempty"`
+	// Description says more about the component, such as its tooltip.
+	Description string         `json:"description,omitempty"`
+	State       map[string]any `json:"state,omitempty"`
+	Items       []Item         `json:"items,omitempty"`
+	More        int            `json:"more,omitempty"`
+	Confirm     string         `json:"confirm,omitempty"`
+	OffPage     bool           `json:"offPage,omitempty"`
+	Actions     []string       `json:"actions"`
 }
 
 // Step is one operation in an Act batch.
@@ -474,6 +476,13 @@ func sectionOf(m Meta) string {
 	return strings.Join(m.Sections, " > ")
 }
 
+func descriptionOf(m Meta) string {
+	if m.Description == nil {
+		return ""
+	}
+	return m.Description()
+}
+
 func actionNames(e Entry, disabled bool) []string {
 	if disabled || len(e.Actions) == 0 {
 		return []string{}
@@ -511,16 +520,17 @@ func (b *Bridge) describe(rec *record, offPage bool) Component {
 		}
 	}
 	return Component{
-		Ref:       e.ID,
-		Component: e.Kind,
-		Label:     labelOf(e),
-		Section:   sectionOf(m),
-		State:     state,
-		Items:     items,
-		More:      more,
-		Confirm:   m.Confirm,
-		OffPage:   offPage,
-		Actions:   actionNames(e, disabled),
+		Ref:         e.ID,
+		Component:   e.Kind,
+		Label:       labelOf(e),
+		Section:     sectionOf(m),
+		Description: descriptionOf(m),
+		State:       state,
+		Items:       items,
+		More:        more,
+		Confirm:     m.Confirm,
+		OffPage:     offPage,
+		Actions:     actionNames(e, disabled),
 	}
 }
 

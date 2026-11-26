@@ -39,7 +39,10 @@ type Meta struct {
 	// Regions lists the ProvideRegion tokens enclosing the subtree, outermost
 	// first, so a container's Reveals can find the targets it holds.
 	Regions []string
-	shown   []func() bool
+	// Description says more about the components of the subtree, as a
+	// tooltip does about its trigger; empty when nothing describes them.
+	Description func() string
+	shown       []func() bool
 }
 
 // Item is one selectable option exposed by a component.
@@ -172,6 +175,18 @@ func ProvideSection(cx *core.Scope, label string) {
 	}
 	m := MetaOf(cx)
 	m.Sections = append(slices.Clone(m.Sections), label)
+	metaKey.Provide(cx, m)
+}
+
+// ProvideDescription describes the components registered below cx with
+// desc, as a tooltip describes its trigger: agents read it as their
+// "description". The nearest description wins; a nil desc is ignored.
+func ProvideDescription(cx *core.Scope, desc func() string) {
+	if desc == nil {
+		return
+	}
+	m := MetaOf(cx)
+	m.Description = func() string { return core.Untracked(cx, desc) }
 	metaKey.Provide(cx, m)
 }
 
