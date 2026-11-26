@@ -1,6 +1,6 @@
 # Build an interface
 
-Compose screens from the agent-ready wrappers and the headless components. Each package's `go doc` lists all its fields. This page gives the parts, what agents see, and the traps.
+Compose screens from the agent-ready wrappers and the headless components. Each package's `go doc` lists all its fields. This page gives the parts, what agents see, and the traps; [more-components.md](more-components.md) wires up the inputs, feedback, command palette and tree.
 
 ## Controls (root package `nsgoui`)
 
@@ -30,10 +30,10 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
 | `dialog` | `Root` > `Trigger`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `InitialFocus` | overlay |
 | `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog`, plus `Confirm string` | overlay plus `cancel`, `confirm` (presses `Action`) |
-| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog` | overlay |
+| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog`, plus `NoCloseOnSwipe` | overlay |
 | `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Placement}` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
 | `hovercard` | `Root` > `Trigger`, `Content{Placement}` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
-| `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action` / `act`, `dismiss` |
+| `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action` / `act`, `dismiss` |
 | `popover` | `Root` > `Trigger`, `Content{Placement}` > `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
 | `menu` | `Root` > `Trigger`, `Content` > `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap` | overlay, items plus `activate` (value or label) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
