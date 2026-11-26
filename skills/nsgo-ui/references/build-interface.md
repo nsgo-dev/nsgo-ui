@@ -32,6 +32,7 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `menu` | `Root` > `Trigger`, `Content` > `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap` | overlay, items plus `activate` (value or label) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
 | `combobox` | `Root[K]{Items}` > `Input`, `Trigger`, `Content` > `Empty`, `List[K]{Row}` > `Option[K]` | `Value []K`, `InputValue`, `Open`, `Multiple`, `Filter`, `AutoHighlight` | `value`, `inputValue`, `open`, items / `setValue`, `toggle`, `clear` |
+| `tree` | `Root[K]` > `Item[K]{Value}` > `Toggle`, `Group` > `Item[K]` ... | `Value`/`DefaultValue []K`, `Multiple`, `Expanded`/`DefaultExpanded []K`, `OnMove`, `Scroll`, `Format` | `value`, `expanded`, items / `setValue`, `toggle`, `clear`, `expand`, `collapse`, `move` (with `OnMove`) |
 
 ## A settings screen
 
@@ -153,6 +154,7 @@ func Pickers(cx *core.Scope) core.Node {
 - An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes.
 - `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open. Item and Group labels come from their `View`.
 - `listbox` and `combobox` values are `[]K` even for a single selection. Give `Format` when `fmt.Sprint(key)` is not a good name for agents.
+- `tree.OnMove` reports `Move{Key, Target, Parent, HasParent, Index}` and the app moves its data; the Index counts the new parent's other children. With `OnMove` set, Space on an item picks it up for a keyboard drag, so a multiple tree toggles with Enter. Give each `Item` a `View.Label`: its children are inside it.
 - `combobox.Content` is mounted only while open. `combobox.Input`'s `Value` belongs to the Root: use `InputValue`/`OnInputValueChange`.
 - `Panel.Lazy` and `Content.Lazy` unmount closed content, so agents can no longer reveal it. Use them only for expensive content agents never need.
 - `toolbar.Root`'s label becomes a section, so its items are addressed as `"Formatting > Bold"`.

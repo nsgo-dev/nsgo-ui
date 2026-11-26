@@ -1,6 +1,6 @@
 ---
 name: nsgo-ui
-description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, toolbar, collapsible, accordion, field, dialog, alertdialog, popover, menu, listbox, combobox) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, toolbar, collapsible, accordion, field, dialog, alertdialog, popover, menu, listbox, combobox, tree) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
 ---
 
 # Build with nsgo-ui
@@ -32,6 +32,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Show/hide one panel, or a stack of them | `collapsible`, `accordion` |
 | Modal, confirm-or-cancel, anchored panel, action list | `dialog`, `alertdialog`, `popover`, `menu` |
 | Always-visible list, filtering input with options | `listbox`, `combobox` |
+| Hierarchy of expandable items, optionally dragged to reorder and nest | `tree` |
 | Anything else | `behavior` + `primitive` (path 2) |
 
 ## Rules for every path
