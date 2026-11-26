@@ -7,12 +7,15 @@ import "github.com/nsgo-dev/nsgo/core"
 //
 //   - Ref, Role, Label, LabelFunc, LabelledBy and TestID are defaults the
 //     caller's own values override.
-//   - Selected, Checked and Expanded are owned by the component and replace
-//     the caller's.
+//   - Selected, Checked, Expanded and SelectionItem are owned by the
+//     component and replace the caller's.
 //   - Description is a default the caller's AccessibilityDescription or
 //     AccessibilityDescriptionFunc overrides.
 //   - Disabled, Invalid and Hidden combine with the caller's: either one
-//     returning true wins.
+//     returning true wins. NoFocus, ShowsExpanded and MultiSelectable are set
+//     when either side sets them.
+//   - PartStates merge with the caller's: each flag holds when either side's
+//     does and Data joins both lists.
 //   - OnPress, OnFocus and OnBlur run the part's handler and then the
 //     caller's. OnKeyDown runs the caller's first; when it consumes the key
 //     the part's is skipped.
@@ -31,10 +34,21 @@ type Part struct {
 	Checked       func() bool
 	Expanded      func() bool
 	ShowsExpanded bool
-	OnPress       func(core.PressEvent)
-	OnKeyDown     func(core.KeyEvent) bool
-	OnFocus       func()
-	OnBlur        func()
+	// SelectionItem marks the part as an item of a selectable collection.
+	SelectionItem func() bool
+	// MultiSelectable marks a listbox, grid or tree allowing several selected
+	// items.
+	MultiSelectable bool
+	// NoFocus keeps the part from taking keyboard focus, as an option of a
+	// combobox whose input keeps it.
+	NoFocus bool
+	// PartStates styles the part in states it does not report, such as a
+	// highlighted option.
+	PartStates func() core.PartStates
+	OnPress    func(core.PressEvent)
+	OnKeyDown  func(core.KeyEvent) bool
+	OnFocus    func()
+	OnBlur     func()
 }
 
 // Bind merges p into v and returns the result.
@@ -63,7 +77,13 @@ func (p Part) Bind(v core.View) core.View {
 	if p.Expanded != nil {
 		v.Expanded = p.Expanded
 	}
+	if p.SelectionItem != nil {
+		v.SelectionItem = p.SelectionItem
+	}
 	v.ShowsExpanded = v.ShowsExpanded || p.ShowsExpanded
+	v.MultiSelectable = v.MultiSelectable || p.MultiSelectable
+	v.NoFocus = v.NoFocus || p.NoFocus
+	v.PartStates = mergeStates(p.PartStates, v.PartStates)
 	v.Disabled = Any(p.Disabled, v.Disabled)
 	v.Invalid = Any(p.Invalid, v.Invalid)
 	v.AccessibilityElementsHidden = Any(p.Hidden, v.AccessibilityElementsHidden)
@@ -72,6 +92,53 @@ func (p Part) Bind(v core.View) core.View {
 	v.OnBlur = Chain0(p.OnBlur, v.OnBlur)
 	v.OnKeyDown = FirstKey(v.OnKeyDown, p.OnKeyDown)
 	return v
+}
+
+// BindInput merges p into a core.Input as Bind does into a View: Ref, Role,
+// labels and TestID are defaults, Expanded is the part's, Disabled combines
+// with the caller's, and OnFocus and OnBlur run the part's handler first.
+// The View-only fields of p are ignored.
+func (p Part) BindInput(in core.Input) core.Input {
+	if in.Ref == nil {
+		in.Ref = p.Ref
+	}
+	if in.Role == core.RoleNone {
+		in.Role = p.Role
+	}
+	if in.Label == "" && in.LabelFunc == nil && len(in.LabelledBy) == 0 {
+		in.Label, in.LabelFunc, in.LabelledBy = p.Label, p.LabelFunc, p.LabelledBy
+	}
+	if in.TestID == "" {
+		in.TestID = p.TestID
+	}
+	if p.Expanded != nil {
+		in.Expanded = p.Expanded
+	}
+	in.Disabled = Any(p.Disabled, in.Disabled)
+	in.OnFocus = Chain0(p.OnFocus, in.OnFocus)
+	in.OnBlur = Chain0(p.OnBlur, in.OnBlur)
+	return in
+}
+
+func mergeStates(a, b func() core.PartStates) func() core.PartStates {
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	}
+	return func() core.PartStates {
+		x, y := a(), b()
+		return core.PartStates{
+			Checked:       x.Checked || y.Checked,
+			Indeterminate: x.Indeterminate || y.Indeterminate,
+			Selected:      x.Selected || y.Selected,
+			Disabled:      x.Disabled || y.Disabled,
+			Invalid:       x.Invalid || y.Invalid,
+			Focused:       x.Focused || y.Focused,
+			Data:          append(append([]string(nil), x.Data...), y.Data...),
+		}
+	}
 }
 
 // RefOr returns ref, or a new core.Ref when ref is nil, so a component can

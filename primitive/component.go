@@ -212,8 +212,31 @@ func (c *Component) state() map[string]any {
 // Expose publishes s as c's semantic state key: agents read it in Snapshot
 // and every applied change is emitted to Bridge.Observe.
 func Expose[T any](c *Component, key string, s *State[T]) {
-	c.states = append(c.states, exposed{key: key, get: func() any { return s.Peek() }})
-	s.onApplied(func(before, after T, d *Details) { c.Emit(key, before, after, d) })
+	ExposeAs(c, key, s, func(v T) any { return v })
+}
+
+// ExposeAs is Expose publishing view(value) instead of the value itself, so a
+// component can show agents plain strings for values such as generic keys.
+func ExposeAs[T any](c *Component, key string, s *State[T], view func(T) any) {
+	c.states = append(c.states, exposed{key: key, get: func() any { return view(s.Peek()) }})
+	s.onApplied(func(before, after T, d *Details) { c.Emit(key, view(before), view(after), d) })
+}
+
+// FindItem returns the index of the item whose value, or else label, matches
+// want, ignoring case and surrounding space for the second pass, or -1.
+func FindItem(items []agent.Item, want string) int {
+	for i, it := range items {
+		if it.Value == want {
+			return i
+		}
+	}
+	want = strings.TrimSpace(want)
+	for i, it := range items {
+		if strings.EqualFold(it.Value, want) || strings.EqualFold(strings.TrimSpace(it.Label), want) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Choice binds a string State to a closed set of items: it exposes the value
@@ -254,16 +277,8 @@ func (ch *Choice) Is(value string) bool { return ch.s.Get() == value }
 // case-insensitively.
 func (ch *Choice) Find(want string) (agent.Item, bool) {
 	items := core.Untracked(ch.c.cx, ch.items)
-	for _, it := range items {
-		if it.Value == want {
-			return it, true
-		}
-	}
-	want = strings.TrimSpace(want)
-	for _, it := range items {
-		if strings.EqualFold(it.Value, want) || strings.EqualFold(strings.TrimSpace(it.Label), want) {
-			return it, true
-		}
+	if i := FindItem(items, want); i >= 0 {
+		return items[i], true
 	}
 	return agent.Item{}, false
 }
