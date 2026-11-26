@@ -31,10 +31,10 @@ func options() []core.Node {
 	for _, f := range fruits {
 		disabled := f.disabled
 		out = append(out, listbox.Option[string]{
-			Value:    f.id,
-			Label:    f.label,
-			Disabled: func() bool { return disabled },
+			Value: f.id,
 			View: core.View{
+				Label:    f.label,
+				Disabled: func() bool { return disabled },
 				TestID:   "opt-" + f.id,
 				Children: []core.Node{core.Text{Content: f.label}},
 			},
@@ -58,13 +58,12 @@ func TestSingleSelectionKeyboardAndTypeahead(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		value = core.NewSignalFunc(cx, []string{"apricot"}, slices.Equal[[]string])
 		return listbox.Root[string]{
-			Label: "Fruit",
 			Value: value.Get,
 			OnValueChange: func(v []string, d *primitive.Details) {
 				reasons = append(reasons, d.Reason.String())
 				value.Set(v)
 			},
-			View: core.View{TestID: "list", Children: options()},
+			View: core.View{Label: "Fruit", TestID: "list", Children: options()},
 		}
 	}, desktopEnv)
 
@@ -117,7 +116,6 @@ func TestMultipleSelectionToggleRangeAndCancel(t *testing.T) {
 	)
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return listbox.Root[string]{
-			Label:    "Fruit",
 			Multiple: true,
 			OnValueChange: func(v []string, d *primitive.Details) {
 				if veto {
@@ -126,7 +124,7 @@ func TestMultipleSelectionToggleRangeAndCancel(t *testing.T) {
 				}
 				got = v
 			},
-			View: core.View{TestID: "list", Children: options()},
+			View: core.View{Label: "Fruit", TestID: "list", Children: options()},
 		}
 	}, desktopEnv)
 
@@ -178,10 +176,8 @@ func TestDisabledRootBlocksSelection(t *testing.T) {
 	var changed bool
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return listbox.Root[string]{
-			Label:         "Fruit",
-			Disabled:      func() bool { return true },
 			OnValueChange: func([]string, *primitive.Details) { changed = true },
-			View:          core.View{Children: options()},
+			View:          core.View{Label: "Fruit", Disabled: func() bool { return true }, Children: options()},
 		}
 	}, desktopEnv)
 	for _, f := range fruits {
@@ -204,11 +200,10 @@ func TestAgentItemsQueryAndActions(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return listbox.Root[string]{
-			Label:         "Fruit",
 			Multiple:      true,
 			DefaultValue:  []string{"apple"},
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
-			View:          core.View{Children: options()},
+			View:          core.View{Label: "Fruit", Children: options()},
 		}
 	}, desktopEnv)
 
@@ -263,7 +258,7 @@ func TestAgentSingleSetValue(t *testing.T) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
-		return listbox.Root[string]{Label: "Fruit", View: core.View{Children: options()}}
+		return listbox.Root[string]{View: core.View{Label: "Fruit", Children: options()}}
 	}, desktopEnv)
 	app.Post(func() {
 		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Fruit", Action: "setValue", Args: []any{"apple", "cherry"}}}); res.OK {
@@ -285,10 +280,10 @@ func TestAgentReadyContract(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return core.View{Children: []core.Node{
-			listbox.Root[string]{Label: "Fruit", View: core.View{Children: options()}},
+			listbox.Root[string]{View: core.View{Label: "Fruit", Children: options()}},
 			agent.Confirm{Message: "Change the plan?", Children: []core.Node{
-				listbox.Root[string]{Label: "Plan", View: core.View{Children: []core.Node{
-					listbox.Option[string]{Value: "free", Label: "Free", View: core.View{Children: []core.Node{core.Text{Content: "Free"}}}},
+				listbox.Root[string]{View: core.View{Label: "Plan", Children: []core.Node{
+					listbox.Option[string]{Value: "free", View: core.View{Label: "Free", Children: []core.Node{core.Text{Content: "Free"}}}},
 				}}},
 			}},
 		}}
