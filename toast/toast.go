@@ -4,6 +4,8 @@
 // inside it, keep the time left, and stop as the Toaster unmounts. Only the
 // newest Limit toasts show; older ones wait, their time held, until room
 // frees. A keyboard shortcut, F6 by default, moves focus to the newest toast.
+// Swiping a toast toward the region's end edge dismisses it, through
+// behavior.Swipe; its timer holds while the swipe lasts.
 //
 //	toasts := toast.NewManager(cx)
 //	...
@@ -54,6 +56,10 @@ type Toaster struct {
 	// with NoShortcut.
 	Shortcut   string
 	NoShortcut bool
+	// SwipeDirections are the directions a toast is swiped away in; toward
+	// the end edge, Right or Left in RTL, when zero, and none with NoSwipe.
+	SwipeDirections behavior.SwipeDirection
+	NoSwipe         bool
 	// View is the region's own view, around the toasts.
 	View core.View
 	// LayerStyle styles the layer holding the region over its default,
@@ -65,9 +71,11 @@ type Toaster struct {
 }
 
 type region struct {
-	m      *Manager
-	timers *timers
-	refs   map[string]*core.Ref
+	m       *Manager
+	timers  *timers
+	refs    map[string]*core.Ref
+	swipe   behavior.SwipeDirection
+	noSwipe bool
 }
 
 type item struct {
@@ -104,7 +112,7 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 	if duration == 0 {
 		duration = defaultDuration
 	}
-	r := &region{m: m, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{}}
+	r := &region{m: m, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{}, swipe: t.SwipeDirections, noSwipe: t.NoSwipe}
 	shown := func() []entry {
 		entries := m.entries.Get()
 		return entries[max(0, len(entries)-limit):]
@@ -234,11 +242,44 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 	if v.Focusable == nil {
 		v.Focusable = func() bool { return true }
 	}
+	if !it.r.noSwipe {
+		v = it.r.swiper(cx, id).Bind(v)
+	}
 	return primitive.Part{
 		Role:        core.RoleStatus,
 		LabelledBy:  []*core.Ref{it.title},
 		Description: func() string { return it.msg().Description },
 	}.Bind(v)
+}
+
+// swiper dismisses the toast id with behavior.ReasonSwipe as it is swiped
+// away, holding the timers while the swipe lasts.
+func (r *region) swiper(cx *core.Scope, id string) *behavior.Swipe {
+	env := cx.Env()
+	dirs := r.swipe
+	if dirs == 0 {
+		dirs = behavior.SwipeLeft | behavior.SwipeRight
+	}
+	allowed := func(d behavior.SwipeDirection) bool {
+		if r.swipe != 0 {
+			return true
+		}
+		if core.Untracked(cx, env.RTL) {
+			return d == behavior.SwipeLeft
+		}
+		return d == behavior.SwipeRight
+	}
+	return behavior.NewSwipe(cx, behavior.SwipeOptions{
+		Directions:   dirs,
+		OnSwipeStart: func(behavior.SwipeEvent) { r.timers.pause("swipe", true) },
+		OnSwipe: func(e behavior.SwipeEvent) {
+			if allowed(e.Direction) {
+				r.m.dismiss(id, behavior.ReasonSwipe)
+			}
+			r.timers.pause("swipe", false)
+		},
+		OnSwipeCancel: func(behavior.SwipeEvent) { r.timers.pause("swipe", false) },
+	})
 }
 
 func textOf(v core.View, s func() string) core.View {

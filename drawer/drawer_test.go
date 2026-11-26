@@ -149,3 +149,45 @@ func TestDrawerAgentReadyAndReveals(t *testing.T) {
 		t.Fatalf("saved = %d after the reveal", h.saved)
 	}
 }
+
+func TestDrawerSwipeToClose(t *testing.T) {
+	h := start(t, drawer.Root{DefaultOpen: true}, drawer.SideEnd)
+	app := h.app
+	// A swipe away from the side keeps the drawer open.
+	app.Drag("id:panel", core.Point{X: -80})
+	if !app.Exists("id:panel") {
+		t.Fatal("swipe away from the end side closed the drawer")
+	}
+	app.Drag("id:panel", core.Point{X: 80})
+	if app.Exists("id:panel") {
+		t.Fatal("swipe toward the end side did not close the drawer")
+	}
+	// In RTL the end side is the left.
+	app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, RTL: true})
+	app.Press("id:trigger")
+	app.Drag("id:panel", core.Point{X: 80})
+	if !app.Exists("id:panel") {
+		t.Fatal("RTL swipe right closed the end drawer")
+	}
+	app.Drag("id:panel", core.Point{X: -80})
+	if app.Exists("id:panel") {
+		t.Fatal("RTL swipe left did not close the end drawer")
+	}
+	want := []string{"closed:swipe:user", "open:triggerPress:user", "closed:swipe:user"}
+	if !slices.Equal(h.changes, want) {
+		t.Fatalf("changes = %v, want %v", h.changes, want)
+	}
+}
+
+func TestDrawerSwipeSidesAndOptOut(t *testing.T) {
+	h := start(t, drawer.Root{DefaultOpen: true}, drawer.SideBottom)
+	h.app.Drag("id:panel", core.Point{Y: 60})
+	if h.app.Exists("id:panel") {
+		t.Fatal("swipe down did not close the bottom drawer")
+	}
+	h = start(t, drawer.Root{DefaultOpen: true, NoCloseOnSwipe: true}, drawer.SideStart)
+	h.app.Drag("id:panel", core.Point{X: -80})
+	if !h.app.Exists("id:panel") || len(h.changes) != 0 {
+		t.Fatalf("NoCloseOnSwipe drawer closed: %v", h.changes)
+	}
+}

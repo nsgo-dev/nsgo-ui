@@ -2,7 +2,8 @@
 // app: a Trigger opens the Content against the Side it names, over a
 // Backdrop, and Escape, a Backdrop press or a Close part closes it. While it
 // is open focus stays inside the panel and returns to the trigger as it
-// closes. The start and end sides follow the layout direction, so they
+// closes. Swiping the panel toward its Side closes it too, through
+// behavior.Swipe. The start and end sides follow the layout direction, so they
 // mirror in right-to-left layouts.
 //
 //	drawer.Root{Label: "Settings", Children: []core.Node{
@@ -55,7 +56,8 @@ func (s Side) String() string {
 
 type root struct {
 	*overlay.Root
-	panel *core.Ref
+	panel   *core.Ref
+	noSwipe bool
 }
 
 var rootKey = core.NewKey[*root]("nsgo-ui/drawer.root", nil)
@@ -82,6 +84,9 @@ type Root struct {
 	// those.
 	NoCloseOnEscape        bool
 	NoCloseOnBackdropPress bool
+	// NoCloseOnSwipe keeps the drawer open when its panel is swiped toward
+	// its Side.
+	NoCloseOnSwipe bool
 	// InitialFocus returns the Ref focused as the drawer opens; the panel
 	// itself by default.
 	InitialFocus func() *core.Ref
@@ -90,7 +95,7 @@ type Root struct {
 
 // Render implements core.Node.
 func (d Root) Render(cx *core.Scope) core.Node {
-	r := &root{panel: new(core.Ref)}
+	r := &root{panel: new(core.Ref), noSwipe: d.NoCloseOnSwipe}
 	initial := d.InitialFocus
 	if initial == nil {
 		initial = func() *core.Ref { return r.panel }
@@ -148,11 +153,55 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	if v.Focusable == nil {
 		v.Focusable = r.Open
 	}
+	if !r.noSwipe {
+		v = swipe(cx, r, c.Side).Bind(v)
+	}
 	return r.Layer(core.Overlay{
 		Style:         layer(c.Side).Merge(c.LayerStyle),
 		PointerEvents: core.PointerEventsBoxNone,
 		Children:      []core.Node{r.Panel(cx, v, core.RoleDialog)},
 	})
+}
+
+// swipe closes the drawer with behavior.ReasonSwipe as its panel is swiped
+// toward side, which for start and end follows the layout direction.
+func swipe(cx *core.Scope, r *root, side Side) *behavior.Swipe {
+	env := cx.Env()
+	dirs := behavior.SwipeLeft | behavior.SwipeRight
+	switch side {
+	case SideTop:
+		dirs = behavior.SwipeUp
+	case SideBottom:
+		dirs = behavior.SwipeDown
+	}
+	return behavior.NewSwipe(cx, behavior.SwipeOptions{
+		Directions: dirs,
+		Disabled:   func() bool { return !r.Open() },
+		OnSwipe: func(e behavior.SwipeEvent) {
+			if e.Direction == swipeDirection(side, core.Untracked(cx, env.RTL)) {
+				r.SetOpen(false, behavior.ReasonSwipe)
+			}
+		},
+	})
+}
+
+// swipeDirection is the physical direction that closes a drawer on side.
+func swipeDirection(side Side, rtl bool) behavior.SwipeDirection {
+	switch side {
+	case SideTop:
+		return behavior.SwipeUp
+	case SideBottom:
+		return behavior.SwipeDown
+	case SideStart:
+		if rtl {
+			return behavior.SwipeRight
+		}
+		return behavior.SwipeLeft
+	}
+	if rtl {
+		return behavior.SwipeLeft
+	}
+	return behavior.SwipeRight
 }
 
 // layer lays the panel against side: a row for start and end, which the

@@ -270,3 +270,66 @@ func TestToastAgents(t *testing.T) {
 		t.Fatalf("%d toasts left after clear", n)
 	}
 }
+
+func TestToastSwipeToDismiss(t *testing.T) {
+	h := start(t, toast.Toaster{Duration: 4 * time.Second})
+	app := h.app
+	id := h.add(toast.Message{Title: "Saved"})
+	// A swipe toward the start edge snaps back.
+	app.Drag("id:"+id, core.Point{X: -80})
+	if !h.shown(id) {
+		t.Fatal("swipe toward the start edge dismissed the toast")
+	}
+	// The timer holds while a swipe lasts.
+	app.Advance(3 * time.Second)
+	f := app.Touch("id:"+id, core.Point{X: 20, Y: 10})
+	f.Move(core.Point{X: 35, Y: 10})
+	f.Move(core.Point{X: 40, Y: 10})
+	app.Advance(5 * time.Second)
+	if !h.shown(id) {
+		t.Fatal("toast timed out during a swipe")
+	}
+	f.Hold(200 * time.Millisecond)
+	f.Lift()
+	if !h.shown(id) {
+		t.Fatal("short slow swipe dismissed the toast")
+	}
+	app.Drag("id:"+id, core.Point{X: 80})
+	if h.shown(id) {
+		t.Fatal("swipe toward the end edge did not dismiss the toast")
+	}
+	if want := []string{id + ":swipe"}; !slices.Equal(h.dismissed, want) {
+		t.Fatalf("dismissed = %v, want %v", h.dismissed, want)
+	}
+
+	// In RTL the end edge is the left.
+	app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, RTL: true})
+	id = h.add(toast.Message{Title: "Moved"})
+	app.Drag("id:"+id, core.Point{X: 80})
+	if !h.shown(id) {
+		t.Fatal("RTL swipe right dismissed the toast")
+	}
+	app.Drag("id:"+id, core.Point{X: -80})
+	if h.shown(id) {
+		t.Fatal("RTL swipe left did not dismiss the toast")
+	}
+}
+
+func TestToastSwipeDirectionsAndOptOut(t *testing.T) {
+	h := start(t, toast.Toaster{SwipeDirections: behavior.SwipeDown})
+	id := h.add(toast.Message{Title: "Saved"})
+	h.app.Drag("id:"+id, core.Point{X: 80})
+	if !h.shown(id) {
+		t.Fatal("horizontal swipe dismissed a toast that swipes down")
+	}
+	h.app.Drag("id:"+id, core.Point{Y: 60})
+	if h.shown(id) {
+		t.Fatal("swipe down did not dismiss the toast")
+	}
+	h = start(t, toast.Toaster{NoSwipe: true})
+	id = h.add(toast.Message{Title: "Saved"})
+	h.app.Drag("id:"+id, core.Point{X: 80})
+	if !h.shown(id) {
+		t.Fatal("NoSwipe toast dismissed by a swipe")
+	}
+}
