@@ -95,9 +95,9 @@ func (p Part) Bind(v core.View) core.View {
 }
 
 // BindInput merges p into a core.Input as Bind does into a View: Ref, Role,
-// labels and TestID are defaults, Expanded is the part's, Disabled combines
-// with the caller's, and OnFocus and OnBlur run the part's handler first.
-// The View-only fields of p are ignored.
+// labels, Description and TestID are defaults, Expanded is the part's,
+// Disabled and Invalid combine with the caller's, and OnFocus and OnBlur run
+// the part's handler first. The View-only fields of p are ignored.
 func (p Part) BindInput(in core.Input) core.Input {
 	if in.Ref == nil {
 		in.Ref = p.Ref
@@ -114,7 +114,11 @@ func (p Part) BindInput(in core.Input) core.Input {
 	if p.Expanded != nil {
 		in.Expanded = p.Expanded
 	}
+	if in.AccessibilityDescription == "" && in.AccessibilityDescriptionFunc == nil {
+		in.AccessibilityDescriptionFunc = p.Description
+	}
 	in.Disabled = Any(p.Disabled, in.Disabled)
+	in.Invalid = Any(p.Invalid, in.Invalid)
 	in.OnFocus = Chain0(p.OnFocus, in.OnFocus)
 	in.OnBlur = Chain0(p.OnBlur, in.OnBlur)
 	return in
