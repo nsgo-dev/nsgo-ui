@@ -3,6 +3,7 @@ package primitive_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -365,4 +366,85 @@ func TestOrientationLabelOfAndItemSet(t *testing.T) {
 		}
 	})
 	app.Settle()
+}
+
+func TestPartBindSelectionStatesAndInput(t *testing.T) {
+	v := primitive.Part{
+		SelectionItem:   func() bool { return true },
+		MultiSelectable: true,
+		NoFocus:         true,
+		PartStates:      func() core.PartStates { return core.PartStates{Focused: true, Data: []string{"highlighted"}} },
+	}.Bind(core.View{
+		SelectionItem: func() bool { return false },
+		PartStates:    func() core.PartStates { return core.PartStates{Selected: true, Data: []string{"user"}} },
+	})
+	ps := v.PartStates()
+	if !v.SelectionItem() || !v.MultiSelectable || !v.NoFocus || !ps.Focused || !ps.Selected ||
+		!slices.Equal(ps.Data, []string{"highlighted", "user"}) {
+		t.Fatalf("bound view = %+v states=%+v", v, ps)
+	}
+
+	var order []string
+	ref := new(core.Ref)
+	in := primitive.Part{
+		Ref:      ref,
+		Role:     core.RoleCombobox,
+		Label:    "Part",
+		TestID:   "part",
+		Disabled: func() bool { return true },
+		Expanded: func() bool { return true },
+		OnFocus:  func() { order = append(order, "part") },
+	}.BindInput(core.Input{
+		Label:   "User",
+		OnFocus: func() { order = append(order, "user") },
+	})
+	in.OnFocus()
+	if in.Ref != ref || in.Role != core.RoleCombobox || in.Label != "User" || in.TestID != "part" ||
+		!in.Disabled() || !in.Expanded() || !slices.Equal(order, []string{"part", "user"}) {
+		t.Fatalf("bound input = %+v order=%v", in, order)
+	}
+}
+
+func TestExposeAsFindItemAndArgStrings(t *testing.T) {
+	var (
+		bridge  *agent.Bridge
+		state   *primitive.State[int]
+		changes []agent.Change
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		bridge = agent.New(cx, agent.Options{})
+		bridge.Observe(func(c agent.Change) { changes = append(changes, c) })
+		comp := primitive.New(cx, primitive.Spec{Kind: "counter", Label: "Count"})
+		state = primitive.NewState(cx, primitive.StateOptions[int]{Default: 1})
+		primitive.ExposeAs(comp, "value", state, func(n int) any { return fmt.Sprintf("#%d", n) })
+		return comp.Root(core.View{})
+	}, desktopEnv)
+	app.Post(func() {
+		if got := bridge.Snapshot()[0].State["value"]; got != "#1" {
+			t.Fatalf("exposed = %v", got)
+		}
+		state.Set(2, behavior.ReasonSelect)
+	})
+	app.Settle()
+	if len(changes) != 1 || changes[0].Before != "#1" || changes[0].After != "#2" {
+		t.Fatalf("changes = %+v", changes)
+	}
+
+	items := []agent.Item{{Value: "a", Label: "Alpha"}, {Value: "B", Label: "Beta"}}
+	if primitive.FindItem(items, "a") != 0 || primitive.FindItem(items, " beta ") != 1 ||
+		primitive.FindItem(items, "b") != 1 || primitive.FindItem(items, "c") != -1 {
+		t.Fatal("FindItem mismatch")
+	}
+
+	for _, args := range [][]any{{"x", "y"}, {[]any{"x", "y"}}, {[]string{"x", "y"}}} {
+		if got, err := primitive.ArgStrings(args, "set"); err != nil || !slices.Equal(got, []string{"x", "y"}) {
+			t.Fatalf("ArgStrings(%v) = %v, %v", args, got, err)
+		}
+	}
+	if got, err := primitive.ArgStrings(nil, "set"); err != nil || len(got) != 0 {
+		t.Fatalf("ArgStrings(nil) = %v, %v", got, err)
+	}
+	if _, err := primitive.ArgStrings([]any{"x", 1}, "set"); err == nil {
+		t.Fatal("non-string argument accepted")
+	}
 }
