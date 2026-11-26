@@ -21,9 +21,8 @@ type Button ui.Button
 // Render implements core.Node.
 func (b Button) Render(cx *core.Scope) core.Node {
 	ub := ui.Button(b)
-	if ub.Ref == nil {
-		ub.Ref = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	ub.Ref = field.ClaimRef(cx, ub.Ref)
 	label := func() string {
 		if ub.LabelFunc != nil {
 			if s := ub.LabelFunc(); s != "" {
@@ -38,8 +37,13 @@ func (b Button) Render(cx *core.Scope) core.Node {
 				return s
 			}
 		}
-		return ub.Text
+		if ub.Text != "" {
+			return ub.Text
+		}
+		return field.LabelText()
 	}
+	ub.LabelledBy = field.LabelledBy(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil)
+	ub.Disabled = field.AnyDisabled(ub.Disabled)
 	agent.Register(cx, agent.Entry{
 		Kind:     "button",
 		Ref:      ub.Ref,
@@ -50,7 +54,7 @@ func (b Button) Render(cx *core.Scope) core.Node {
 			if ub.Busy != nil {
 				st["busy"] = ub.Busy()
 			}
-			return st
+			return field.State(st)
 		},
 		Actions: map[string]agent.ActionFunc{
 			"press": func(_ []any) (any, error) {
@@ -71,9 +75,8 @@ type Input ui.Input
 // Render implements core.Node.
 func (in Input) Render(cx *core.Scope) core.Node {
 	uiIn := ui.Input(in)
-	if uiIn.Ref == nil {
-		uiIn.Ref = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	uiIn.Ref = field.ClaimRef(cx, uiIn.Ref)
 	own := core.NewSignal(cx, uiIn.DefaultValue)
 	curVal := func() string {
 		if uiIn.Value != nil {
@@ -89,6 +92,9 @@ func (in Input) Render(cx *core.Scope) core.Node {
 		}
 		if uiIn.Label != "" {
 			return uiIn.Label
+		}
+		if s := field.LabelText(); s != "" {
+			return s
 		}
 		if uiIn.PlaceholderFunc != nil {
 			return uiIn.PlaceholderFunc()
@@ -127,6 +133,9 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	if uiIn.Value == nil {
 		uiIn.Value = own.Get
 	}
+	uiIn.LabelledBy = field.LabelledBy(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil)
+	uiIn.Disabled = field.AnyDisabled(uiIn.Disabled)
+	uiIn.Invalid = field.AnyInvalid(uiIn.Invalid)
 	refID = agent.Register(cx, agent.Entry{
 		Kind:   "input",
 		Ref:    uiIn.Ref,
@@ -140,7 +149,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 			if readonly() {
 				st["readonly"] = true
 			}
-			return st
+			return field.State(st)
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {
@@ -173,17 +182,22 @@ type Switch ui.Switch
 // Render implements core.Node.
 func (s Switch) Render(cx *core.Scope) core.Node {
 	us := ui.Switch(s)
-	if us.Ref == nil {
-		us.Ref = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	us.Ref = field.ClaimRef(cx, us.Ref)
 	label := func() string {
 		if us.LabelFunc != nil {
 			if l := us.LabelFunc(); l != "" {
 				return l
 			}
 		}
-		return us.Label
+		if us.Label != "" {
+			return us.Label
+		}
+		return field.LabelText()
 	}
+	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
+	us.Disabled = field.AnyDisabled(us.Disabled)
+	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next bool, reason string) {
@@ -208,7 +222,7 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 		Label:    label,
 		Disabled: us.Disabled,
 		State: func() map[string]any {
-			return map[string]any{"checked": is(us.Checked)}
+			return field.State(map[string]any{"checked": is(us.Checked)})
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
@@ -235,9 +249,8 @@ type Checkbox ui.Checkbox
 // Render implements core.Node.
 func (c Checkbox) Render(cx *core.Scope) core.Node {
 	uc := ui.Checkbox(c)
-	if uc.Ref == nil {
-		uc.Ref = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	uc.Ref = field.ClaimRef(cx, uc.Ref)
 	label := func() string {
 		if uc.LabelFunc != nil {
 			if l := uc.LabelFunc(); l != "" {
@@ -248,10 +261,18 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 			return uc.Label
 		}
 		if uc.TextFunc != nil {
-			return uc.TextFunc()
+			if l := uc.TextFunc(); l != "" {
+				return l
+			}
 		}
-		return uc.Text
+		if uc.Text != "" {
+			return uc.Text
+		}
+		return field.LabelText()
 	}
+	uc.LabelledBy = field.LabelledBy(uc.LabelledBy, uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil)
+	uc.Disabled = field.AnyDisabled(uc.Disabled)
+	uc.Invalid = field.AnyInvalid(uc.Invalid)
 	origOnChange := uc.OnChange
 	var refID string
 	apply := func(next bool, reason string) {
@@ -276,7 +297,7 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 		Label:    label,
 		Disabled: uc.Disabled,
 		State: func() map[string]any {
-			return map[string]any{"checked": is(uc.Checked)}
+			return field.State(map[string]any{"checked": is(uc.Checked)})
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
@@ -303,9 +324,8 @@ type Select[T comparable] ui.Select[T]
 // Render implements core.Node.
 func (s Select[T]) Render(cx *core.Scope) core.Node {
 	us := ui.Select[T](s)
-	if us.Ref == nil {
-		us.Ref = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	us.Ref = field.ClaimRef(cx, us.Ref)
 	options := func() []ui.Option[T] {
 		if us.OptionsFunc != nil {
 			return core.Untracked(cx, us.OptionsFunc)
@@ -332,8 +352,14 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 		if us.Label != "" {
 			return us.Label
 		}
+		if l := field.LabelText(); l != "" {
+			return l
+		}
 		return us.Placeholder
 	}
+	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
+	us.Disabled = field.AnyDisabled(us.Disabled)
+	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next T, reason string) {
@@ -389,10 +415,11 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 		Disabled: us.Disabled,
 		Closed:   true,
 		State: func() map[string]any {
+			st := map[string]any{}
 			if us.Value != nil {
-				return map[string]any{"value": fmt.Sprint(core.Untracked(cx, us.Value))}
+				st["value"] = fmt.Sprint(core.Untracked(cx, us.Value))
 			}
-			return map[string]any{}
+			return field.State(st)
 		},
 		Items: func() []agent.Item {
 			opts := options()
@@ -417,9 +444,8 @@ type Slider ui.Slider
 // Render implements core.Node.
 func (s Slider) Render(cx *core.Scope) core.Node {
 	us := ui.Slider(s)
-	if us.ThumbRef == nil {
-		us.ThumbRef = new(core.Ref)
-	}
+	field := primitive.FieldOf(cx)
+	us.ThumbRef = field.ClaimRef(cx, us.ThumbRef)
 	bounds := func() (lo, hi, step float64) {
 		lo, hi, step = us.Min, us.Max, us.Step
 		if us.MinFunc != nil {
@@ -461,8 +487,14 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 				return l
 			}
 		}
-		return us.Label
+		if us.Label != "" {
+			return us.Label
+		}
+		return field.LabelText()
 	}
+	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
+	us.Disabled = field.AnyDisabled(us.Disabled)
+	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next float64, reason string) {
@@ -496,7 +528,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 			if us.Value != nil {
 				cur = core.Untracked(cx, us.Value)
 			}
-			return map[string]any{"value": cur, "min": lo, "max": hi, "step": step}
+			return field.State(map[string]any{"value": cur, "min": lo, "max": hi, "step": step})
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {

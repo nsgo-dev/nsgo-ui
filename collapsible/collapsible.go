@@ -1,0 +1,154 @@
+// Package collapsible is a headless disclosure: a Trigger that shows and
+// hides a Content panel.
+//
+//	collapsible.Root{View: core.View{Label: "Advanced", Children: ...}}
+//	  collapsible.Trigger{View: core.View{Children: ...}}
+//	  collapsible.Content{View: core.View{Children: ...}}
+//
+// Root registers a "collapsible" component with the active agent.Bridge
+// exposing "open" with the "setOpen", "open", "close" and "toggle" actions.
+// Closed Content stays mounted but hidden, so an agent acting on a control
+// inside it opens the collapsible first through Reveals; set Content.Lazy to
+// unmount it instead.
+package collapsible
+
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+// region is the Component.Region key of the Content.
+const region = "content"
+
+type rootCtx struct {
+	comp         *primitive.Component
+	state        *primitive.State[bool]
+	disclosure   *behavior.Disclosure
+	triggerLabel func() string
+}
+
+var rootKey = core.NewKey[*rootCtx]("nsgo-ui/collapsible.Root", nil)
+
+func use(cx *core.Scope, part string) *rootCtx {
+	r := rootKey.Use(cx)
+	if r == nil {
+		panic("collapsible." + part + " must be rendered inside collapsible.Root")
+	}
+	return r
+}
+
+// Root owns the open state. Its View is the root element; View.Label names
+// the collapsible for agents (the Trigger's label, then the enclosing
+// field's, when empty) and View.Disabled blocks user and agent changes.
+type Root struct {
+	View core.View
+	// Open makes the state controlled; OnOpenChange must store it.
+	Open func() bool
+	// DefaultOpen is the initial state when Open is nil.
+	DefaultOpen bool
+	// OnOpenChange runs before each change; Details.Cancel keeps the current
+	// state.
+	OnOpenChange func(open bool, details *primitive.Details)
+}
+
+// Render implements core.Node.
+func (c Root) Render(cx *core.Scope) core.Node {
+	v := c.View
+	r := &rootCtx{}
+	r.comp = primitive.New(cx, primitive.Spec{
+		Kind:  "collapsible",
+		Label: v.Label,
+		LabelFunc: func() string {
+			if v.LabelFunc != nil {
+				if l := v.LabelFunc(); l != "" {
+					return l
+				}
+			}
+			if v.Label == "" && r.triggerLabel != nil {
+				return r.triggerLabel()
+			}
+			return ""
+		},
+		Ref:      v.Ref,
+		Disabled: v.Disabled,
+	})
+	r.state = primitive.NewState(cx, primitive.StateOptions[bool]{
+		Value:    c.Open,
+		Default:  c.DefaultOpen,
+		Disabled: r.comp.Disabled,
+		OnChange: c.OnOpenChange,
+	})
+	r.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
+		Open:         r.state.Get,
+		Disabled:     r.comp.Disabled,
+		OnOpenChange: func(open bool, reason behavior.Reason) { r.state.Set(open, reason) },
+	})
+	primitive.Expose(r.comp, "open", r.state)
+	setOpen := func(open bool) (any, error) {
+		if !r.set(open, behavior.ReasonTriggerPress) {
+			return nil, primitive.ErrCanceled
+		}
+		return open, nil
+	}
+	r.comp.Action("setOpen", func(args []any) (any, error) {
+		open, err := primitive.ArgBool(args, "setOpen")
+		if err != nil {
+			return nil, err
+		}
+		return setOpen(open)
+	})
+	r.comp.Action("open", func([]any) (any, error) { return setOpen(true) })
+	r.comp.Action("close", func([]any) (any, error) { return setOpen(false) })
+	r.comp.Action("toggle", func([]any) (any, error) { return setOpen(!r.state.Peek()) })
+	r.comp.OnReveal(func(target string) bool {
+		return r.comp.Contains(region, target) && r.set(true, behavior.ReasonFocus)
+	})
+	rootKey.Provide(cx, r)
+	return r.comp.Root(v)
+}
+
+// set requests open for reason and reports whether the collapsible is in
+// that state afterwards.
+func (r *rootCtx) set(open bool, reason behavior.Reason) bool {
+	r.disclosure.Set(open, reason)
+	return r.state.Peek() == open
+}
+
+// Trigger toggles the collapsible when pressed. Its View defaults to
+// RoleButton and reports the expanded state.
+type Trigger struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (t Trigger) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Trigger")
+	if t.View.Label != "" || t.View.LabelFunc != nil {
+		r.triggerLabel = primitive.LabelOf(t.View, "")
+	}
+	return r.disclosure.BindTrigger(t.View)
+}
+
+// Content shows its View while the collapsible is open. It defaults to
+// RoleRegion labelled by the Trigger and stays mounted but hidden while
+// closed unless Lazy is set.
+type Content struct {
+	View core.View
+	// Lazy mounts the content only while it is open. Agents cannot reveal
+	// controls inside unmounted content.
+	Lazy bool
+}
+
+// Render implements core.Node.
+func (c Content) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Content")
+	render := func(cx *core.Scope) core.Node {
+		r.comp.Region(cx, region, r.disclosure.Open)
+		return r.disclosure.BindPanel(c.View)
+	}
+	if c.Lazy {
+		return core.Show{When: r.disclosure.Open, Then: render}
+	}
+	return render(cx)
+}
