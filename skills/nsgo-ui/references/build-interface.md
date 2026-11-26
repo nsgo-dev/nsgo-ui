@@ -1,0 +1,159 @@
+# Build an interface
+
+Compose screens from the agent-ready wrappers and the headless components. Each package's `go doc` lists all its fields. This page gives the parts, what agents see, and the traps.
+
+## Controls (root package `nsgoui`)
+
+`nsgoui.Button`, `Input`, `Switch`, `Checkbox`, `Select[T]` and `Slider` are the `nsgo/ui` types of the same name (`type Button ui.Button`). They take the same fields (`Label`, `Value`, `OnChange`, `TestID`, ...) and also register with the bridge. Always use these, never bare `ui.*`, for anything an agent should operate.
+
+| Wrapper | Agent kind | State | Actions |
+| --- | --- | --- | --- |
+| `Button` | `button` | — | `press` |
+| `Input` | `input` (Secret when `Masked`) | `value` | `setValue`, `clear`, `submit` |
+| `Switch`, `Checkbox` | `switch`, `checkbox` | `checked` | `setChecked`, `toggle` |
+| `Select[T]` | `select` | `value`, options as items | `setValue` (`clear` with `OnClear`) |
+| `Slider` | `slider` | `value`, `min`, `max`, `step` | `setValue`, `increment`, `decrement` |
+
+## Headless components
+
+The agent kind is the package name. In the table, "overlay" means the `open` state with the `setOpen`, `open`, `close` and `toggle` actions.
+
+| Package | Parts (nesting) | State fields | Agent state / actions |
+| --- | --- | --- | --- |
+| `field` | `Root` > `Label`, control, `Description`, `Error` | `Label`, `Description`, `Error` (or `…Func`), `Invalid`, `Required`, `Disabled` on Root | none of its own: the nested control is named by `Label` and gains `required`/`invalid` |
+| `tabs` | `Root` > `List` > `Tab`; `Root` > `Panel` | `Value`/`DefaultValue string`, `Orientation`, `Manual` | `value`, tabs as items / `setValue` |
+| `radiogroup` | `Root` > `Item` | `Value`/`DefaultValue string` | `value`, items / `setValue` |
+| `toolbar` | `Root` > `Item` | `Orientation` | its label becomes a section; an `Item` with `OnPress` is a `button` |
+| `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool` | `open` / `setOpen`, `open`, `close`, `toggle` |
+| `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
+| `dialog` | `Root` > `Trigger`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `InitialFocus` | overlay |
+| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog`, plus `Confirm string` | overlay plus `cancel`, `confirm` (presses `Action`) |
+| `popover` | `Root` > `Trigger`, `Content{Placement}` > `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
+| `menu` | `Root` > `Trigger`, `Content` > `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap` | overlay, items plus `activate` (value or label) |
+| `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
+| `combobox` | `Root[K]{Items}` > `Input`, `Trigger`, `Content` > `Empty`, `List[K]{Row}` > `Option[K]` | `Value []K`, `InputValue`, `Open`, `Multiple`, `Filter`, `AutoHighlight` | `value`, `inputValue`, `open`, items / `setValue`, `toggle`, `clear` |
+
+## A settings screen
+
+Field, section, tabs with a radio group, and a switch in an inactive panel that agents can still reach:
+
+```go
+func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }
+
+// Settings is a screen built only from shipped components.
+func Settings(cx *core.Scope) core.Node {
+	name := core.NewSignal(cx, "")
+	tab := core.NewSignal(cx, "general")
+	plan := core.NewSignal(cx, "free")
+	alerts := core.NewSignal(cx, false)
+	return core.View{Style: core.Style{Padding: core.All(16), Gap: 12}, Children: []core.Node{
+		agent.Section{Label: "Project", Children: []core.Node{
+			field.Root{
+				Label:    "Project name",
+				Error:    "A project needs a name.",
+				Required: func() bool { return true },
+				Invalid:  func() bool { return name.Get() == "" },
+				View: core.View{Style: core.Style{Gap: 4}, Children: []core.Node{
+					field.Label{},
+					nsgoui.Input{TestID: "name", Value: name.Get, OnChange: name.Set},
+					field.Error{},
+				}},
+			},
+		}},
+		tabs.Root{
+			Value:         tab.Get,
+			OnValueChange: func(v string, _ *primitive.Details) { tab.Set(v) },
+			View: core.View{Label: "Settings", Children: []core.Node{
+				tabs.List{View: core.View{Style: core.Style{Direction: core.Row, Gap: 4}, Children: []core.Node{
+					tabs.Tab{Value: "general", View: core.View{TestID: "tab-general", Label: "General", Children: text("General")}},
+					tabs.Tab{Value: "alerts", View: core.View{TestID: "tab-alerts", Label: "Alerts", Children: text("Alerts")}},
+				}}},
+				tabs.Panel{Value: "general", View: core.View{Children: []core.Node{
+					radiogroup.Root{
+						Value:         plan.Get,
+						OnValueChange: func(v string, _ *primitive.Details) { plan.Set(v) },
+						View: core.View{Label: "Plan", Style: core.Style{Direction: core.Row, Gap: 4}, Children: []core.Node{
+							radiogroup.Item{Value: "free", View: core.View{TestID: "plan-free", Label: "Free", Children: text("Free")}},
+							radiogroup.Item{Value: "pro", View: core.View{TestID: "plan-pro", Label: "Pro", Children: text("Pro")}},
+						}},
+					},
+				}}},
+				tabs.Panel{Value: "alerts", View: core.View{TestID: "panel-alerts", Children: []core.Node{
+					nsgoui.Switch{TestID: "email-alerts", Label: "Email alerts", Checked: alerts.Get, OnChange: alerts.Set},
+				}}},
+			}},
+		},
+	}}
+}
+```
+
+## Overlays and pickers
+
+Overlay Roots take `Label` and `Children`. `listbox` and `combobox` are generic over the key (`[string]` here). `combobox.Content` takes a `core.Overlay`, and `combobox.List` builds one row per matching item through `Row`:
+
+```go
+func Pickers(cx *core.Scope) core.Node {
+	renameOpen := core.NewSignal(cx, false)
+	newName := core.NewSignal(cx, "")
+	lastAction := core.NewSignal(cx, "")
+	return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
+		dialog.Root{
+			Label:        "Rename project",
+			Open:         renameOpen.Get,
+			OnOpenChange: func(open bool, _ *primitive.Details) { renameOpen.Set(open) },
+			Children: []core.Node{
+				dialog.Trigger{View: core.View{TestID: "rename", Children: text("Rename…")}},
+				dialog.Backdrop{View: core.View{Style: core.Style{Background: core.RGBA(0x000000, 0.4)}}},
+				dialog.Content{View: core.View{TestID: "rename-dialog", Style: core.Style{Width: core.Pt(320), Gap: 8}, Children: []core.Node{
+					dialog.Title{View: core.View{Children: text("Rename project")}},
+					nsgoui.Input{Label: "New name", Value: newName.Get, OnChange: newName.Set},
+					dialog.Close{View: core.View{TestID: "rename-done", Children: text("Done")}},
+				}}},
+			},
+		},
+		menu.Root{
+			Label:    "Actions",
+			OnSelect: func(v string, _ *primitive.Details) { lastAction.Set(v) },
+			Children: []core.Node{
+				menu.Trigger{View: core.View{TestID: "actions", Children: text("Actions ▾")}},
+				menu.Content{Placement: core.PlaceBottom, View: core.View{TestID: "actions-menu", Children: []core.Node{
+					menu.Item{Value: "duplicate", View: core.View{TestID: "duplicate", Label: "Duplicate", Children: text("Duplicate")}},
+					menu.Separator{},
+					menu.Item{Value: "archive", View: core.View{TestID: "archive", Label: "Archive", Children: text("Archive")}},
+				}}},
+			},
+		},
+		listbox.Root[string]{
+			DefaultValue: []string{"us"},
+			View: core.View{TestID: "region", Label: "Region", Children: []core.Node{
+				listbox.Option[string]{Value: "us", View: core.View{TestID: "region-us", Label: "US East", Children: text("US East")}},
+				listbox.Option[string]{Value: "eu", View: core.View{TestID: "region-eu", Label: "EU West", Children: text("EU West")}},
+			}},
+		},
+		combobox.Root[string]{
+			Items: []combobox.Item[string]{{Value: "go", Label: "Go"}, {Value: "rust", Label: "Rust"}, {Value: "zig", Label: "Zig"}},
+			View: core.View{Label: "Language", Children: []core.Node{
+				combobox.Input{View: core.Input{TestID: "language", Placeholder: "Search"}},
+				combobox.Content{View: core.Overlay{TestID: "language-popup", Placement: core.PlaceBottom, Children: []core.Node{
+					combobox.Empty{View: core.View{Children: text("No match")}},
+					combobox.List[string]{Row: func(cx *core.Scope, item func() combobox.Item[string]) core.Node {
+						it := item()
+						return combobox.Option[string]{Value: it.Value, View: core.View{TestID: "language-" + it.Value, Children: text(it.Label)}}
+					}},
+				}}},
+			}},
+		},
+	}}
+}
+```
+
+## Traps
+
+- `field.Root` takes `Label`, `Disabled`, ... as its own fields, not on `View`: its element is not the control they name. Put `field.Label{}` before the control. Empty `Label`, `Description` and `Error` parts render Root's text.
+- An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes.
+- `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open. Item and Group labels come from their `View`.
+- `listbox` and `combobox` values are `[]K` even for a single selection. Give `Format` when `fmt.Sprint(key)` is not a good name for agents.
+- `combobox.Content` is mounted only while open. `combobox.Input`'s `Value` belongs to the Root: use `InputValue`/`OnInputValueChange`.
+- `Panel.Lazy` and `Content.Lazy` unmount closed content, so agents can no longer reveal it. Use them only for expensive content agents never need.
+- `toolbar.Root`'s label becomes a section, so its items are addressed as `"Formatting > Bold"`.
+- Use `TestID` on parts you will select in tests (`"id:<TestID>"`).
