@@ -33,6 +33,7 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
 | `combobox` | `Root[K]{Items}` > `Input`, `Trigger`, `Content` > `Empty`, `List[K]{Row}` > `Option[K]` | `Value []K`, `InputValue`, `Open`, `Multiple`, `Filter`, `AutoHighlight` | `value`, `inputValue`, `open`, items / `setValue`, `toggle`, `clear` |
 | `tree` | `Root[K]` > `Item[K]{Value}` > `Toggle`, `Group` > `Item[K]` ... | `Value`/`DefaultValue []K`, `Multiple`, `Expanded`/`DefaultExpanded []K`, `OnMove`, `Scroll`, `Format` | `value`, `expanded`, items / `setValue`, `toggle`, `clear`, `expand`, `collapse`, `move` (with `OnMove`) |
+| `command` | `Root` > `Input`, `List` > `Empty`, `Group` > `Item{Value, Keywords, OnSelect}`; `Dialog{Shortcut}` holds `dialog` parts with a `Root` in `dialog.Content` | `Value` (highlight), `Query`, `FilterMode`, `OnSelect`; `Dialog`: `Open`, `Shortcut` (`mod+k`), `NoCloseOnSelect` | `query`, `value`, every command as items / `run` (value, label or `Group > Label`; works while the `Dialog` is closed) |
 
 ## A settings screen
 
