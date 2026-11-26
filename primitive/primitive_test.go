@@ -319,3 +319,50 @@ func TestComponentWithoutBridgeIsNoOp(t *testing.T) {
 	})
 	app.Settle()
 }
+
+func TestOrientationLabelOfAndItemSet(t *testing.T) {
+	if primitive.Horizontal.Axis() != behavior.AxisHorizontal || primitive.Vertical.Axis() != behavior.AxisVertical ||
+		primitive.Vertical.String() != "vertical" {
+		t.Fatal("Orientation mapping mismatch")
+	}
+	if primitive.LabelOf(core.View{}, "v")() != "v" || primitive.LabelOf(core.View{Label: "L"}, "v")() != "L" ||
+		primitive.LabelOf(core.View{Label: "L", LabelFunc: func() string { return "F" }}, "v")() != "F" {
+		t.Fatal("LabelOf precedence mismatch")
+	}
+
+	var (
+		set   *primitive.ItemSet
+		shown *core.Signal[bool]
+	)
+	a, b := new(core.Ref), new(core.Ref)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		set = primitive.NewItemSet(cx)
+		shown = core.NewSignal(cx, true)
+		return core.View{Children: []core.Node{
+			core.View{Ref: a},
+			core.Show{When: shown.Get, Then: func(cx *core.Scope) core.Node {
+				set.Add(cx, b, "b", nil, func() bool { return true })
+				return core.View{Ref: b}
+			}},
+			core.Func(func(cx *core.Scope) core.Node {
+				set.Add(cx, a, "a", func() string { return "A" }, nil)
+				return nil
+			}),
+		}}
+	}, desktopEnv)
+
+	app.Post(func() {
+		want := []agent.Item{{Value: "a", Label: "A"}, {Value: "b", Label: "b", Disabled: true}}
+		if got := set.Items(); !slices.Equal(got, want) || !slices.Equal(set.Values(), []string{"a", "b"}) {
+			t.Fatalf("items = %+v", got)
+		}
+		shown.Set(false)
+	})
+	app.Settle()
+	app.Post(func() {
+		if !slices.Equal(set.Values(), []string{"a"}) {
+			t.Fatalf("unmounted item kept: %v", set.Values())
+		}
+	})
+	app.Settle()
+}
