@@ -33,7 +33,7 @@ func App(cx *core.Scope) core.Node {
 
 | Wrapper | Effect |
 | --- | --- |
-| `agent.Section{Label}` | Renders a named region. Its controls are addressed as `"Label > Control"`, which keeps repeated labels apart. `agent.ProvideSection(cx, label)` does the same without an element. |
+| `agent.Section{Label}` | Renders a named region. Its controls are addressed as `"Label > Control"`, which keeps repeated labels apart. `agent.ProvideSection(cx, label)` does the same without an element. `agent.ProvideDescription(cx, fn)` gives the components below a `description`, as `tooltip.Trigger` does. |
 | `agent.Secret` | Agents may write values inside but never read them: `Snapshot` lists these controls with `secret: true` and no value, `Observe` and `ActResult.Changes` redact them, and `expect` refuses them. A `Masked` `nsgoui.Input` and `Spec.Secret` are secret on their own. |
 | `agent.Hidden` | Invisible to `Snapshot`, `Query`, `Act` and `Observe`. Use it for recovery codes and admin-only controls. |
 | `agent.Confirm{Message}` | Every action inside needs `Options.Allow`'s approval, otherwise `needs_confirmation`. `Spec.Confirm` and `alertdialog.Root.Confirm` do the same for one component. |
