@@ -18,13 +18,18 @@ const (
 	ReasonFocus
 	ReasonInputChange
 	ReasonProgrammatic
+	// ReasonDrag is a pointer dragging an item or a handle.
+	ReasonDrag
+	// ReasonKeyboard is a key moving an item or a handle, as a pointer drag
+	// would.
+	ReasonKeyboard
 )
 
 func (r Reason) String() string {
 	names := [...]string{
 		"", "triggerPress", "pressOutside", "backdropPress", "cancel",
 		"select", "hover", "longPress", "contextMenu", "swipe",
-		"focus", "inputChange", "programmatic",
+		"focus", "inputChange", "programmatic", "drag", "keyboard",
 	}
 	if int(r) < len(names) {
 		return names[r]

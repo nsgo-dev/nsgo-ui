@@ -4,7 +4,8 @@
 // shortcuts, 2D grid focus, input history and selection, numeric ranges
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
 // with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
-// FilterItems) and pagination ranges (PageRange).
+// FilterItems), pagination ranges (PageRange), drag-and-drop reordering
+// (DragDrop) and direct manipulation (Move, Swipe).
 //
 // Every primitive binds its reactive effects, timers and cleanups to the
 // *core.Scope passed to its constructor and imports only core; NumberRange,
