@@ -21,6 +21,8 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange` |
+| Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
+| Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`) |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
 
 Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a block's options before using it.
