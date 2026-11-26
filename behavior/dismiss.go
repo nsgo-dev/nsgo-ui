@@ -878,7 +878,7 @@ func (d *Dismiss) BindPanel(cx *core.Scope, v core.View) core.View {
 			// restore focus to Trigger or the previously focused element.
 			return
 		}
-		if !d.containFocus || !d.layer.isTopUntracked() {
+		if !d.containFocus || !d.containsUntracked() {
 			// Focus that leaves for no element, as a mouse press on a
 			// button inside the panel takes it, still returns on close.
 			d.cx.Post(func() {
@@ -889,7 +889,7 @@ func (d *Dismiss) BindPanel(cx *core.Scope, v core.View) core.View {
 			return
 		}
 		d.cx.Post(func() {
-			if d.disposed || !d.openUntracked() || !d.layer.isTopUntracked() {
+			if d.disposed || !d.openUntracked() || !d.containsUntracked() {
 				return
 			}
 			if d.containsFocus() {
@@ -934,6 +934,21 @@ func (d *Dismiss) BindTrigger(v core.View) core.View {
 	}
 	d.layer.AddRef(v.Ref)
 	return v
+}
+
+// containsUntracked reports whether d keeps the focus inside its panel: it
+// is the topmost layer, or the topmost blocking one, which a non-blocking
+// layer opened above it outside it, such as a tooltip whose trigger the
+// focus just reached, does not take the focus from.
+func (d *Dismiss) containsUntracked() bool {
+	if d.layer.isTopUntracked() {
+		return true
+	}
+	if !d.layer.blocking || !d.layer.activeState {
+		return false
+	}
+	order, ok := d.layer.stack.topBlockingOrderUntracked()
+	return ok && order == d.layer.order
 }
 
 // containsFocus reports whether focus stays inside the layer for focus

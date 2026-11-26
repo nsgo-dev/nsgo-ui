@@ -249,3 +249,23 @@ func TestTooltipDisabledAndControlled(t *testing.T) {
 		t.Fatal("controlled tooltip did not close")
 	}
 }
+
+func TestTooltipBeforeDialogKeepsItsFocusTrap(t *testing.T) {
+	h := start(t, func(h *harness) core.Node {
+		return core.View{Children: []core.Node{
+			h.tip("bold"),
+			dialog.Root{Label: "Rename", Children: []core.Node{
+				dialog.Trigger{View: core.View{TestID: "trigger", Children: text("Rename")}},
+				dialog.Content{View: core.View{TestID: "panel", Children: []core.Node{
+					dialog.Close{View: core.View{Children: text("Done")}},
+				}}},
+			}},
+		}}
+	})
+	// Tab past the dialog's last control reaches the tooltip's trigger,
+	// which opens the tooltip; the dialog still takes the focus back.
+	contract.CheckPattern(t, h.app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
+	if h.shown("bold-tip") {
+		t.Fatal("the tooltip stayed open")
+	}
+}
