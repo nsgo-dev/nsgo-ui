@@ -106,6 +106,11 @@ func TestTabsFocusableWhenDisabled(t *testing.T) {
 	h := startTabs(t, tabs.Root{FocusableWhenDisabled: true})
 	app := h.app
 	app.Focus("id:t-general")
+	app.Key("shift+tab")
+	if app.Find("id:root").Focused || app.Find("id:list").Focused {
+		t.Fatal("the containers of focusable disabled tabs are no Tab stops")
+	}
+	app.Focus("id:t-general")
 	app.Key("right")
 	if !app.Find("id:t-billing").Focused || app.Find("id:t-billing").Props.Selected {
 		t.Fatal("the arrows reach a disabled tab without selecting it")
