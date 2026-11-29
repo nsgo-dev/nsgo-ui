@@ -97,7 +97,7 @@ func TestToggleRoot(t *testing.T) {
 	if !app.Find("id:mute").Props.Pressed {
 		t.Fatal("disabled toggle changed")
 	}
-	want := []string{"on:triggerPress", "off:triggerPress", "on:triggerPress", "off:triggerPress"}
+	want := []string{"on:triggerPress", "off:triggerPress", "on:imperative", "off:imperative"}
 	if !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}

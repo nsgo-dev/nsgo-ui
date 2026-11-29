@@ -98,7 +98,7 @@ func TestHoverIntentDelays(t *testing.T) {
 		t.Fatal("expected press to close the popup")
 	}
 
-	want := []string{"open:hover", "close:hover", "open:hover", "close:cancel", "open:hover", "close:triggerPress"}
+	want := []string{"open:hover", "close:hover", "open:hover", "close:escapeKey", "open:hover", "close:triggerPress"}
 	if !slices.Equal(changes, want) {
 		t.Fatalf("changes = %v, want %v", changes, want)
 	}

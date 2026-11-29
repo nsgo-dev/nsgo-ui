@@ -90,8 +90,22 @@ type Root struct {
 	// InitialFocus returns the Ref focused as the drawer opens; the panel
 	// itself by default.
 	InitialFocus func() *core.Ref
-	Children     []core.Node
+	// Controller, when set, opens and closes the drawer from outside.
+	Controller *Controller
+	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
+	FocusableWhenDisabled bool
+	Children              []core.Node
 }
+
+// Controller opens the drawer from outside with a payload and hears how it
+// closed: pass one from NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a drawer opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (d Root) Render(cx *core.Scope) core.Node {
@@ -111,16 +125,26 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		NoCloseOnEscape:       d.NoCloseOnEscape,
 		NoCloseOnOutsidePress: d.NoCloseOnBackdropPress,
 		InitialFocus:          initial,
+		Controller:            d.Controller,
+		FocusableWhenDisabled: d.FocusableWhenDisabled,
 	})
 	rootKey.Provide(cx, r)
 	return core.Group(d.Children)
 }
 
-// Trigger is the button that opens and closes the drawer.
-type Trigger struct{ View core.View }
+// Trigger is the button that opens and closes the drawer. Several
+// triggers can share one drawer, each opening it with its own Payload, which
+// the content reads from Controller.Payload.
+type Trigger struct {
+	View core.View
+	// Payload is what the drawer opens with; comparable values only.
+	Payload any
+}
 
 // Render implements core.Node.
-func (t Trigger) Render(cx *core.Scope) core.Node { return use(cx).Trigger(t.View) }
+func (t Trigger) Render(cx *core.Scope) core.Node {
+	return use(cx).TriggerWith(cx, t.View, t.Payload)
+}
 
 // Backdrop covers the app behind the open drawer; pressing it closes the
 // drawer unless Root.NoCloseOnBackdropPress. Place it before Content.
@@ -231,10 +255,16 @@ type Description struct{ View core.View }
 // Render implements core.Node.
 func (d Description) Render(cx *core.Scope) core.Node { return use(cx).Description(d.View) }
 
-// Close is a button that closes the drawer after its own OnPress.
-type Close struct{ View core.View }
+// Close is a button that closes the drawer after its own OnPress, for
+// ReasonClosePress.
+type Close struct {
+	View core.View
+	// ReturnValue is passed to Controller.Open's callback as the drawer
+	// closes.
+	ReturnValue any
+}
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	return use(cx).Close(c.View, behavior.ReasonCancel)
+	return use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue)
 }

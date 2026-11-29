@@ -46,6 +46,17 @@ type Root[K comparable] struct {
 	DefaultValue []K
 	// OnValueChange runs before each change; Details.Cancel keeps the value.
 	OnValueChange func(value []K, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value []K, details *primitive.Details)
+	// Controller, when set, reads and sets the selection from outside.
+	Controller *primitive.StateController[[]K]
+	// ReadOnly keeps the options focusable but stops a person or an agent
+	// from changing the selection.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps disabled options reachable with the arrow
+	// keys; they still cannot be selected.
+	FocusableWhenDisabled bool
 	// Multiple allows several selected options.
 	Multiple bool
 	// Loop wraps arrow navigation from the last option to the first.
@@ -68,6 +79,7 @@ type state[K comparable] struct {
 	ta       *behavior.Typeahead
 	disabled func() bool
 	entries  []*entry[K]
+	comp     *primitive.Component
 }
 
 // Render implements core.Node.
@@ -81,7 +93,10 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleListbox,
 		Disabled:  v.Disabled,
+		ReadOnly:  r.ReadOnly,
 		Closed:    true,
+
+		FocusableWhenDisabled: r.FocusableWhenDisabled,
 	})
 	disabled := comp.Disabled
 	s := &state[K]{
@@ -101,9 +116,13 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			OnChange: r.OnValueChange,
 			Multiple: r.Multiple,
 			Disabled: disabled,
+			ReadOnly: comp.ReadOnly,
+			OnCommit: r.OnValueCommit,
 			Format:   r.Format,
 		}),
 	}
+	r.Controller.Attach(cx, s.set.State)
+	s.comp = comp
 	rootKey.Provide(cx, s)
 	s.set.Register(comp, pick.Agent[K]{Entries: s.agentEntries})
 
@@ -125,7 +144,7 @@ func (s *state[K]) rangeKeys() core.Node {
 				cx.OnKeyWith(key, opts, func() {
 					if s.roving.Move(step) {
 						if e := s.focused(); e != nil {
-							_ = s.set.Range(s.enabledKeys(), e.key, behavior.ReasonSelect)
+							_ = s.set.Range(s.enabledKeys(), e.key, behavior.ReasonListNavigation)
 						}
 					}
 				})
@@ -135,7 +154,7 @@ func (s *state[K]) rangeKeys() core.Node {
 			extend("shift+home", behavior.StepFirst)
 			extend("shift+end", behavior.StepLast)
 			cx.OnKeyWith("mod+a", core.KeyOptions{When: core.KeyNotEditing}, func() {
-				_ = s.set.Commit(s.enabledKeys(), behavior.ReasonSelect)
+				_ = s.set.Commit(s.enabledKeys(), behavior.ReasonKeyboard)
 			})
 			return nil
 		},
@@ -196,11 +215,11 @@ func (s *state[K]) press(e *entry[K], mods core.Modifiers) {
 	switch {
 	case core.Untracked(s.cx, e.disabled):
 	case !s.set.Multiple():
-		_ = s.set.Select(e.key, behavior.ReasonSelect)
+		_ = s.set.Select(e.key, behavior.ReasonItemPress)
 	case mods.Shift:
-		_ = s.set.Range(s.enabledKeys(), e.key, behavior.ReasonSelect)
+		_ = s.set.Range(s.enabledKeys(), e.key, behavior.ReasonItemPress)
 	default:
-		_ = s.set.Toggle(e.key, behavior.ReasonSelect)
+		_ = s.set.Toggle(e.key, behavior.ReasonItemPress)
 	}
 }
 
@@ -246,6 +265,8 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 	}
 	selected := func() bool { return s.set.Has(o.Value) }
 	v := primitive.Part{
+		Scope:         cx,
+		ReadOnly:      s.comp.ReadOnly,
 		Ref:           e.ref,
 		Role:          core.RoleOption,
 		LabelFunc:     e.label,
@@ -255,8 +276,10 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 		OnPress:       func(ev core.PressEvent) { s.press(e, ev.Modifiers) },
 		OnKeyDown:     s.typeahead,
 		OnFocus:       func() { s.set.Sel.SetCursor(o.Value) },
+
+		FocusableWhenDisabled: s.comp.FocusableWhenDisabled(),
 	}.Bind(o.View)
-	e.disabled = v.Disabled
+	e.disabled = primitive.Any(s.disabled, o.View.Disabled)
 
 	s.entries = append(s.entries, e)
 	cx.Cleanup(func() {
@@ -265,11 +288,19 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 
 	var activate func()
 	if !s.set.Multiple() {
-		activate = func() { _ = s.set.Select(o.Value, behavior.ReasonSelect) }
+		activate = func() {
+			if !core.Untracked(cx, e.disabled) {
+				_ = s.set.Select(o.Value, behavior.ReasonListNavigation)
+			}
+		}
+	}
+	navigable := e.disabled
+	if s.comp.FocusableWhenDisabled() {
+		navigable = func() bool { return false }
 	}
 	return s.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
-		Disabled: e.disabled,
+		Disabled: navigable,
 		Activate: activate,
 	})
 }

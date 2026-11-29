@@ -62,7 +62,7 @@ func TestDrawerPattern(t *testing.T) {
 	contract.CheckPattern(t, h.app, contract.PatternDrawer, opts)
 	h.app.Press("id:trigger")
 	contract.CheckRTL(t, h.app, opts)
-	want := []string{"open:triggerPress:user", "closed:cancel:user", "open:triggerPress:user", "closed:swipe:user", "open:triggerPress:user"}
+	want := []string{"open:triggerPress:touch", "closed:escapeKey:keyboard", "open:triggerPress:touch", "closed:swipe:touch", "open:triggerPress:touch"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -84,7 +84,7 @@ func TestDrawerBackdropCloseAndLabel(t *testing.T) {
 	if app.Exists("id:panel") || !app.Find("id:trigger").Focused {
 		t.Fatal("Close did not close the drawer and return focus")
 	}
-	want := []string{"open:triggerPress:user", "closed:backdropPress:user", "open:triggerPress:user", "closed:cancel:user"}
+	want := []string{"open:triggerPress:touch", "closed:backdropPress:touch", "open:triggerPress:touch", "closed:closePress:touch"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -176,7 +176,7 @@ func TestDrawerSwipeToClose(t *testing.T) {
 	if app.Exists("id:panel") {
 		t.Fatal("RTL swipe left did not close the end drawer")
 	}
-	want := []string{"closed:swipe:user", "open:triggerPress:user", "closed:swipe:user"}
+	want := []string{"closed:swipe:touch", "open:triggerPress:touch", "closed:swipe:touch"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}

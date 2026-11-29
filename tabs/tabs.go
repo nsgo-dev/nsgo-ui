@@ -70,6 +70,17 @@ type Root struct {
 	// OnValueChange runs before each selection change; Details.Cancel keeps
 	// the current tab.
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each selection once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and selects the value from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly keeps the tabs focusable but stops a person or an agent from
+	// selecting another one.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps disabled tabs reachable with the arrow
+	// keys; pressing them still does nothing.
+	FocusableWhenDisabled bool
 	// Orientation picks the arrow keys that move between tabs.
 	Orientation primitive.Orientation
 	// Manual moves focus with arrow keys without selecting; Enter, Space or a
@@ -87,14 +98,20 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
 		Disabled:  v.Disabled,
+		ReadOnly:  t.ReadOnly,
 		Closed:    true,
+
+		FocusableWhenDisabled: t.FocusableWhenDisabled,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    t.Value,
 		Default:  t.DefaultValue,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: t.OnValueChange,
+		OnCommit: t.OnValueCommit,
 	})
+	t.Controller.Attach(cx, state)
 	items := primitive.NewItemSet(cx)
 	r := &rootCtx{
 		comp:   comp,
@@ -113,7 +130,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	comp.OnReveal(func(target string) bool {
 		for _, value := range items.Values() {
 			if comp.Contains(value, target) {
-				_, err := r.choice.Select(value, behavior.ReasonSelect)
+				_, err := r.choice.Select(value, behavior.ReasonImperative)
 				return err == nil
 			}
 		}
@@ -148,19 +165,24 @@ type Tab struct {
 func (t Tab) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Tab")
 	selected := func() bool { return r.choice.Is(t.Value) }
+	disabled := primitive.Any(r.comp.Disabled, t.View.Disabled)
 	v := primitive.Part{
+		Scope:    cx,
 		Ref:      r.tabRef(t.Value, t.View.Ref),
 		Role:     core.RoleTab,
 		Selected: selected,
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(t.Value, behavior.ReasonSelect) },
+		ReadOnly: r.comp.ReadOnly,
+		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(t.Value, behavior.ReasonItemPress) },
+
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(t.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: v.Disabled,
-		Activate: func() { _, _ = r.choice.Select(t.Value, behavior.ReasonFocus) },
+		Activate: func() { _, _ = r.choice.Select(t.Value, behavior.ReasonListNavigation) },
 	})
-	r.items.Add(cx, v.Ref, t.Value, primitive.LabelOf(t.View, t.Value), v.Disabled)
+	r.items.Add(cx, v.Ref, t.Value, primitive.LabelOf(t.View, t.Value), disabled)
 	return v
 }
 

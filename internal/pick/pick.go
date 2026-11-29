@@ -22,6 +22,8 @@ type Options[K comparable] struct {
 	OnChange func([]K, *primitive.Details)
 	Multiple bool
 	Disabled func() bool
+	ReadOnly func() bool
+	OnCommit func([]K, *primitive.Details)
 	// Format names a key for agents; fmt.Sprint when nil.
 	Format func(K) string
 }
@@ -52,7 +54,9 @@ func New[K comparable](cx *core.Scope, opts Options[K]) *Set[K] {
 			Value:    opts.Value,
 			Default:  slices.Clone(opts.Default),
 			Disabled: opts.Disabled,
+			ReadOnly: opts.ReadOnly,
 			OnChange: opts.OnChange,
+			OnCommit: opts.OnCommit,
 		}, slices.Equal[[]K]),
 	}
 	s.resync()
@@ -110,8 +114,8 @@ func (s *Set[K]) View(keys []K) any {
 }
 
 // Commit requests next for reason. It returns nil when next was applied or is
-// already the value, and an error when the Set is disabled or the change was
-// canceled.
+// already the value, and an error when the Set is disabled or read-only or
+// the change was canceled.
 func (s *Set[K]) Commit(next []K, reason behavior.Reason) error {
 	if !s.multiple && len(next) > 1 {
 		next = next[len(next)-1:]
@@ -126,8 +130,13 @@ func (s *Set[K]) Commit(next []K, reason behavior.Reason) error {
 	if slices.Equal(s.State.Peek(), next) {
 		return nil
 	}
-	if reason != behavior.ReasonProgrammatic && reason != 0 && core.Untracked(s.cx, s.State.Disabled) {
-		return fmt.Errorf("%s is disabled", s.kind)
+	if reason != behavior.ReasonProgrammatic && reason != 0 && agent.Source(s.cx) != agent.SourceProgrammatic {
+		switch {
+		case core.Untracked(s.cx, s.State.Disabled):
+			return fmt.Errorf("%s is disabled", s.kind)
+		case core.Untracked(s.cx, s.State.ReadOnly):
+			return fmt.Errorf("%s is read-only", s.kind)
+		}
 	}
 	return primitive.ErrCanceled
 }
@@ -159,7 +168,7 @@ type Agent[K comparable] struct {
 	// Entries returns the options agents may pick, with their keys.
 	Entries func() ([]agent.Item, []K)
 	// Set, Toggle and Clear apply a request; the Set's own methods with
-	// ReasonSelect when nil.
+	// ReasonImperative when nil.
 	Set    func(keys []K) error
 	Toggle func(k K) error
 	Clear  func() error
@@ -170,13 +179,13 @@ type Agent[K comparable] struct {
 // any number (or a list) for a multiple one, each by value or label.
 func (s *Set[K]) Register(c *primitive.Component, a Agent[K]) {
 	if a.Set == nil {
-		a.Set = func(keys []K) error { return s.Commit(keys, behavior.ReasonSelect) }
+		a.Set = func(keys []K) error { return s.Commit(keys, behavior.ReasonImperative) }
 	}
 	if a.Toggle == nil {
-		a.Toggle = func(k K) error { return s.Toggle(k, behavior.ReasonSelect) }
+		a.Toggle = func(k K) error { return s.Toggle(k, behavior.ReasonImperative) }
 	}
 	if a.Clear == nil {
-		a.Clear = func() error { return s.Clear(behavior.ReasonSelect) }
+		a.Clear = func() error { return s.Clear(behavior.ReasonImperative) }
 	}
 	primitive.ExposeAs(c, "value", s.State, func(v []K) any { return s.View(v) })
 	c.SetItems(func() []agent.Item { items, _ := a.Entries(); return items })

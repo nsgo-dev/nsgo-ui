@@ -70,7 +70,10 @@ type Action struct {
 	Confirm   string `json:"confirm,omitempty"`
 }
 
-// Change records one semantic state mutation observed by a Bridge.
+// Change records one semantic state mutation observed by a Bridge. Without
+// live mode a watcher sees each committed value: a change outside an
+// interaction, or the final value of an interaction (a number stepped while
+// its button is held) once it ends.
 type Change struct {
 	Ref       string `json:"ref,omitempty"`
 	Component string `json:"component"`
@@ -79,7 +82,19 @@ type Change struct {
 	Before    any    `json:"before,omitempty"`
 	After     any    `json:"after,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-	Source    string `json:"source"`
+	// Source is "keyboard", "mouse", "touch", "pen", "virtual", "agent",
+	// "programmatic" or, for user input of an unknown device, "user".
+	Source string `json:"source"`
+	// Live marks an intermediate value of an interaction still in
+	// progress, reported only to watchers in live mode.
+	Live bool `json:"live,omitempty"`
+}
+
+// ObserveOptions configures ObserveWith.
+type ObserveOptions struct {
+	// Live also reports the intermediate values of interactions in
+	// progress (Change.Live), not only committed ones.
+	Live bool
 }
 
 // ActError describes why an Act batch stopped.
@@ -161,14 +176,21 @@ func (b *Bridge) ElementOf(ref string) *core.Ref {
 	return nil
 }
 
-// Observe subscribes fn to semantic component changes until stop runs or cx is
-// cleaned up.
+// Observe subscribes fn to committed semantic component changes until stop
+// runs or cx is cleaned up. Intermediate values of an interaction in
+// progress are left out; ObserveWith reports them in live mode.
 func (b *Bridge) Observe(fn func(Change)) (stop func()) {
+	return b.ObserveWith(ObserveOptions{}, fn)
+}
+
+// ObserveWith subscribes fn to semantic component changes as opts says until
+// stop runs or cx is cleaned up.
+func (b *Bridge) ObserveWith(opts ObserveOptions, fn func(Change)) (stop func()) {
 	if b.reg == nil || fn == nil {
 		return func() {}
 	}
 	b.reg.watchNext++
-	w := &watcher{id: b.reg.watchNext, fn: fn}
+	w := &watcher{id: b.reg.watchNext, fn: fn, live: opts.Live}
 	b.reg.watchers = append(b.reg.watchers, w)
 	remove := func() {
 		b.reg.watchers = slices.DeleteFunc(b.reg.watchers, func(item *watcher) bool { return item == w })

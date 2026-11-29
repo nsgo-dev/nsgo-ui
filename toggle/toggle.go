@@ -40,6 +40,17 @@ type Root struct {
 	// OnPressedChange runs before each change; Details.Cancel keeps the
 	// current state.
 	OnPressedChange func(pressed bool, details *primitive.Details)
+	// OnPressedCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnPressedCommit func(pressed bool, details *primitive.Details)
+	// Controller, when set, reads and sets the pressed state from outside.
+	Controller *primitive.StateController[bool]
+	// ReadOnly keeps the button focusable but stops a person or an agent
+	// from flipping it.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps the disabled button a Tab stop; pressing
+	// it still does nothing.
+	FocusableWhenDisabled bool
 }
 
 // Render implements core.Node.
@@ -52,18 +63,24 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		Ref:       primitive.RefOr(v.Ref),
 		Role:      core.RoleButton,
 		Disabled:  v.Disabled,
+		ReadOnly:  t.ReadOnly,
+
+		FocusableWhenDisabled: t.FocusableWhenDisabled,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[bool]{
 		Value:    t.Pressed,
 		Default:  t.DefaultPressed,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: t.OnPressedChange,
+		OnCommit: t.OnPressedCommit,
 	})
+	t.Controller.Attach(cx, state)
 	primitive.Expose(comp, "pressed", state)
 	set := func(pressed bool) (any, error) {
-		if !state.Set(pressed, behavior.ReasonTriggerPress) && state.Peek() != pressed {
-			if core.Untracked(cx, comp.Disabled) {
-				return nil, fmt.Errorf("toggle %q is disabled", comp.Label())
+		if !state.Set(pressed, behavior.ReasonImperative) && state.Peek() != pressed {
+			if err := primitive.Blocked(comp, state, behavior.ReasonImperative); err != nil {
+				return nil, err
 			}
 			return nil, primitive.ErrCanceled
 		}
@@ -78,6 +95,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		return set(pressed)
 	})
 	return primitive.Part{
+		Scope:   cx,
 		Pressed: state.Get,
 		OnPress: func(core.PressEvent) { state.Set(!state.Peek(), behavior.ReasonTriggerPress) },
 	}.Bind(comp.Root(v))
@@ -106,6 +124,17 @@ type Group struct {
 	// OnValueChange runs before each change with the pressed values in item
 	// order; Details.Cancel keeps the current ones.
 	OnValueChange func(value []string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value []string, details *primitive.Details)
+	// Controller, when set, reads and sets the value from outside.
+	Controller *primitive.StateController[[]string]
+	// ReadOnly keeps the control focusable but stops a person or an agent
+	// from changing its value.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps disabled items reachable with the
+	// keyboard; pressing them still does nothing.
+	FocusableWhenDisabled bool
 	// Multiple lets several items be pressed at once.
 	Multiple bool
 	// Orientation picks the arrow keys that move between items.
@@ -124,14 +153,20 @@ func (g Group) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleGroup,
 		Disabled:  v.Disabled,
+		ReadOnly:  g.ReadOnly,
 		Closed:    true,
+
+		FocusableWhenDisabled: g.FocusableWhenDisabled,
 	})
 	r.state = primitive.NewStateFunc(cx, primitive.StateOptions[[]string]{
 		Value:    g.Value,
 		Default:  slices.Clone(g.DefaultValue),
 		Disabled: r.comp.Disabled,
+		ReadOnly: r.comp.ReadOnly,
 		OnChange: g.OnValueChange,
+		OnCommit: g.OnValueCommit,
 	}, slices.Equal[[]string])
+	g.Controller.Attach(cx, r.state)
 	r.roving = behavior.NewRovingFocus(cx, behavior.RovingOptions{
 		Axis:     g.Orientation.Axis(),
 		HomeKeys: true,
@@ -172,9 +207,9 @@ func (r *groupCtx) setValue(args []any) (any, error) {
 		picked = append(picked, items[i].Value)
 	}
 	next := r.ordered(picked)
-	if !r.state.Set(next, behavior.ReasonSelect) && !slices.Equal(r.state.Peek(), next) {
-		if core.Untracked(r.comp.Scope(), r.comp.Disabled) {
-			return nil, fmt.Errorf("togglegroup %q is disabled", r.comp.Label())
+	if !r.state.Set(next, behavior.ReasonImperative) && !slices.Equal(r.state.Peek(), next) {
+		if err := primitive.Blocked(r.comp, r.state, behavior.ReasonImperative); err != nil {
+			return nil, err
 		}
 		return nil, primitive.ErrCanceled
 	}
@@ -226,13 +261,18 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		panic("toggle.Item must be rendered inside toggle.Group")
 	}
 	pressed := func() bool { return slices.Contains(r.state.Get(), it.Value) }
+	disabled := primitive.Any(r.comp.Disabled, it.View.Disabled)
 	v := primitive.Part{
+		Scope:    cx,
 		Role:     core.RoleButton,
 		Pressed:  pressed,
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { r.flip(it.Value, behavior.ReasonSelect) },
+		ReadOnly: r.comp.ReadOnly,
+		OnPress:  func(core.PressEvent) { r.flip(it.Value, behavior.ReasonItemPress) },
+
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{Current: pressed, Disabled: v.Disabled})
-	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), v.Disabled)
+	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
 	return v
 }

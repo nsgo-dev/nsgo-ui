@@ -29,6 +29,12 @@ type Spec struct {
 	Role core.Role
 	// Disabled reports whether the whole component is disabled.
 	Disabled func() bool
+	// ReadOnly reports whether the component's value can be focused and
+	// read, and is submitted with its form, but not changed by a person or
+	// an agent; agents read it as the "readOnly" state.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps the root a Tab stop while it is disabled.
+	FocusableWhenDisabled bool
 	// Visible optionally overrides the agent's mounted-bounds visibility check.
 	Visible func() bool
 	// Closed tells agents that values must match one of the Items.
@@ -124,13 +130,25 @@ func (c *Component) Disabled() bool {
 	return c.spec.Disabled != nil && c.spec.Disabled() || c.field.IsDisabled()
 }
 
-// Root binds the component's root part (Ref, Role, label, Disabled and its
-// field's metadata) into v.
+// ReadOnly reports Spec.ReadOnly or its field's ReadOnly, tracked inside
+// reactive computations. Pass it as StateOptions.ReadOnly.
+func (c *Component) ReadOnly() bool {
+	return c.spec.ReadOnly != nil && c.spec.ReadOnly() || c.field.IsReadOnly()
+}
+
+// FocusableWhenDisabled reports Spec.FocusableWhenDisabled, for the parts
+// of c that take focus.
+func (c *Component) FocusableWhenDisabled() bool { return c.spec.FocusableWhenDisabled }
+
+// Root binds the component's root part (Ref, Role, label, Disabled,
+// ReadOnly and its field's metadata) into v.
 func (c *Component) Root(v core.View) core.View {
 	p := Part{
-		Ref:      c.spec.Ref,
-		Role:     c.spec.Role,
-		Disabled: c.spec.Disabled,
+		Ref:                   c.spec.Ref,
+		Role:                  c.spec.Role,
+		Disabled:              c.spec.Disabled,
+		ReadOnly:              c.spec.ReadOnly,
+		FocusableWhenDisabled: c.spec.FocusableWhenDisabled,
 	}
 	if c.spec.Label != "" || c.spec.LabelFunc != nil || c.field == nil {
 		p.LabelFunc = c.Label
@@ -179,9 +197,14 @@ func (c *Component) Contains(key, targetID string) bool {
 
 func (c *Component) regionToken(key string) string { return c.id + "\x00" + key }
 
-// Emit publishes a semantic change of key to agent observers.
+// Emit publishes a committed semantic change of key to agent observers.
 func (c *Component) Emit(key string, before, after any, d *Details) {
+	c.emit(key, before, after, d, false)
+}
+
+func (c *Component) emit(key string, before, after any, d *Details, live bool) {
 	ev := agent.ChangeEvent{
+		Live:   live,
 		Ref:    c.id,
 		Kind:   c.spec.Kind,
 		Label:  c.Label(),
@@ -198,6 +221,9 @@ func (c *Component) Emit(key string, before, after any, d *Details) {
 
 func (c *Component) state() map[string]any {
 	out := c.field.State(map[string]any{})
+	if core.Untracked(c.cx, c.ReadOnly) {
+		out["readOnly"] = true
+	}
 	if c.extra != nil {
 		for k, v := range core.Untracked(c.cx, c.extra) {
 			out[k] = v
@@ -209,8 +235,9 @@ func (c *Component) state() map[string]any {
 	return out
 }
 
-// Expose publishes s as c's semantic state key: agents read it in Snapshot
-// and every applied change is emitted to Bridge.Observe.
+// Expose publishes s as c's semantic state key: agents read it in Snapshot,
+// every committed change is emitted to Bridge.Observe and the intermediate
+// values of an interaction to observers in live mode.
 func Expose[T any](c *Component, key string, s *State[T]) {
 	ExposeAs(c, key, s, func(v T) any { return v })
 }
@@ -219,7 +246,12 @@ func Expose[T any](c *Component, key string, s *State[T]) {
 // component can show agents plain strings for values such as generic keys.
 func ExposeAs[T any](c *Component, key string, s *State[T], view func(T) any) {
 	c.states = append(c.states, exposed{key: key, get: func() any { return view(s.Peek()) }})
-	s.onApplied(func(before, after T, d *Details) { c.Emit(key, view(before), view(after), d) })
+	s.onApplied(func(before, after T, d *Details, live bool) {
+		if live {
+			c.emit(key, view(before), view(after), d, true)
+		}
+	})
+	s.onCommitted(func(before, after T, d *Details) { c.emit(key, view(before), view(after), d, false) })
 }
 
 // FindItem returns the index of the item whose value, or else label, matches
@@ -258,7 +290,7 @@ func NewChoice(c *Component, s *State[string], items func() []agent.Item) *Choic
 		if err != nil {
 			return nil, err
 		}
-		it, err := ch.Select(want, behavior.ReasonSelect)
+		it, err := ch.Select(want, behavior.ReasonImperative)
 		if err != nil {
 			return nil, err
 		}
@@ -296,8 +328,23 @@ func (ch *Choice) Select(want string, reason behavior.Reason) (agent.Item, error
 	if ch.s.Set(it.Value, reason) || ch.s.Peek() == it.Value {
 		return it, nil
 	}
-	if core.Untracked(ch.c.cx, ch.s.disabled) && reason != behavior.ReasonProgrammatic {
-		return agent.Item{}, fmt.Errorf("%s %q is disabled", ch.c.spec.Kind, ch.c.Label())
+	if err := Blocked(ch.c, ch.s, reason); err != nil {
+		return agent.Item{}, err
 	}
 	return agent.Item{}, ErrCanceled
+}
+
+// Blocked returns the error an agent action on c gets when s refused a
+// change for reason because it is disabled or read-only, or nil.
+func Blocked[T any](c *Component, s *State[T], reason behavior.Reason) error {
+	if reason == behavior.ReasonProgrammatic || agent.Source(c.cx) == agent.SourceProgrammatic {
+		return nil
+	}
+	switch {
+	case core.Untracked(c.cx, s.disabled):
+		return fmt.Errorf("%s %q is disabled", c.spec.Kind, c.Label())
+	case core.Untracked(c.cx, s.readOnly):
+		return fmt.Errorf("%s %q is read-only", c.spec.Kind, c.Label())
+	}
+	return nil
 }

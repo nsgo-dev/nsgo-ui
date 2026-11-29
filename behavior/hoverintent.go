@@ -78,7 +78,7 @@ type HoverIntentOptions struct {
 	// DefaultOpen sets the initial state when Open is nil.
 	DefaultOpen bool
 	// OnOpenChange reports each request to open or close with its Reason:
-	// ReasonHover, ReasonFocus, ReasonTriggerPress, ReasonCancel or
+	// ReasonHover, ReasonFocus, ReasonTriggerPress, ReasonEscapeKey or
 	// ReasonProgrammatic.
 	OnOpenChange func(open bool, reason Reason)
 	// OpenDelay is the hover before opening; 0 is 600ms and a negative
@@ -265,7 +265,7 @@ func (h *HoverIntent) Blur() {
 		h.suppressed = false
 	}
 	if h.focus && !h.onTrigger && !h.onContent {
-		h.Set(false, ReasonFocus)
+		h.Set(false, ReasonFocusOut)
 	}
 }
 
@@ -283,7 +283,7 @@ func (h *HoverIntent) Press() {
 func (h *HoverIntent) Cancel() {
 	h.suppressed = h.onTrigger || h.focused
 	h.cancelTimer()
-	h.Set(false, ReasonCancel)
+	h.Set(false, ReasonEscapeKey)
 }
 
 func (h *HoverIntent) requestOpen(reason Reason) {

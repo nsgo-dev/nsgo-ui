@@ -22,8 +22,9 @@ type Message struct {
 	// the Toaster's Duration when 0, and until dismissed when negative.
 	Duration time.Duration
 	// OnDismiss runs as the toast goes, with ReasonTimeout, ReasonSelect
-	// after its action, ReasonCancel after its Close part, ReasonSwipe after
-	// a swipe or ReasonProgrammatic.
+	// after its action, ReasonClosePress after its Close part, ReasonSwipe
+	// after a swipe or ReasonImperative after Manager.Dismiss, Clear or an
+	// agent's "dismiss".
 	OnDismiss func(reason behavior.Reason)
 }
 
@@ -92,12 +93,12 @@ func (m *Manager) Update(id string, msg Message) bool {
 }
 
 // Dismiss removes toast id and reports whether it was there.
-func (m *Manager) Dismiss(id string) bool { return m.dismiss(id, behavior.ReasonProgrammatic) }
+func (m *Manager) Dismiss(id string) bool { return m.dismiss(id, behavior.ReasonImperative) }
 
 // Clear removes every toast.
 func (m *Manager) Clear() {
 	for _, e := range m.peek() {
-		m.dismiss(e.msg.ID, behavior.ReasonProgrammatic)
+		m.dismiss(e.msg.ID, behavior.ReasonImperative)
 	}
 }
 

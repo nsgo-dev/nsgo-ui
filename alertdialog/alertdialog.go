@@ -33,6 +33,9 @@ type root struct {
 	panel  *core.Ref
 	cancel *core.Ref
 	action func(core.PressEvent)
+	// cancelValue is the Cancel part's ReturnValue, which the agent
+	// "cancel" action returns too.
+	cancelValue any
 }
 
 var rootKey = core.NewKey[*root]("nsgo-ui/alertdialog.root", nil)
@@ -63,9 +66,23 @@ type Root struct {
 	InitialFocus func() *core.Ref
 	// Confirm requires a person to approve every agent action on the
 	// dialog, with this message, when non-empty.
-	Confirm  string
-	Children []core.Node
+	Confirm string
+	// Controller, when set, opens and closes the alert dialog from outside.
+	Controller *Controller
+	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
+	FocusableWhenDisabled bool
+	Children              []core.Node
 }
+
+// Controller opens the alert dialog from outside with a payload and hears how it
+// closed: pass one from NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a alert dialog opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (d Root) Render(cx *core.Scope) core.Node {
@@ -91,10 +108,12 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		NoCloseOnOutsidePress: true,
 		InitialFocus:          initial,
 		Confirm:               d.Confirm,
+		Controller:            d.Controller,
+		FocusableWhenDisabled: d.FocusableWhenDisabled,
 	})
 	comp := r.Component()
 	comp.Action("cancel", func([]any) (any, error) {
-		return nil, r.SetOpen(false, behavior.ReasonCancel)
+		return nil, r.CloseWith(r.cancelValue, behavior.ReasonClosePress)
 	})
 	comp.Action("confirm", func([]any) (any, error) {
 		switch {
@@ -110,11 +129,19 @@ func (d Root) Render(cx *core.Scope) core.Node {
 	return core.Group(d.Children)
 }
 
-// Trigger is the button that opens the alert dialog.
-type Trigger struct{ View core.View }
+// Trigger is the button that opens and closes the alert dialog. Several
+// triggers can share one alert dialog, each opening it with its own Payload, which
+// the content reads from Controller.Payload.
+type Trigger struct {
+	View core.View
+	// Payload is what the alert dialog opens with; comparable values only.
+	Payload any
+}
 
 // Render implements core.Node.
-func (t Trigger) Render(cx *core.Scope) core.Node { return use(cx).Trigger(t.View) }
+func (t Trigger) Render(cx *core.Scope) core.Node {
+	return use(cx).TriggerWith(cx, t.View, t.Payload)
+}
 
 // Backdrop covers the app behind the open dialog and takes presses without
 // closing it. Place it before Content.
@@ -166,8 +193,12 @@ type Description struct{ View core.View }
 func (d Description) Render(cx *core.Scope) core.Node { return use(cx).Description(d.View) }
 
 // Cancel is the button that dismisses the dialog without acting, after its
-// own OnPress, with ReasonCancel.
-type Cancel struct{ View core.View }
+// own OnPress, with ReasonClosePress.
+type Cancel struct {
+	View core.View
+	// ReturnValue is passed to Controller.Open's callback as it closes.
+	ReturnValue any
+}
 
 // Render implements core.Node.
 func (c Cancel) Render(cx *core.Scope) core.Node {
@@ -182,18 +213,23 @@ func (c Cancel) Render(cx *core.Scope) core.Node {
 			r.cancel = nil
 		}
 	})
-	return r.Close(v, behavior.ReasonCancel)
+	r.cancelValue = c.ReturnValue
+	return r.ClosePart(cx, v, behavior.ReasonClosePress, c.ReturnValue)
 }
 
 // Action is the button that confirms: its own OnPress runs the decision,
 // then the dialog closes with ReasonSelect. The agent "confirm" action
 // presses it.
-type Action struct{ View core.View }
+type Action struct {
+	View core.View
+	// ReturnValue is passed to Controller.Open's callback as it closes.
+	ReturnValue any
+}
 
 // Render implements core.Node.
 func (a Action) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	v := r.Close(a.View, behavior.ReasonSelect)
+	v := r.ClosePart(cx, a.View, behavior.ReasonSelect, a.ReturnValue)
 	r.action = v.OnPress
 	cx.Cleanup(func() { r.action = nil })
 	return v

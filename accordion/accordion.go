@@ -63,6 +63,14 @@ type Root struct {
 	// OnValueChange runs before each change; Details.Cancel keeps the
 	// current items open.
 	OnValueChange func(value []string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value []string, details *primitive.Details)
+	// Controller, when set, reads and sets the open items from outside.
+	Controller *primitive.StateController[[]string]
+	// FocusableWhenDisabled keeps disabled triggers reachable with the
+	// arrow keys; pressing them still does nothing.
+	FocusableWhenDisabled bool
 	// Multiple lets several items be open at once. Otherwise opening an item
 	// closes the open one.
 	Multiple bool
@@ -81,13 +89,17 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Disabled:  v.Disabled,
 		Closed:    true,
+
+		FocusableWhenDisabled: a.FocusableWhenDisabled,
 	})
 	r.state = primitive.NewStateFunc(cx, primitive.StateOptions[[]string]{
 		Value:    a.Value,
 		Default:  slices.Clone(a.DefaultValue),
 		Disabled: r.comp.Disabled,
 		OnChange: a.OnValueChange,
+		OnCommit: a.OnValueCommit,
 	}, slices.Equal[[]string])
+	a.Controller.Attach(cx, r.state)
 	r.items = primitive.NewItemSet(cx)
 	r.roving = behavior.NewRovingFocus(cx, behavior.RovingOptions{
 		Axis:     behavior.AxisVertical,
@@ -112,7 +124,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 			}
 			next = []string{it.value}
 		}
-		if !r.state.Set(next, behavior.ReasonSelect) && !slices.Equal(r.state.Peek(), next) {
+		if !r.state.Set(next, behavior.ReasonImperative) && !slices.Equal(r.state.Peek(), next) {
 			return nil, primitive.ErrCanceled
 		}
 		return next, nil
@@ -120,7 +132,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	r.comp.OnReveal(func(target string) bool {
 		for _, value := range r.items.Values() {
 			if it := r.byValue[value]; it != nil && r.comp.Contains(value, target) {
-				return it.set(true, behavior.ReasonFocus)
+				return it.set(true, behavior.ReasonImperative)
 			}
 		}
 		return false
@@ -171,7 +183,7 @@ func (r *rootCtx) action(name string, next func(*itemCtx) bool) agent.ActionFunc
 			return nil, fmt.Errorf("accordion item %q is disabled", core.Untracked(cx, it.label))
 		}
 		open := core.Untracked(cx, func() bool { return next(it) })
-		if !it.set(open, behavior.ReasonTriggerPress) {
+		if !it.set(open, behavior.ReasonImperative) {
 			return nil, primitive.ErrCanceled
 		}
 		return open, nil
@@ -258,7 +270,12 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 		it.label = primitive.LabelOf(t.View, it.value)
 	}
 	v := it.disclosure.BindTrigger(t.View)
-	v = it.r.roving.Bind(cx, v, behavior.RovingItem{Current: it.open, Disabled: it.disclosure.Disabled})
+	navigable := it.disclosure.Disabled
+	if it.r.comp.FocusableWhenDisabled() {
+		navigable = nil
+	}
+	v = primitive.Part{Scope: cx, FocusableWhenDisabled: it.r.comp.FocusableWhenDisabled()}.Bind(v)
+	v = it.r.roving.Bind(cx, v, behavior.RovingItem{Current: it.open, Disabled: navigable})
 	it.r.items.Add(cx, v.Ref, it.value, func() string { return it.label() }, it.disclosure.Disabled)
 	return v
 }

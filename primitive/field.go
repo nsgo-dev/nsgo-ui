@@ -29,6 +29,9 @@ type FieldContext struct {
 	Invalid  func() bool
 	Required func() bool
 	Disabled func() bool
+	// ReadOnly reports a field whose controls can be focused and read but
+	// not changed.
+	ReadOnly func() bool
 
 	claimed bool
 }
@@ -95,6 +98,9 @@ func (f *FieldContext) IsRequired() bool { return f != nil && call(f.Required) }
 
 // IsDisabled reports whether the field is disabled.
 func (f *FieldContext) IsDisabled() bool { return f != nil && call(f.Disabled) }
+
+// IsReadOnly reports whether the field is read-only.
+func (f *FieldContext) IsReadOnly() bool { return f != nil && call(f.ReadOnly) }
 
 // AnyDisabled returns fn combined with the field's Disabled: either one
 // returning true wins.
@@ -165,6 +171,9 @@ func (f *FieldContext) Control(p Part) Part {
 	p.LabelledBy = f.LabelledBy(p.LabelledBy, p.Label != "" || p.LabelFunc != nil)
 	p.Disabled = f.AnyDisabled(p.Disabled)
 	p.Invalid = f.AnyInvalid(p.Invalid)
+	if f.ReadOnly != nil {
+		p.ReadOnly = Any(p.ReadOnly, f.ReadOnly)
+	}
 	if p.Description == nil {
 		p.Description = f.DescriptionText
 	}

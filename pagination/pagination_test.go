@@ -211,7 +211,7 @@ func TestPaginationBoundsControlledAndDisabled(t *testing.T) {
 			t.Fatal("disabled pagination changed by agent")
 		}
 	})
-	if want := []string{"2:select", "2:select"}; !slices.Equal(seen, want) {
+	if want := []string{"2:itemPress", "2:imperative"}; !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}
 }

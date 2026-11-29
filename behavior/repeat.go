@@ -23,6 +23,10 @@ type RepeatOptions struct {
 	// Disabled blocks starting while it returns true and stops a running
 	// repeat once it does.
 	Disabled func() bool
+	// OnStart runs as a held press starts, before its first step, and
+	// OnStop once it ends, however it ends: a component commits the value
+	// the steps reached then.
+	OnStart, OnStop func()
 }
 
 // Repeat steps once on press and keeps stepping while the press is held:
@@ -34,6 +38,8 @@ type Repeat struct {
 	interval time.Duration
 	onStep   func() bool
 	disabled func() bool
+	onStart  func()
+	onStop   func()
 	active   *core.Signal[bool]
 	stop     func() bool
 	run      int
@@ -53,6 +59,8 @@ func NewRepeat(cx *core.Scope, opts RepeatOptions) *Repeat {
 		interval: opts.Interval,
 		onStep:   opts.OnStep,
 		disabled: opts.Disabled,
+		onStart:  opts.OnStart,
+		onStop:   opts.OnStop,
 		active:   core.NewSignal(cx, false),
 	}
 	if r.delay <= 0 {
@@ -85,6 +93,9 @@ func (r *Repeat) Start() bool {
 	}
 	r.run++
 	r.active.Set(true)
+	if r.onStart != nil {
+		r.onStart()
+	}
 	if !r.step() {
 		r.Stop()
 		return false
@@ -101,6 +112,9 @@ func (r *Repeat) Stop() {
 	r.halt()
 	if !r.cx.Disposed() && r.active.GetUntracked() {
 		r.active.Set(false)
+		if r.onStop != nil {
+			r.onStop()
+		}
 	}
 }
 

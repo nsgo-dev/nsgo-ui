@@ -24,7 +24,6 @@
 package passwordinput
 
 import (
-	"fmt"
 	"unicode/utf16"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -47,6 +46,14 @@ type Root struct {
 	DefaultValue string
 	// OnValueChange runs before each change; Details.Cancel keeps the value.
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the password from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly keeps the field focusable but stops a person or an agent
+	// from changing the password; showing it still works.
+	ReadOnly func() bool
 	// Visible makes the shown state controlled; OnVisibleChange must store
 	// accepted states.
 	Visible func() bool
@@ -82,6 +89,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		LabelFunc: p.View.LabelFunc,
 		Ref:       primitive.RefOr(p.View.Ref),
 		Disabled:  p.View.Disabled,
+		ReadOnly:  p.ReadOnly,
 		Secret:    true,
 	})
 	r := &root{
@@ -93,7 +101,9 @@ func (p Root) Render(cx *core.Scope) core.Node {
 			Value:    p.Value,
 			Default:  p.DefaultValue,
 			Disabled: comp.Disabled,
+			ReadOnly: comp.ReadOnly,
 			OnChange: p.OnValueChange,
+			OnCommit: p.OnValueCommit,
 		}),
 		visible: primitive.NewState(cx, primitive.StateOptions[bool]{
 			Value:    p.Visible,
@@ -102,6 +112,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 			OnChange: p.OnVisibleChange,
 		}),
 	}
+	p.Controller.Attach(cx, r.value)
 	rootKey.Provide(cx, r)
 	primitive.Expose(comp, "value", r.value)
 	primitive.Expose(comp, "visible", r.visible)
@@ -110,17 +121,17 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		return nil, request(r, r.value, v, behavior.ReasonInputChange)
+		return nil, request(r, r.value, v, behavior.ReasonImperative)
 	})
 	comp.Action("clear", func([]any) (any, error) {
-		return nil, request(r, r.value, "", behavior.ReasonInputChange)
+		return nil, request(r, r.value, "", behavior.ReasonImperative)
 	})
 	comp.Action("setVisible", func(args []any) (any, error) {
 		v, err := primitive.ArgBool(args, "setVisible")
 		if err != nil {
 			return nil, err
 		}
-		return v, request(r, r.visible, v, behavior.ReasonTriggerPress)
+		return v, request(r, r.visible, v, behavior.ReasonImperative)
 	})
 
 	v := p.View
@@ -134,8 +145,8 @@ func request[T comparable](r *root, s *primitive.State[T], v T, reason behavior.
 	if s.Set(v, reason) || s.Peek() == v {
 		return nil
 	}
-	if core.Untracked(r.cx, r.comp.Disabled) {
-		return fmt.Errorf("%s %q is disabled", r.comp.Kind(), r.comp.Label())
+	if err := primitive.Blocked(r.comp, s, reason); err != nil {
+		return err
 	}
 	return primitive.ErrCanceled
 }
@@ -155,6 +166,7 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	p := primitive.Part{
 		Ref:      r.inputRef,
 		Disabled: r.comp.Disabled,
+		ReadOnly: r.comp.ReadOnly,
 		OnFocus:  func() { r.focused = true },
 		OnBlur:   func() { r.focused = false },
 	}
@@ -199,6 +211,7 @@ type Toggle struct {
 func (t Toggle) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Toggle")
 	v := primitive.Part{
+		Scope:    cx,
 		Role:     core.RoleButton,
 		Disabled: r.comp.Disabled,
 		NoFocus:  true,
