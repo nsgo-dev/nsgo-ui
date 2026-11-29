@@ -90,6 +90,7 @@ type registry struct {
 	entries   []*record
 	watchers  []*watcher
 	watchNext uint64
+	source    ChangeSource
 }
 
 type record struct {

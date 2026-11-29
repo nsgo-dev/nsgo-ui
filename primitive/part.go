@@ -190,9 +190,8 @@ func focusableWhenDisabled(v core.View) core.View {
 	v.PartStates = mergeStates(v.PartStates, func() core.PartStates {
 		return core.PartStates{Disabled: disabled()}
 	})
-	if focusable := v.Focusable; focusable != nil {
-		v.Focusable = focusable
-	} else if !v.NoFocus {
+	if v.Focusable == nil && !v.NoFocus && (v.OnPress != nil || v.OnLongPress != nil) {
+		// A pressable view is a Tab stop; a container stays none.
 		v.Focusable = func() bool { return true }
 	}
 	if press := v.OnPress; press != nil {

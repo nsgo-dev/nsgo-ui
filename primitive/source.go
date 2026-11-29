@@ -69,7 +69,8 @@ func mouseHeld(cx *core.Scope) bool {
 // button is held, a finger otherwise.
 func pressDown(cx *core.Scope) {
 	in := inputOf(cx)
-	if in == nil {
+	if in == nil || in.key {
+		// Return or Space pressing the part sends a press down too.
 		return
 	}
 	in.down = agent.SourceTouch

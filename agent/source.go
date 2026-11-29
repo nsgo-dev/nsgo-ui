@@ -103,28 +103,36 @@ func windowOf(cx *core.Scope) *window {
 	return w
 }
 
-// Source returns the ChangeSource active on cx's window: the one WithSource
-// set around the running code, or SourceUser outside it.
+// Source returns the ChangeSource active on cx: the one WithSource set
+// around the running code on cx's window, or on the Bridge registry cx is
+// under (so an agent action reaches components in another window of the
+// same bridge), or SourceUser outside both.
 func Source(cx *core.Scope) ChangeSource {
-	if w := windowOf(cx); w != nil {
+	if w := windowOf(cx); w != nil && w.source != SourceUser {
 		return w.source
+	}
+	if r := registryKey.Use(cx); r != nil {
+		return r.source
 	}
 	return SourceUser
 }
 
-// WithSource runs fn with cx's window's ChangeSource set to src, so every
-// change fn requests reports src. It works with or without a Bridge:
+// WithSource runs fn with the ChangeSource of cx's window, and of the Bridge
+// registry cx is under, set to src, so every change fn requests reports
+// src. It works with or without a Bridge:
 // Bridge.Act runs actions under SourceAgent, and components run the
 // handlers of a press or a key under the device that made it.
 func WithSource(cx *core.Scope, src ChangeSource, fn func()) {
-	w := windowOf(cx)
-	if w == nil {
-		fn()
-		return
+	if r := registryKey.Use(cx); r != nil {
+		prev := r.source
+		r.source = src
+		defer func() { r.source = prev }()
 	}
-	prev := w.source
-	w.source = src
-	defer func() { w.source = prev }()
+	if w := windowOf(cx); w != nil {
+		prev := w.source
+		w.source = src
+		defer func() { w.source = prev }()
+	}
 	fn()
 }
 
