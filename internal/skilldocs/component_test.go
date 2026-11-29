@@ -27,6 +27,12 @@ type Rating struct {
 	Value         func() string
 	DefaultValue  string
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each applied score; it cannot cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the score from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly shows the score without letting it change.
+	ReadOnly func() bool
 }
 
 // Render implements core.Node.
@@ -43,14 +49,18 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 		Ref:       r.View.Ref,
 		Role:      core.RoleRadioGroup,
 		Disabled:  r.View.Disabled,
+		ReadOnly:  r.ReadOnly,
 		Closed:    true,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    r.Value,
 		Default:  r.DefaultValue,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: r.OnValueChange,
+		OnCommit: r.OnValueCommit,
 	})
+	r.Controller.Attach(cx, state)
 	choice := primitive.NewChoice(comp, state, func() []agent.Item { return stars })
 	rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisHorizontal, HomeKeys: true})
 	score := func() int { s, _ := strconv.Atoi(state.Get()); return s }
@@ -60,14 +70,15 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 	v.Children = slices.Clone(v.Children)
 	for i, star := range stars {
 		selected := func() bool { return choice.Is(star.Value) }
-		pick := func() { choice.Select(star.Value, behavior.ReasonSelect) }
+		pick := func(reason behavior.Reason) { choice.Select(star.Value, reason) }
 		v.Children = append(v.Children, rf.Bind(cx, primitive.Part{
+			Scope:    cx, // presses and keys report their device in Details.Source
 			Role:     core.RoleRadio,
 			Label:    star.Label,
 			Disabled: comp.Disabled,
 			Selected: selected,
 			Checked:  selected,
-			OnPress:  func(core.PressEvent) { pick() },
+			OnPress:  func(core.PressEvent) { pick(behavior.ReasonItemPress) },
 		}.Bind(core.View{
 			TestID: "star-" + star.Value,
 			Children: []core.Node{core.Text{ContentFunc: func() string {
@@ -76,7 +87,7 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 				}
 				return "☆"
 			}}},
-		}), behavior.RovingItem{Current: selected, Activate: pick}))
+		}), behavior.RovingItem{Current: selected, Activate: func() { pick(behavior.ReasonListNavigation) }}))
 	}
 	v.Children = append(v.Children, rf.Keys())
 	return comp.Root(v)
@@ -128,20 +139,20 @@ func (e Expander) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		return set(v, behavior.ReasonTriggerPress)
+		return set(v, behavior.ReasonImperative)
 	})
-	comp.Action("toggle", func([]any) (any, error) { return set(!open.Peek(), behavior.ReasonTriggerPress) })
+	comp.Action("toggle", func([]any) (any, error) { return set(!open.Peek(), behavior.ReasonImperative) })
 	comp.OnReveal(func(target string) bool {
 		if !comp.Contains("body", target) {
 			return false
 		}
-		_, err := set(true, behavior.ReasonFocus)
+		_, err := set(true, behavior.ReasonImperative)
 		return err == nil
 	})
 
 	v := e.View
 	v.Children = []core.Node{
-		d.BindTrigger(e.Trigger),
+		primitive.TrackInput(cx, d.BindTrigger(e.Trigger)),
 		core.Func(func(cx *core.Scope) core.Node {
 			comp.Region(cx, "body", d.Open)
 			return d.BindPanel(e.Body)

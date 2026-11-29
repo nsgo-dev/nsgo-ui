@@ -63,6 +63,7 @@ type state struct {
 
 	lastCommand *core.Signal[string]
 	files       *files
+	releases    *releases
 }
 
 func newState(cx *core.Scope) *state {
@@ -117,6 +118,7 @@ func newState(cx *core.Scope) *state {
 
 		lastCommand: core.NewSignal(cx, ""),
 		files:       newFiles(cx),
+		releases:    newReleases(cx),
 	}
 }
 
@@ -148,6 +150,7 @@ func Root(cx *core.Scope) core.Node {
 					inputsSection(t, s),
 					feedbackSection(t, s),
 					commandSection(t, s),
+					releaseSection(t, s),
 					customSection(t, s),
 					safetySection(t, s),
 				},
