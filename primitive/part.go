@@ -63,8 +63,9 @@ type Part struct {
 	// changed; it shows the "readonly" data state (data-readonly: styles).
 	ReadOnly func() bool
 	// FocusableWhenDisabled keeps the part a Tab stop while it is disabled,
-	// so the keyboard can reach it and assistive technology reads why it
-	// cannot be used; presses still do nothing.
+	// so the keyboard can reach it: the platform, which drops a disabled
+	// view from the focus order, sees it enabled, and the part shows the
+	// disabled state (PartStates.Disabled) and ignores presses and keys.
 	FocusableWhenDisabled bool
 	OnPress               func(core.PressEvent)
 	OnKeyDown             func(core.KeyEvent) bool
@@ -135,23 +136,36 @@ func (p Part) Bind(v core.View) core.View {
 // an agent action or application code makes keeps their source.
 func TrackInput(cx *core.Scope, v core.View) core.View {
 	track(cx)
-	if press := v.OnPress; press != nil {
+	press, long := v.OnPress, v.OnLongPress
+	if press == nil && long == nil && v.OnKeyDown == nil {
+		return v
+	}
+	if press != nil {
 		v.OnPressDown = Chain(func(core.PressEvent) { pressDown(cx) }, v.OnPressDown)
 		v.OnPress = func(ev core.PressEvent) {
-			withInput(cx, pressSource(cx, ev), func() { press(ev) })
+			withPress(cx, pressSource(cx, ev, true), func() { press(ev) })
 		}
 	}
-	if long := v.OnLongPress; long != nil {
+	if long != nil {
 		v.OnLongPress = func(ev core.PressEvent) {
-			withInput(cx, pressSource(cx, ev), func() { long(ev) })
+			withPress(cx, pressSource(cx, ev, true), func() { long(ev) })
 		}
 	}
-	if key := v.OnKeyDown; key != nil {
-		v.OnKeyDown = func(ev core.KeyEvent) (used bool) {
+	// Return and Space going down press the part: a press without one, or a
+	// pointer going down, is assistive technology's.
+	key := v.OnKeyDown
+	v.OnKeyDown = func(ev core.KeyEvent) (used bool) {
+		keyDown(cx, ev)
+		if key != nil {
 			withInput(cx, agent.SourceKeyboard, func() { used = key(ev) })
-			return used
 		}
+		return used
 	}
+	v.OnKeyUp = Chain(func(core.KeyEvent) {
+		if in := inputOf(cx); in != nil {
+			in.key = false
+		}
+	}, v.OnKeyUp)
 	return v
 }
 

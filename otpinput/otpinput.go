@@ -67,8 +67,8 @@ type Root struct {
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the code from outside.
 	Controller *primitive.StateController[string]
-	// ReadOnly keeps the slots focusable but stops a person or an agent
-	// from changing the code.
+	// ReadOnly makes the slots read-only and stops a person or an agent from
+	// changing the code.
 	ReadOnly func() bool
 	// OnComplete runs after a change leaves the code Length characters long.
 	OnComplete func(value string)

@@ -163,6 +163,42 @@ func Pickers(cx *core.Scope) core.Node {
 }
 ```
 
+## Controllers and shared overlays
+
+Rows that each open the same overlay pass their row as `Trigger.Payload`, and the content reads it from the overlay's `Controller`. `Controller.Open(payload, done)` opens it from anywhere — a button, a shortcut, a server push — and `done` hears how it closed: `Result.Reason` (`ReasonClosePress`, `ReasonEscapeKey`, `ReasonSelect` for an alert dialog's Action, ...) and the `ReturnValue` of the part that closed it. Value components take a `primitive.NewStateController[T]()` the same way:
+
+```go
+// Files lists files whose Delete buttons share one confirm dialog: each
+// Trigger passes its file as the payload, and the content reads it back.
+func Files(cx *core.Scope, deleted *[]string) core.Node {
+	confirm := alertdialog.NewController()
+	var rows []core.Node
+	for _, name := range []string{"notes.txt", "plan.md"} {
+		rows = append(rows, alertdialog.Trigger{Payload: name, View: core.View{TestID: "delete-" + name, Children: text("Delete " + name)}})
+	}
+	return core.View{Style: core.Style{Gap: 8}, Children: []core.Node{
+		alertdialog.Root{Label: "Delete file", Controller: confirm, Children: append(rows,
+			alertdialog.Backdrop{},
+			alertdialog.Content{View: core.View{TestID: "confirm-delete", Children: []core.Node{
+				alertdialog.Title{View: core.View{Children: []core.Node{core.Text{ContentFunc: func() string {
+					return fmt.Sprintf("Delete %v?", confirm.Payload())
+				}}}}},
+				alertdialog.Cancel{View: core.View{Children: text("Keep")}},
+				alertdialog.Action{ReturnValue: true, View: core.View{TestID: "confirm", Children: text("Delete")}},
+			}}},
+		)},
+		nsgoui.Button{Label: "Delete all", Text: "Delete all", OnPress: func() {
+			// Open from anywhere and hear how it closed.
+			_ = confirm.Open("every file", func(r alertdialog.Result) {
+				if r.ReturnValue == true {
+					*deleted = append(*deleted, "every file")
+				}
+			})
+		}},
+	}}
+}
+```
+
 ## Traps
 
 - `field.Root` takes `Label`, `Disabled`, ... as its own fields, not on `View`: its element is not the control they name. Put `field.Label{}` before the control. Empty `Label`, `Description` and `Error` parts render Root's text.

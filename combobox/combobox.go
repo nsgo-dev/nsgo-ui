@@ -77,8 +77,8 @@ type Root[K comparable] struct {
 	OnValueCommit func(value []K, details *primitive.Details)
 	// Controller, when set, reads and sets the selection from outside.
 	Controller *primitive.StateController[[]K]
-	// ReadOnly keeps the input focusable and readable but stops a person or
-	// an agent from typing or changing the selection.
+	// ReadOnly makes the input read-only, its text still selectable, and
+	// stops a person or an agent from changing the selection.
 	ReadOnly func() bool
 	// Multiple allows several selected options.
 	Multiple bool
