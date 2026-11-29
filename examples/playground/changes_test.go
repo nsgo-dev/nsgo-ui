@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,9 +71,46 @@ func TestPlaygroundReleaseChangeModel(t *testing.T) {
 		t.Fatalf("question = %q", got)
 	}
 	app.Press("id:restart-confirm")
+	if confirm := app.Find("id:restart-confirm"); !confirm.Props.Busy || confirm.Style.Opacity != 0.5 || app.Find("id:restarted").Text != "Nothing restarted" {
+		t.Fatalf("the slow Restart is not pending: busy=%v opacity=%v", confirm.Props.Busy, confirm.Style.Opacity)
+	}
+	app.Advance(1500 * time.Millisecond)
 	if got := app.Find("id:restarted").Text; got != "Restarted every service" {
 		t.Fatalf("restarted = %q", got)
 	}
+	if !slices.Contains(app.Announced, "Restarting") {
+		t.Fatalf("announced = %v", app.Announced)
+	}
+
+	// web refuses its first restart: the dialog stays open in the error state.
+	app.Press("id:restart-web")
+	app.Press("id:restart-confirm")
+	app.Advance(1500 * time.Millisecond)
+	if !app.Exists("id:restart-dialog") || app.Find("id:restart-confirm").Props.Busy {
+		t.Fatal("a failed restart closed the dialog")
+	}
+	app.Press("id:restart-confirm")
+	app.Advance(1500 * time.Millisecond)
+	if app.Exists("id:restart-dialog") {
+		t.Fatal("the retried restart left the dialog open")
+	}
+
+	// Publish is slow and refuses nightly builds; the agent waits for it.
+	app.Press("id:publish")
+	app.Advance(1500 * time.Millisecond)
+	if strings.Contains(log(), "published") {
+		t.Fatalf("a nightly build was published:\n%s", log())
+	}
+	app.Press("id:channel-stable")
+	app.Press("id:scenario-publish")
+	if got := app.Find("id:agent-status").Text; got != "Publish release: running…" {
+		t.Fatalf("status = %q", got)
+	}
+	app.Advance(1500 * time.Millisecond)
+	if got := app.Find("id:agent-status").Text; !strings.HasPrefix(got, "Publish release: ok") {
+		t.Fatalf("status = %q", got)
+	}
+	expectLog("published stable · triggerPress · agent")
 	app.Press("label:Restart everything")
 	app.Key("escape")
 	if got := app.Find("id:restarted").Text; got != "Restart canceled (escapeKey)" {

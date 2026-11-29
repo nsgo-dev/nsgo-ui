@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -19,16 +21,20 @@ import (
 // releases is the data of the Release section, which shows where each
 // change came from and why.
 type releases struct {
+	cx        *core.Scope
 	channel   *core.Signal[string]
 	locked    *core.Signal[bool]
 	workers   *core.Signal[float64]
 	restarted *core.Signal[string]
 	log       *core.Signal[[]string]
 	restart   *dialog.Controller
+	// drained is set once web refused its first restart.
+	drained bool
 }
 
 func newReleases(cx *core.Scope) *releases {
 	return &releases{
+		cx:        cx,
 		channel:   core.NewSignal(cx, "stable"),
 		locked:    core.NewSignal(cx, false),
 		workers:   core.NewSignal(cx, 4.0),
@@ -45,10 +51,47 @@ func (r *releases) note(what string, d *primitive.Details) {
 	r.log.Set(next[:min(len(next), 6)])
 }
 
+// slowly finishes an action after a while, as a real restart or publish
+// would, with fail's error.
+func (r *releases) slowly(done func(error), fail func() error) {
+	r.cx.Run(func() {
+		r.cx.AfterFunc(1500*time.Millisecond, func() { done(fail()) })
+	})
+}
+
+// restartAction restarts the dialog's service: web refuses the first time,
+// so the dialog stays open in the error state until Restart is pressed again.
+func (r *releases) restartAction(_ *primitive.Details, done func(error)) {
+	r.slowly(done, func() error {
+		if r.restart.Payload() == "web" && !r.drained {
+			r.drained = true
+			return errors.New("web is draining connections; try again")
+		}
+		return nil
+	})
+}
+
+// publishAction publishes the channel; nightly builds are refused.
+func (r *releases) publishAction(d *primitive.Details, done func(error)) {
+	channel := r.channel.GetUntracked()
+	r.slowly(func(err error) {
+		if err == nil {
+			r.note("published "+channel, d)
+		}
+		done(err)
+	}, func() error {
+		if channel == "nightly" {
+			return errors.New("nightly builds cannot be published")
+		}
+		return nil
+	})
+}
+
 // releaseSection shows the change model: every change logs its reason and
 // source, the workers commit once per held press, the channel turns
 // read-only while locked, a disabled toolbar item stays reachable, and the
-// services share one restart dialog through its controller.
+// services share one restart dialog through its controller, whose Restart
+// and the Publish button are slow actions that can fail.
 func releaseSection(t theme, s *state) core.Node {
 	r := s.releases
 	var services []core.Node
@@ -110,7 +153,9 @@ func releaseSection(t theme, s *state) core.Node {
 					dialog.Content{View: core.View{TestID: "restart-dialog", Style: t.panel().Merge(core.Style{Width: core.Pt(280)}), Children: []core.Node{
 						core.Text{TestID: "restart-question", Style: ui.TypeTitle, ContentFunc: func() string { return fmt.Sprintf("Restart %v?", r.restart.Payload()) }},
 						hstack(8,
-							dialog.Close{ReturnValue: true, View: core.View{TestID: "restart-confirm", Label: "Restart", Style: t.control(), Children: text("Restart")}},
+							// Slow: pending until the restart finishes, open with an error if it fails.
+							dialog.Close{ReturnValue: true, OnAction: r.restartAction, PendingAnnouncement: "Restarting",
+								View: core.View{TestID: "restart-confirm", Label: "Restart", Style: t.control(), Class: slowClass, Children: text("Restart")}},
 							dialog.Close{View: core.View{TestID: "restart-cancel", Label: "Cancel", Style: t.control(), Children: text("Cancel")}},
 						),
 					}}},
@@ -127,6 +172,8 @@ func releaseSection(t theme, s *state) core.Node {
 					}
 				})
 			}},
+			nsgoui.Button{TestID: "publish", Text: "Publish release", Size: ui.SizeSmall, PendingAnnouncement: "Publishing",
+				OnAction: r.publishAction},
 			core.Text{TestID: "restarted", ContentFunc: r.restarted.Get, Style: t.caption()},
 			core.Text{TestID: "change-log", Style: t.mono(), ContentFunc: func() string {
 				out := ""
@@ -144,3 +191,7 @@ func releaseSection(t theme, s *state) core.Node {
 		},
 	}
 }
+
+// slowClass styles a slow action's part: dimmed while pending, red after a
+// failure until the next press.
+const slowClass = "aria-busy:opacity-50 data-error:border-red-500 data-error:text-red-600"

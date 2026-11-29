@@ -81,7 +81,8 @@ func Account(cx *core.Scope) core.Node {
 - **Actions.** Use the names listed in the snapshot: `setValue`, `setChecked`, `press`, `setOpen`, `toggle`, `clear`, `activate`, and so on. Synonyms resolve: `open` or `close` reach `setOpen`, `select` reaches `setValue`, and `toggle` reaches `setChecked`, `setOpen` or `press`. `expect` with one argument checks `value`, `checked`, `open` or `selected` without changing anything.
 - **Reveals.** Acting on a control inside an inactive tab, a closed collapsible or accordion item, or a closed overlay first switches or opens every container around it.
 - **Observe.** `Observe` reports committed changes: one per press or key, and one per held stepper or drag once it ends. `ObserveWith(agent.ObserveOptions{Live: true}, fn)` also reports the intermediate values, marked `Change.Live`. `Change.Reason` names the shared reason (`itemPress`, `escapeKey`, `imperative`, ...) and `Change.Source` the device.
-- **Batches.** `Act` runs steps in order and stops at the first error. `ActResult.Error.Code` is one of `not_found`, `ambiguous`, `invalid_ref`, `disabled`, `unknown_action`, `needs_confirmation`, `refused`, `canceled`, `expectation_failed` or `failed`. `ActResult.Changes` lists what changed.
+- **Batches.** `Act` runs steps in order and stops at the first error. `ActResult.Error.Code` is one of `not_found`, `ambiguous`, `invalid_ref`, `disabled`, `unknown_action`, `needs_confirmation`, `refused`, `canceled`, `expectation_failed`, `failed` or `pending`. `ActResult.Changes` lists what changed.
+- **Slow actions.** A press whose action finishes later (an `OnAction`) leaves its component `pending`, then `error` with the failure's message until the next press. `ActAsync(ctx, steps, done)` waits for each such step before the next and reports a failure as `failed`; `Act`, which cannot wait on the graph goroutine it runs on, stops at a step still running with `pending`. Pressing a pending part fails.
 - **Query.** `Query(agent.QueryParams{Text, Kind})` searches components. `Query(agent.QueryParams{Within: "Framework", Text: "kit"})` filters and pages one component's items (`From`, `Limit`).
 
 ```go
@@ -92,7 +93,14 @@ res = bridge.Act(context.Background(), []agent.Step{
 })
 ```
 
-Run `Act`, `Snapshot` and `Query` on the app's graph goroutine: in event handlers, in `cx.Post`, or in tests in `app.Post`.
+```go
+app.Post(func() { // ActAsync waits for the action an agent's press starts
+	bridge.ActAsync(context.Background(), []agent.Step{{Ref: "Sync", Action: "press"}},
+		func(r agent.ActResult) { res = &r })
+})
+```
+
+Run `Act`, `ActAsync`, `Snapshot` and `Query` on the app's graph goroutine: in event handlers, in `cx.Post`, or in tests in `app.Post`.
 
 ## Connect an agent
 

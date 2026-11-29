@@ -289,7 +289,11 @@ func (b *Bridge) Query(q QueryParams) QueryResult {
 	}
 }
 
-// Act executes steps sequentially under SourceAgent and stops on the first error.
+// Act executes steps sequentially under SourceAgent and stops on the first
+// error. A step whose action finishes later (it returned a Pending) is
+// waited for only when it finished before its handler returned; one still
+// running stops the batch with the "pending" code, as Act cannot wait on the
+// graph goroutine it runs on. ActAsync waits for it.
 func (b *Bridge) Act(ctx context.Context, steps []Step) ActResult {
 	var changes []Change
 	stop := b.Observe(func(c Change) {
@@ -298,152 +302,159 @@ func (b *Bridge) Act(ctx context.Context, steps []Step) ActResult {
 	defer stop()
 
 	for i, step := range steps {
-		if err := ctx.Err(); err != nil {
-			return ActResult{
-				OK:      false,
-				Changes: changes,
-				Error: &ActError{
-					Step:    i,
-					Ref:     step.Ref,
-					Action:  step.Action,
-					Code:    "canceled",
-					Message: err.Error(),
-				},
+		res, actErr := b.step(ctx, i, step)
+		if actErr == nil {
+			if p, ok := res.(*Pending); ok {
+				if done, err := p.Done(); !done {
+					actErr = stepError(i, step, "pending", "action is still running; read its pending and error states in a snapshot, or use ActAsync")
+				} else if err != nil {
+					actErr = stepError(i, step, "failed", err.Error())
+				}
 			}
 		}
-
-		rec, actErr := b.resolve(step.Ref, true)
 		if actErr != nil {
-			actErr.Step = i
-			actErr.Action = step.Action
 			return ActResult{OK: false, Changes: changes, Error: actErr}
-		}
-
-		if !isVisible(rec) {
-			b.tryReveal(rec.entry.ID)
-		}
-
-		if step.Action == "expect" {
-			if err := b.checkExpect(rec, step.Args); err != nil {
-				return ActResult{
-					OK:      false,
-					Changes: changes,
-					Error: &ActError{
-						Step:    i,
-						Ref:     step.Ref,
-						Action:  step.Action,
-						Code:    "expectation_failed",
-						Message: err.Error(),
-					},
-				}
-			}
-			continue
-		}
-
-		if isDisabled(rec.entry) {
-			return ActResult{
-				OK:      false,
-				Changes: changes,
-				Error: &ActError{
-					Step:    i,
-					Ref:     step.Ref,
-					Action:  step.Action,
-					Code:    "disabled",
-					Message: fmt.Sprintf("%s %q is disabled", rec.entry.Kind, labelOf(rec.entry)),
-				},
-			}
-		}
-
-		handler, actionName := lookupAction(rec.entry, step.Action)
-		if handler == nil {
-			return ActResult{
-				OK:      false,
-				Changes: changes,
-				Error: &ActError{
-					Step:    i,
-					Ref:     step.Ref,
-					Action:  step.Action,
-					Code:    "unknown_action",
-					Message: fmt.Sprintf("%s %q does not support action %q (available: %v)", rec.entry.Kind, labelOf(rec.entry), step.Action, actionNames(rec.entry, false)),
-				},
-			}
-		}
-
-		act := Action{
-			Ref:       rec.entry.ID,
-			Component: rec.entry.Kind,
-			Label:     labelOf(rec.entry),
-			Action:    actionName,
-			Args:      step.Args,
-			Confirm:   rec.meta.Confirm,
-		}
-		if b.opts.Allow != nil {
-			ok, err := b.opts.Allow(ctx, act)
-			if err != nil {
-				return ActResult{
-					OK:      false,
-					Changes: changes,
-					Error: &ActError{
-						Step:    i,
-						Ref:     step.Ref,
-						Action:  step.Action,
-						Code:    "refused",
-						Message: err.Error(),
-					},
-				}
-			}
-			if !ok {
-				code := "refused"
-				msg := "action was refused"
-				if rec.meta.Confirm != "" {
-					code = "needs_confirmation"
-					msg = fmt.Sprintf("%s: %s", ErrNeedsConfirmation, rec.meta.Confirm)
-				}
-				return ActResult{
-					OK:      false,
-					Changes: changes,
-					Error: &ActError{
-						Step:    i,
-						Ref:     step.Ref,
-						Action:  step.Action,
-						Code:    code,
-						Message: msg,
-					},
-				}
-			}
-		} else if rec.meta.Confirm != "" {
-			return ActResult{
-				OK:      false,
-				Changes: changes,
-				Error: &ActError{
-					Step:    i,
-					Ref:     step.Ref,
-					Action:  step.Action,
-					Code:    "needs_confirmation",
-					Message: fmt.Sprintf("%s: %s", ErrNeedsConfirmation, rec.meta.Confirm),
-				},
-			}
-		}
-
-		var runErr error
-		WithSource(b.cx, SourceAgent, func() {
-			_, runErr = handler(step.Args)
-		})
-		if runErr != nil {
-			return ActResult{
-				OK:      false,
-				Changes: changes,
-				Error: &ActError{
-					Step:    i,
-					Ref:     step.Ref,
-					Action:  step.Action,
-					Code:    "failed",
-					Message: runErr.Error(),
-				},
-			}
 		}
 	}
 	return ActResult{OK: true, Changes: changes}
+}
+
+// ActAsync executes steps as Act does, but waits for each step whose action
+// finishes later (it returned a Pending) before the next, reporting the
+// error it finishes with as the step's failure, and calls done with the
+// result on the graph goroutine. A ctx canceled while a step is waiting
+// stops the batch with the "canceled" code; the action itself goes on.
+func (b *Bridge) ActAsync(ctx context.Context, steps []Step, done func(ActResult)) {
+	var changes []Change
+	stop := b.Observe(func(c Change) {
+		changes = append(changes, c)
+	})
+	finished := false
+	finish := func(res ActResult) {
+		if finished {
+			return
+		}
+		finished = true
+		stop()
+		res.Changes = changes
+		if done != nil {
+			done(res)
+		}
+	}
+	var run func(i int)
+	run = func(i int) {
+		for ; i < len(steps); i++ {
+			step := steps[i]
+			res, actErr := b.step(ctx, i, step)
+			if actErr != nil {
+				finish(ActResult{Error: actErr})
+				return
+			}
+			p, ok := res.(*Pending)
+			if !ok {
+				continue
+			}
+			if d, err := p.Done(); d {
+				if err != nil {
+					finish(ActResult{Error: stepError(i, step, "failed", err.Error())})
+					return
+				}
+				continue
+			}
+			next := i + 1
+			unwatch := context.AfterFunc(ctx, func() {
+				b.cx.Post(func() {
+					finish(ActResult{Error: stepError(i, step, "canceled", ctx.Err().Error())})
+				})
+			})
+			p.Wait(func(err error) {
+				unwatch()
+				switch {
+				case finished:
+				case err != nil:
+					finish(ActResult{Error: stepError(i, step, "failed", err.Error())})
+				default:
+					run(next)
+				}
+			})
+			return
+		}
+		finish(ActResult{OK: true})
+	}
+	run(0)
+}
+
+func stepError(i int, step Step, code, msg string) *ActError {
+	return &ActError{Step: i, Ref: step.Ref, Action: step.Action, Code: code, Message: msg}
+}
+
+// step runs one step of an Act batch and returns its action's result.
+func (b *Bridge) step(ctx context.Context, i int, step Step) (any, *ActError) {
+	if err := ctx.Err(); err != nil {
+		return nil, stepError(i, step, "canceled", err.Error())
+	}
+
+	rec, actErr := b.resolve(step.Ref, true)
+	if actErr != nil {
+		actErr.Step = i
+		actErr.Action = step.Action
+		return nil, actErr
+	}
+
+	if !isVisible(rec) {
+		b.tryReveal(rec.entry.ID)
+	}
+
+	if step.Action == "expect" {
+		if err := b.checkExpect(rec, step.Args); err != nil {
+			return nil, stepError(i, step, "expectation_failed", err.Error())
+		}
+		return nil, nil
+	}
+
+	if isDisabled(rec.entry) {
+		return nil, stepError(i, step, "disabled", fmt.Sprintf("%s %q is disabled", rec.entry.Kind, labelOf(rec.entry)))
+	}
+
+	handler, actionName := lookupAction(rec.entry, step.Action)
+	if handler == nil {
+		return nil, stepError(i, step, "unknown_action", fmt.Sprintf("%s %q does not support action %q (available: %v)", rec.entry.Kind, labelOf(rec.entry), step.Action, actionNames(rec.entry, false)))
+	}
+
+	act := Action{
+		Ref:       rec.entry.ID,
+		Component: rec.entry.Kind,
+		Label:     labelOf(rec.entry),
+		Action:    actionName,
+		Args:      step.Args,
+		Confirm:   rec.meta.Confirm,
+	}
+	if b.opts.Allow != nil {
+		ok, err := b.opts.Allow(ctx, act)
+		if err != nil {
+			return nil, stepError(i, step, "refused", err.Error())
+		}
+		if !ok {
+			if rec.meta.Confirm != "" {
+				return nil, stepError(i, step, "needs_confirmation", fmt.Sprintf("%s: %s", ErrNeedsConfirmation, rec.meta.Confirm))
+			}
+			return nil, stepError(i, step, "refused", "action was refused")
+		}
+	} else if rec.meta.Confirm != "" {
+		return nil, stepError(i, step, "needs_confirmation", fmt.Sprintf("%s: %s", ErrNeedsConfirmation, rec.meta.Confirm))
+	}
+
+	var (
+		res    any
+		runErr error
+	)
+	WithSource(b.cx, SourceAgent, func() {
+		res, runErr = handler(step.Args)
+	})
+	if runErr != nil {
+		return nil, stepError(i, step, "failed", runErr.Error())
+	}
+	return res, nil
 }
 
 func (b *Bridge) orderedRecords() []*record {
