@@ -14,6 +14,12 @@
 //     under the device that made the event, KeyHandler does so for key
 //     bindings, and SourceOf and IsFocusFromKeyboard read what the window
 //     saw last.
+//   - Action runs an AsyncAction, an action that finishes later by calling
+//     done(err) once: until then its part is pending (Bind makes it busy,
+//     ignoring presses and still focusable), PendingAnnouncement is said
+//     after PendingAnnouncementDelay, and a failure leaves an error state the
+//     next press clears. State shows agents "pending" and "error", and Agent
+//     returns the agent.Pending that agent.Bridge.ActAsync waits for.
 //   - Controller hands a component's API to code outside it through a
 //     Controller field: StateController for a value, OpenController for an
 //     overlay opened with a payload and a result callback.

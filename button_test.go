@@ -1,0 +1,97 @@
+package nsgoui_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	nsgoui "github.com/oneo-me/nsgo-ui"
+	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+func TestButtonAsyncAction(t *testing.T) {
+	var (
+		bridge  *agent.Bridge
+		done    []func(error)
+		starts  []string
+		presses int
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		bridge = agent.New(cx, agent.Options{})
+		return core.View{Children: []core.Node{
+			nsgoui.Button{TestID: "save", Text: "Save", PendingAnnouncement: "Saving",
+				OnPress: func() { presses++ },
+				OnAction: func(d *primitive.Details, fn func(error)) {
+					starts = append(starts, d.Reason.String()+":"+d.Source.String())
+					done = append(done, fn)
+				}},
+		}}
+	}, contract.Desktop)
+	finish := func(err error) {
+		app.Post(func() { done[len(done)-1](err) })
+		app.Settle()
+	}
+	state := func() map[string]any {
+		var st map[string]any
+		app.Post(func() {
+			for _, c := range bridge.Snapshot() {
+				if c.Component == "button" {
+					st = c.State
+				}
+			}
+		})
+		app.Settle()
+		return st
+	}
+
+	app.Focus("id:save")
+	app.Key("enter")
+	save := app.Find("id:save")
+	if !save.Props.Busy || save.Props.Disabled || !save.Focused {
+		t.Fatalf("pending button props = %+v focused=%v", save.Props, save.Focused)
+	}
+	if st := state(); st["pending"] != true || st["busy"] != true {
+		t.Fatalf("pending button state = %v", st)
+	}
+	app.Press("id:save") // ignored while pending
+	app.Advance(time.Second)
+	if presses != 1 || !slices.Equal(app.Announced, []string{"Saving"}) {
+		t.Fatalf("presses=%d announced=%v", presses, app.Announced)
+	}
+	finish(errors.New("offline"))
+	if st := state(); st["error"] != "offline" || st["busy"] != false {
+		t.Fatalf("failed button state = %v", st)
+	}
+
+	var got *agent.ActResult
+	app.Post(func() {
+		bridge.ActAsync(context.Background(), []agent.Step{{Ref: "Save", Action: "press"}}, func(r agent.ActResult) { got = &r })
+	})
+	app.Settle()
+	if got != nil || state()["error"] != nil {
+		t.Fatalf("the agent's press finished early or kept the error: %+v %v", got, state())
+	}
+	var busy agent.ActResult
+	app.Post(func() { busy = bridge.Act(context.Background(), []agent.Step{{Ref: "Save", Action: "press"}}) })
+	app.Settle()
+	if busy.OK || busy.Error.Code != "failed" {
+		t.Fatalf("a press of a pending button = %+v", busy)
+	}
+	finish(nil)
+	if got == nil || !got.OK {
+		t.Fatalf("agent press = %+v", got)
+	}
+	// ui.Button's OnPress carries no event, so a person's device is unknown.
+	if want := []string{"triggerPress:user", "triggerPress:agent"}; !slices.Equal(starts, want) {
+		t.Fatalf("starts = %v, want %v", starts, want)
+	}
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
+		Components: []contract.ComponentCheck{{Ref: "Save", Kind: "button", Actions: []string{"press"}, State: map[string]any{"busy": false}}},
+	})
+}

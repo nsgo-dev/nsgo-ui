@@ -10,6 +10,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Controlled or uncontrolled value with cancelable changes | `primitive.NewState(cx, primitive.StateOptions[T]{Value, Default, Disabled, ReadOnly, OnChange, OnCommit})`, or `NewStateFunc` for slices; `Get`, `Peek`, `Set(v, reason)`, `Update` |
 | Report a value once an interaction ends | `OnCommit` runs after each change outside an interaction; `state.Begin()` and `state.Commit(reason)` around a drag or a held press make its changes live and commit once |
 | Action that is not state (delete, run, move), cancelable | `primitive.Dispatch(cx, reason, callback)` reports false when the callback canceled |
+| Action that finishes later, with pending and error states | `primitive.NewAction(cx, primitive.ActionOptions{Run, PendingAnnouncement, NoPendingAnnouncement})`; `act.Bind(view)`, `act.Start(reason, then)`, `act.Agent(reason, then)` for agent actions, `act.State(st)`, `act.Pending()`, `act.Error()` |
 | Handle for outside code | `primitive.StateController[T]` in a `Controller` field, `ctl.Attach(cx, state)`; `primitive.Controller[API]` for an API of your own, `primitive.OpenController` for overlays |
 | Where a change came from | `Part{Scope: cx}` or `primitive.TrackInput(cx, view)` runs a part's presses and keys under their device; `primitive.KeyHandler(cx, fn)` for `cx.OnKeyWith`; `primitive.SourceOf(cx, event)`, `primitive.IsFocusFromKeyboard(cx)`; `agent.KeepSource(cx, fn)` keeps the source across a timer or `cx.Post` |
 | A reason of your own | `var ReasonMute = behavior.NewReason("mute")` beside the shared `behavior.Reason*`; `behavior.IsDismissal(reason)` |
@@ -257,6 +258,32 @@ func (vol Volume) Render(cx *core.Scope) core.Node {
 			core.View{TestID: "mute", Children: text("Mute")}),
 	}
 	return comp.Root(v)
+}
+```
+
+## Actions that finish later
+
+A part whose action finishes later holds a `primitive.Action`. `Bind` makes the part busy while it runs, ignores its presses and keeps it focusable; `Start` runs it unless it is running and calls `then(details, err)` as it finishes, so a part goes on with its default effect only when `err` is nil and the details were not canceled. An agent action returns `act.Agent(...)`, an `agent.Pending` that `Bridge.ActAsync` waits for:
+
+```go
+// Upload is a custom control whose action finishes later: it is pending
+// while the upload runs and in the error state after a failure.
+type Upload struct {
+	View     core.View
+	OnUpload primitive.AsyncAction
+}
+
+// Render implements core.Node.
+func (u Upload) Render(cx *core.Scope) core.Node {
+	comp := primitive.New(cx, primitive.Spec{Kind: "upload", Label: u.View.Label, Ref: u.View.Ref, Role: core.RoleButton})
+	act := primitive.NewAction(cx, primitive.ActionOptions{Run: u.OnUpload, PendingAnnouncement: "Uploading"})
+	// Agents read "pending" and "error"; ActAsync waits for "upload".
+	comp.SetState(func() map[string]any { return act.State(map[string]any{}) })
+	comp.Action("upload", func([]any) (any, error) { return act.Agent(behavior.ReasonTriggerPress, nil) })
+	// Bind: busy while pending, presses ignored, data-pending: and data-error: styles.
+	return act.Bind(primitive.Part{Scope: cx, OnPress: func(core.PressEvent) {
+		act.Start(behavior.ReasonTriggerPress, nil)
+	}}.Bind(comp.Root(u.View)))
 }
 ```
 

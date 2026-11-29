@@ -49,7 +49,7 @@ func Inputs(cx *core.Scope) core.Node {
 
 ## Feedback
 
-A tooltip's `Label` describes the control inside its `Trigger`. A drawer closes on Escape, a backdrop press, `Close` or a swipe toward its `Side`. Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`:
+A tooltip's `Label` describes the control inside its `Trigger`. A drawer closes on Escape, a backdrop press, `Close` or a swipe toward its `Side`. Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`. A `MessageAction.OnAction` that finishes later holds its toast, and the timers, until it succeeds ([build-interface.md](build-interface.md#slow-actions)):
 
 ```go
 // Feedback shows a tooltip, a drawer and a toast with an action.

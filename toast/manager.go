@@ -7,6 +7,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
 // Message is what one toast shows and does.
@@ -31,8 +32,19 @@ type Message struct {
 // MessageAction is a toast's action, such as "Undo", which its Action part
 // shows as a button.
 type MessageAction struct {
-	Label   string
+	Label string
+	// OnPress runs as the action is pressed, before OnAction.
 	OnPress func()
+	// OnAction, when set, is an action that finishes later: the toast stays,
+	// its timer held and its Action part pending (busy, ignoring presses,
+	// still focusable), until it succeeds and the toast is dismissed with
+	// ReasonSelect; a failure keeps the toast, its Action part in the error
+	// state (data-error:) until the next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
 }
 
 type entry struct {
@@ -113,22 +125,6 @@ func (m *Manager) dismiss(id string, reason behavior.Reason) bool {
 		msg.OnDismiss(reason)
 	}
 	return true
-}
-
-// act presses toast id's action and dismisses it with ReasonSelect.
-func (m *Manager) act(id string) error {
-	msg, ok := m.Get(id)
-	switch {
-	case !ok:
-		return fmt.Errorf("no toast %q", id)
-	case msg.Action == nil:
-		return fmt.Errorf("toast %q has no action", id)
-	}
-	if msg.Action.OnPress != nil {
-		msg.Action.OnPress()
-	}
-	m.dismiss(id, behavior.ReasonSelect)
-	return nil
 }
 
 // Messages returns the toasts, oldest first, tracked inside reactive

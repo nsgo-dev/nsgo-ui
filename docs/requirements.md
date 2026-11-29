@@ -50,7 +50,8 @@
 ## 第三版范围（v0.3，进行中）
 
 1. **组件内核**：`Details` 的完整来源（键盘、鼠标、触摸、触控笔、辅助技术、应用代码、Agent）与共享原因词表；交互结束时报告一次的提交（`OnValueCommit`），`agent.Observe` 默认只报告提交；动作型回调的 `Dispatch`；经 `Controller` 字段从组件外调用组件 API，弹层控制器支持带载荷打开与多个触发器共享一个弹层；组件的 `ReadOnly` 与 `FocusableWhenDisabled`。
-2. 在内核之上补齐异步动作、表单、弹层内核与 Agent 历史等能力。
+2. **异步动作**：统一的稍后完成动作 `primitive.AsyncAction`（处理函数拿到 `done(err)`）；完成前部件处于 pending：忽略按压、对辅助技术报 busy、仍可聚焦，约 1 秒后播报 `PendingAnnouncement`（默认 "Loading"）；失败进入 error 状态并由下次按压清除，关闭动作失败时弹层保持打开；先接入 `nsgoui.Button`、`dialog` / `alertdialog` / `drawer` 的关闭部件、`alertdialog` 的动作与通知动作；Agent 快照暴露 `pending` 与 `error`，`ActAsync` 等待完成并报告失败。
+3. 在内核之上补齐表单、弹层内核与 Agent 历史等能力。
 
 ## 明确不做的事
 

@@ -11,7 +11,9 @@
 package overlay
 
 import (
+	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -78,6 +80,11 @@ type Root struct {
 	waiting  []func(primitive.OpenResult)
 	returned any
 	fwd      bool
+	// session counts the times the overlay opened, so a Close action that
+	// finishes after the overlay closed and opened again leaves it open;
+	// actions are the mounted Close parts' actions.
+	session int
+	actions []*primitive.Action
 }
 
 // New creates a Root owned by cx and registers its agent component.
@@ -93,6 +100,11 @@ func New(cx *core.Scope, o Options) *Root {
 		OnCommit: func(open bool, d *primitive.Details) {
 			if !open {
 				r.finish(d.Reason)
+				return
+			}
+			r.session++
+			for _, a := range r.actions {
+				a.Clear()
 			}
 		},
 	})
@@ -137,6 +149,18 @@ func New(cx *core.Scope, o Options) *Root {
 		Confirm:   o.Confirm,
 	})
 	primitive.Expose(r.comp, "open", r.state)
+	r.comp.SetState(func() map[string]any {
+		st := map[string]any{}
+		for _, a := range r.actions {
+			if a.Pending() {
+				st["pending"] = true
+			}
+			if err := a.Error(); err != nil {
+				st["error"] = err.Error()
+			}
+		}
+		return st
+	})
 	setOpen := func(open bool) (any, error) { return nil, r.SetOpen(open, behavior.ReasonImperative) }
 	r.comp.Action("setOpen", func(args []any) (any, error) {
 		open, err := primitive.ArgBool(args, "setOpen")
@@ -381,20 +405,46 @@ func (r *Root) Backdrop(v core.View) core.Node {
 }
 
 // ClosePart binds v as a button that closes the overlay for reason, after
-// the caller's own OnPress, returning value to the Open callbacks.
-func (r *Root) ClosePart(cx *core.Scope, v core.View, reason behavior.Reason, value any) core.View {
+// the caller's own OnPress, returning value to the Open callbacks. With act
+// the part runs act first and closes only once it succeeds without its
+// Details canceled: until then the part is pending and the overlay stays
+// open, and a failure leaves both in the error state, which the overlay's
+// agent component reports. It also returns the agent action pressing the
+// part, which returns act's agent.Pending.
+func (r *Root) ClosePart(cx *core.Scope, v core.View, reason behavior.Reason, value any, act *primitive.Action) (core.View, func() (any, error)) {
 	press := v.OnPress
 	v.OnPress = nil
-	return primitive.Part{
+	if act != nil {
+		r.actions = append(r.actions, act)
+		cx.Cleanup(func() { r.actions = slices.DeleteFunc(r.actions, func(a *primitive.Action) bool { return a == act }) })
+	}
+	closeNow := func(session int) func(*primitive.Details, error) {
+		return func(d *primitive.Details, err error) {
+			if err == nil && !d.Canceled() && r.session == session {
+				_ = r.CloseWith(value, reason)
+			}
+		}
+	}
+	run := func(ev core.PressEvent) (any, error) {
+		if act.Pending() {
+			return nil, fmt.Errorf("%s close: %w", r.comp.Kind(), primitive.ErrPending)
+		}
+		if press != nil {
+			press(ev)
+		}
+		if act == nil {
+			return nil, r.CloseWith(value, reason)
+		}
+		return act.Agent(reason, closeNow(r.session))
+	}
+	v = act.Bind(primitive.Part{
 		Scope: cx,
 		Role:  core.RoleButton,
 		OnPress: func(ev core.PressEvent) {
-			if press != nil {
-				press(ev)
-			}
-			_ = r.CloseWith(value, reason)
+			_, _ = run(ev)
 		},
-	}.Bind(v)
+	}.Bind(v))
+	return v, func() (any, error) { return run(core.PressEvent{}) }
 }
 
 // Title binds v as the heading that labels the panel.
@@ -435,4 +485,13 @@ func same(a, b any) bool {
 	}
 	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
 	return ta == tb && ta.Comparable() && a == b
+}
+
+// Action returns the Action of a part whose action is opts.Run, nil when
+// Run is nil.
+func Action(cx *core.Scope, opts primitive.ActionOptions) *primitive.Action {
+	if opts.Run == nil {
+		return nil
+	}
+	return primitive.NewAction(cx, opts)
 }

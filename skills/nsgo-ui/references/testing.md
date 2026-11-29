@@ -77,6 +77,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 ## Rules
 
 - `CheckPattern` changes state, though overlays end closed. Order the checks, and press parts back (`app.Press("id:tab-general")`) when a later check needs them.
+- A slow action: keep its `done` and call it inside `app.Post`, then `app.Settle()`. `app.Advance(time.Second)` makes the pending announcement due, and `app.Announced` lists what was said. Wait on agents with `bridge.ActAsync`.
 - One `App` belongs to the test goroutine. Run several cases in a loop, not in `t.Run` subtests that share the app.
 - Run `bridge.Act` inside `app.Post`, call `app.Settle()`, then check the result. Never call `t.Fatal` inside `Post`:
 

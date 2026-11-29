@@ -35,7 +35,8 @@
 ## Phase 3 — v0.3：组件内核（进行中）
 
 - **变更模型**：完整的变更来源、共享原因词表、交互提交（`OnValueCommit`）、动作派发（`Dispatch`）与组件控制器（`Controller`），全部组件迁移到新的来源与原因，并支持 `ReadOnly` 与 `FocusableWhenDisabled`。
-- 之后依次是异步动作、表单、弹层内核与 Agent 历史。
+- **异步动作**：`primitive.Action` 统一稍后完成的动作（pending、busy、播报与 error 状态），接入 `nsgoui.Button`、弹层关闭部件、警示对话框动作与通知动作，`agent.Bridge.ActAsync` 等待完成；菜单项、命令项与树的 `OnAction` 随后复用。
+- 之后依次是表单、弹层内核与 Agent 历史。
 
 ## Phase 4 — v0.4+：高级复合组件与生态完善
 
