@@ -71,8 +71,9 @@ type Root struct {
 	OnValueCommit func(value float64, details *primitive.Details)
 	// Controller, when set, reads and sets the value from outside.
 	Controller *primitive.StateController[float64]
-	// ReadOnly keeps the input focusable and its text selectable but stops
-	// a person or an agent from changing the value.
+	// ReadOnly makes the input read-only, its text still selectable, and
+	// stops a person or an agent from changing the value; the steppers are
+	// disabled.
 	ReadOnly func() bool
 	// Min and Max bound the value. Leaving both 0 leaves it unbounded, and
 	// math.Inf or NaN opens one side.

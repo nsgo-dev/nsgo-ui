@@ -47,6 +47,11 @@
 3. **契约测试**：`CheckPattern` 覆盖全部新增 WAI-ARIA 模式（含树的键盘拖拽排序），`CheckRTL` 覆盖横向与贴边组件，`CheckAgentReady` 覆盖新增组件的形状、隐私与 `Reveals`。
 4. **技能文档与演示场**：`skills/nsgo-ui/` 覆盖全部新增组件与原语；Playground 展示全部新增组件，Agent Console 增加按标签运行命令、写入保密验证码、移动树节点与操作通知的场景。
 
+## 第三版范围（v0.3，进行中）
+
+1. **组件内核**：`Details` 的完整来源（键盘、鼠标、触摸、触控笔、辅助技术、应用代码、Agent）与共享原因词表；交互结束时报告一次的提交（`OnValueCommit`），`agent.Observe` 默认只报告提交；动作型回调的 `Dispatch`；经 `Controller` 字段从组件外调用组件 API，弹层控制器支持带载荷打开与多个触发器共享一个弹层；组件的 `ReadOnly` 与 `FocusableWhenDisabled`。
+2. 在内核之上补齐异步动作、表单、弹层内核与 Agent 历史等能力。
+
 ## 明确不做的事
 
 - **不修改 `nsgo` 核心**：所有能力必须仅通过 `nsgo` 公开包实现。

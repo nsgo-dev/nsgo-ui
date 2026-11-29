@@ -4,7 +4,19 @@
 //
 //   - State holds a controlled or uncontrolled value on a core.Signal and
 //     routes each change request through a cancelable Details carrying its
-//     behavior.Reason and agent.ChangeSource.
+//     behavior.Reason and agent.ChangeSource. OnCommit reports the value
+//     once an interaction ends (Begin and Commit bracket a drag or a held
+//     press), Disabled and ReadOnly refuse a person's and an agent's
+//     changes, and Dispatch gives action callbacks the same Details.
+//   - Details.Source is the device a person used (keyboard, mouse, touch,
+//     pen or assistive technology), an agent or application code. Parts
+//     bound with Part.Scope or TrackInput run their press and key handlers
+//     under the device that made the event, KeyHandler does so for key
+//     bindings, and SourceOf and IsFocusFromKeyboard read what the window
+//     saw last.
+//   - Controller hands a component's API to code outside it through a
+//     Controller field: StateController for a value, OpenController for an
+//     overlay opened with a payload and a result callback.
 //   - Part binds a component part's Ref, role, label, state and handlers onto
 //     a user-supplied core.View (Bind) or core.Input (BindInput) without
 //     clobbering the user's own callbacks.
@@ -53,7 +65,9 @@
 //     instead, renders them in a core.Group and gives its Component the
 //     trigger's Ref.
 //   - Change callbacks take (value, *Details) so callers can Cancel a change
-//     and read its Reason and Source.
+//     and read its Reason and Source. A value Root also takes OnValueCommit,
+//     Controller and ReadOnly, and one with focusable items
+//     FocusableWhenDisabled.
 //   - A package that only provides context to the controls inside it, such
 //     as field, registers no Component of its own.
 //   - A family generic over its key type (listbox, combobox) provides a

@@ -76,6 +76,9 @@ func (c *console) allow(_ context.Context, act agent.Action) (bool, error) {
 
 func (c *console) observe(ch agent.Change) {
 	line := fmt.Sprintf("[%s] %s %q.%s", ch.Source, ch.Component, ch.Label, ch.Key)
+	if ch.Reason != "" {
+		line += " (" + ch.Reason + ")"
+	}
 	if ch.Before != nil || ch.After != nil {
 		line += fmt.Sprintf(": %v -> %v", ch.Before, ch.After)
 	} else {
@@ -214,6 +217,9 @@ func (c *console) scenarios() []scenario {
 			if read.Error != nil {
 				c.status.Set("Rotate secret: written; reading it back refused — " + read.Error.Message)
 			}
+		}},
+		{"scenario-channel", "Switch channel", ui.ButtonOutline, func() {
+			c.act("Switch channel", []agent.Step{{Ref: "Release channel", Action: "setValue", Args: []any{"Nightly"}}})
 		}},
 		{"scenario-hidden", "Try hidden", ui.ButtonOutline, func() {
 			c.act("Try hidden", []agent.Step{{Ref: "Copy recovery code", Action: "press"}})

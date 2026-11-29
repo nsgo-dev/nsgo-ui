@@ -32,7 +32,12 @@
 - **测试与技能同步**：为每个新增组件补充 `contract` 校验与 `skills/nsgo-ui/` 按需文档页。
 - **收尾**：`drawer` 与 `toast` 经 `Swipe` 滑动关闭；Playground 展示全部新增组件与对应的 Agent Console 场景。
 
-## Phase 3 — v0.3+：高级复合组件与生态完善
+## Phase 3 — v0.3：组件内核（进行中）
+
+- **变更模型**：完整的变更来源、共享原因词表、交互提交（`OnValueCommit`）、动作派发（`Dispatch`）与组件控制器（`Controller`），全部组件迁移到新的来源与原因，并支持 `ReadOnly` 与 `FocusableWhenDisabled`。
+- 之后依次是异步动作、表单、弹层内核与 Agent 历史。
+
+## Phase 4 — v0.4+：高级复合组件与生态完善
 
 目标：支持复杂专业界面场景并完善外部开发者体验。
 

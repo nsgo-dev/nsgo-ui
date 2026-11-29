@@ -51,8 +51,8 @@ type Root struct {
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the password from outside.
 	Controller *primitive.StateController[string]
-	// ReadOnly keeps the field focusable but stops a person or an agent
-	// from changing the password; showing it still works.
+	// ReadOnly makes the field read-only and stops a person or an agent from
+	// changing the password; showing it still works.
 	ReadOnly func() bool
 	// Visible makes the shown state controlled; OnVisibleChange must store
 	// accepted states.

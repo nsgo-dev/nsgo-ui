@@ -15,6 +15,8 @@ import (
 type input struct {
 	down     agent.ChangeSource
 	last     agent.ChangeSource
+	key      bool
+	pressing bool
 	tracking bool
 }
 
@@ -77,19 +79,34 @@ func pressDown(cx *core.Scope) {
 	in.last = in.down
 }
 
+// keyDown records Return or Space going down on a tracked part, which
+// presses it.
+func keyDown(cx *core.Scope, ev core.KeyEvent) {
+	if in := inputOf(cx); in != nil {
+		in.last = agent.SourceKeyboard
+		in.key = ev.Key == "enter" || ev.Key == "space"
+	}
+}
+
 // pressSource is the device of ev on cx's window, as SourceOf reports it.
-func pressSource(cx *core.Scope, ev core.PressEvent) agent.ChangeSource {
-	switch in := inputOf(cx); {
-	case ev.Keyboard:
+// tracked is a press on a part TrackInput wraps, whose keys it saw go down.
+func pressSource(cx *core.Scope, ev core.PressEvent, tracked bool) agent.ChangeSource {
+	in := inputOf(cx)
+	switch {
+	case in != nil && in.key:
 		return agent.SourceKeyboard
 	case in != nil && in.down != agent.SourceUser:
 		return in.down
+	case ev.Keyboard && !tracked:
+		return agent.SourceKeyboard
 	case mouseHeld(cx):
 		return agent.SourceMouse
 	case ev.Position == (core.Point{}) && ev.PagePosition == (core.Point{}):
-		// Assistive technology presses at the view's origin with no
-		// pointer going down.
+		// Assistive technology presses at the view's origin with no key
+		// and no pointer going down.
 		return agent.SourceVirtual
+	case ev.Keyboard:
+		return agent.SourceKeyboard
 	default:
 		return agent.SourceTouch
 	}
@@ -99,6 +116,9 @@ func pressSource(cx *core.Scope, ev core.PressEvent) agent.ChangeSource {
 func note(cx *core.Scope, src agent.ChangeSource) {
 	if in := inputOf(cx); in != nil {
 		in.last, in.down = src, agent.SourceUser
+		if src != agent.SourceKeyboard || in.pressing {
+			in.key = false
+		}
 	}
 }
 
@@ -112,7 +132,7 @@ func note(cx *core.Scope, src agent.ChangeSource) {
 func SourceOf(cx *core.Scope, ev any) agent.ChangeSource {
 	switch e := ev.(type) {
 	case core.PressEvent:
-		return pressSource(cx, e)
+		return pressSource(cx, e, false)
 	case core.KeyEvent:
 		return agent.SourceKeyboard
 	case core.MouseEvent, core.MouseButtonEvent, core.ContextMenuEvent:
@@ -136,7 +156,17 @@ func IsFocusFromKeyboard(cx *core.Scope) bool {
 	return in == nil || !in.last.IsPointer()
 }
 
-// withInput runs the handlers of one press under its device.
+// withPress runs the handlers of one press under its device, which ends the
+// press: the pointer or key that made it is spent.
+func withPress(cx *core.Scope, src agent.ChangeSource, fn func()) {
+	if in := inputOf(cx); in != nil {
+		in.pressing = true
+		defer func() { in.pressing = false }()
+	}
+	withInput(cx, src, fn)
+}
+
+// withInput runs the handlers of one event under its device.
 func withInput(cx *core.Scope, src agent.ChangeSource, fn func()) {
 	if active := agent.Source(cx); active == agent.SourceAgent || active == agent.SourceProgrammatic {
 		// A press an agent or the app simulates keeps their source.

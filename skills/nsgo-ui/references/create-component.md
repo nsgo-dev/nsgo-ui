@@ -6,8 +6,13 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 
 | Need | API |
 | --- | --- |
-| Register with the bridge (no-op without one), name, root part | `primitive.New(cx, primitive.Spec{Kind, Label, LabelFunc, Ref, Role, Disabled, Closed, Secret, Confirm})`, then `comp.Root(view)` |
-| Controlled or uncontrolled value with cancelable changes | `primitive.NewState(cx, primitive.StateOptions[T]{Value, Default, Disabled, OnChange})`, or `NewStateFunc` for slices; `Get`, `Peek`, `Set(v, reason)`, `Update` |
+| Register with the bridge (no-op without one), name, root part | `primitive.New(cx, primitive.Spec{Kind, Label, LabelFunc, Ref, Role, Disabled, ReadOnly, FocusableWhenDisabled, Closed, Secret, Confirm})`, then `comp.Root(view)` |
+| Controlled or uncontrolled value with cancelable changes | `primitive.NewState(cx, primitive.StateOptions[T]{Value, Default, Disabled, ReadOnly, OnChange, OnCommit})`, or `NewStateFunc` for slices; `Get`, `Peek`, `Set(v, reason)`, `Update` |
+| Report a value once an interaction ends | `OnCommit` runs after each change outside an interaction; `state.Begin()` and `state.Commit(reason)` around a drag or a held press make its changes live and commit once |
+| Action that is not state (delete, run, move), cancelable | `primitive.Dispatch(cx, reason, callback)` reports false when the callback canceled |
+| Handle for outside code | `primitive.StateController[T]` in a `Controller` field, `ctl.Attach(cx, state)`; `primitive.Controller[API]` for an API of your own, `primitive.OpenController` for overlays |
+| Where a change came from | `Part{Scope: cx}` or `primitive.TrackInput(cx, view)` runs a part's presses and keys under their device; `primitive.KeyHandler(cx, fn)` for `cx.OnKeyWith`; `primitive.SourceOf(cx, event)`, `primitive.IsFocusFromKeyboard(cx)`; `agent.KeepSource(cx, fn)` keeps the source across a timer or `cx.Post` |
+| A reason of your own | `var ReasonMute = behavior.NewReason("mute")` beside the shared `behavior.Reason*`; `behavior.IsDismissal(reason)` |
 | Show state to agents, emit changes to `Observe` | `primitive.Expose(comp, "open", state)`, `ExposeAs` to convert, `comp.SetState` for extra keys |
 | Agent actions | `comp.Action("name", func(args []any) (any, error))`, with `primitive.ArgBool`/`ArgString`/`ArgFloat`/`ArgStrings`; return `primitive.ErrCanceled` when a callback vetoed |
 | One value from a closed set (`setValue`) | `primitive.NewChoice(comp, state, items)` with `Spec.Closed: true`; `ItemSet` collects item parts mounted by children |
@@ -31,9 +36,10 @@ Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a b
 
 1. Mirror the conventions: a struct with `View core.View` (never embedded) and `Value`/`DefaultValue`/`OnValueChange` or `Open`/`DefaultOpen`/`OnOpenChange` with `(value, *primitive.Details)` callbacks.
 2. In `Render`: `primitive.New` first, then `primitive.NewState` with `Disabled: comp.Disabled`, so a disabled component (or field) blocks user and agent changes.
-3. Expose state and add actions. Use `behavior.ReasonSelect`, `ReasonTriggerPress` and the like for user or agent requests, and `ReasonFocus` for reveals. `ReasonProgrammatic` bypasses `Disabled`.
-4. Bind each part with `primitive.Part{...}.Bind`, or with a behavior's `Bind`, onto a view copied from the caller. Return `comp.Root(v)`.
-5. Write its contract test ([testing.md](testing.md)).
+3. Expose state and add actions. Name each change by what made it: `ReasonItemPress` for a press on an item, `ReasonTriggerPress` for a toggle or a trigger, `ReasonListNavigation` for arrows selecting, `ReasonStepKey` for keys stepping a value, `ReasonClosePress` for a close button, and `ReasonImperative` for agent actions, reveals and controller calls. `ReasonProgrammatic`, and any call the app makes (`SourceProgrammatic`), bypasses `Disabled` and `ReadOnly`.
+4. Bind each part with `primitive.Part{Scope: cx, ...}.Bind`, or with a behavior's `Bind` and then `primitive.TrackInput(cx, v)`, onto a view copied from the caller, so every change reports its device. Return `comp.Root(v)`.
+5. Give the Root the common fields its kind needs: `OnValueCommit`, `Controller`, `ReadOnly`, `FocusableWhenDisabled`.
+6. Write its contract test ([testing.md](testing.md)).
 
 ## A single-choice control
 
@@ -51,6 +57,12 @@ type Rating struct {
 	Value         func() string
 	DefaultValue  string
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each applied score; it cannot cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the score from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly shows the score without letting it change.
+	ReadOnly func() bool
 }
 
 // Render implements core.Node.
@@ -67,14 +79,18 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 		Ref:       r.View.Ref,
 		Role:      core.RoleRadioGroup,
 		Disabled:  r.View.Disabled,
+		ReadOnly:  r.ReadOnly,
 		Closed:    true,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    r.Value,
 		Default:  r.DefaultValue,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: r.OnValueChange,
+		OnCommit: r.OnValueCommit,
 	})
+	r.Controller.Attach(cx, state)
 	choice := primitive.NewChoice(comp, state, func() []agent.Item { return stars })
 	rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisHorizontal, HomeKeys: true})
 	score := func() int { s, _ := strconv.Atoi(state.Get()); return s }
@@ -84,14 +100,15 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 	v.Children = slices.Clone(v.Children)
 	for i, star := range stars {
 		selected := func() bool { return choice.Is(star.Value) }
-		pick := func() { choice.Select(star.Value, behavior.ReasonSelect) }
+		pick := func(reason behavior.Reason) { choice.Select(star.Value, reason) }
 		v.Children = append(v.Children, rf.Bind(cx, primitive.Part{
+			Scope:    cx, // presses and keys report their device in Details.Source
 			Role:     core.RoleRadio,
 			Label:    star.Label,
 			Disabled: comp.Disabled,
 			Selected: selected,
 			Checked:  selected,
-			OnPress:  func(core.PressEvent) { pick() },
+			OnPress:  func(core.PressEvent) { pick(behavior.ReasonItemPress) },
 		}.Bind(core.View{
 			TestID: "star-" + star.Value,
 			Children: []core.Node{core.Text{ContentFunc: func() string {
@@ -100,7 +117,7 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 				}
 				return "☆"
 			}}},
-		}), behavior.RovingItem{Current: selected, Activate: pick}))
+		}), behavior.RovingItem{Current: selected, Activate: func() { pick(behavior.ReasonListNavigation) }}))
 	}
 	v.Children = append(v.Children, rf.Keys())
 	return comp.Root(v)
@@ -158,24 +175,86 @@ func (e Expander) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		return set(v, behavior.ReasonTriggerPress)
+		return set(v, behavior.ReasonImperative)
 	})
-	comp.Action("toggle", func([]any) (any, error) { return set(!open.Peek(), behavior.ReasonTriggerPress) })
+	comp.Action("toggle", func([]any) (any, error) { return set(!open.Peek(), behavior.ReasonImperative) })
 	comp.OnReveal(func(target string) bool {
 		if !comp.Contains("body", target) {
 			return false
 		}
-		_, err := set(true, behavior.ReasonFocus)
+		_, err := set(true, behavior.ReasonImperative)
 		return err == nil
 	})
 
 	v := e.View
 	v.Children = []core.Node{
-		d.BindTrigger(e.Trigger),
+		primitive.TrackInput(cx, d.BindTrigger(e.Trigger)),
 		core.Func(func(cx *core.Scope) core.Node {
 			comp.Region(cx, "body", d.Open)
 			return d.BindPanel(e.Body)
 		}),
+	}
+	return comp.Root(v)
+}
+```
+
+## Commits, actions and controllers
+
+A level with a button that repeats while held: the held press is one interaction, so `OnValueCommit` runs once as it ends while agents in live mode (`ObserveWith(agent.ObserveOptions{Live: true}, ...)`) see each step. Mute is an action, not a state, so it goes through `Dispatch` and can be canceled, with a reason of the component's own. The `Controller` lets the app read and set the level:
+
+```go
+// ReasonMute is Volume's own reason, beside the shared ones.
+var ReasonMute = behavior.NewReason("mute")
+
+// Volume is a level from 0 to 10 with a Louder button that repeats while
+// held, and a Mute action the app can veto.
+type Volume struct {
+	View          core.View
+	Value         func() int
+	DefaultValue  int
+	OnValueChange func(value int, details *primitive.Details)
+	// OnValueCommit runs once a held press ends, not for every repeat.
+	OnValueCommit func(value int, details *primitive.Details)
+	// OnMute runs before muting; Details.Cancel keeps the level.
+	OnMute     func(details *primitive.Details)
+	Controller *primitive.StateController[int]
+}
+
+// Render implements core.Node.
+func (vol Volume) Render(cx *core.Scope) core.Node {
+	comp := primitive.New(cx, primitive.Spec{Kind: "volume", Label: vol.View.Label, Ref: vol.View.Ref})
+	level := primitive.NewState(cx, primitive.StateOptions[int]{
+		Value:    vol.Value,
+		Default:  vol.DefaultValue,
+		Disabled: comp.Disabled,
+		OnChange: vol.OnValueChange,
+		OnCommit: vol.OnValueCommit,
+	})
+	vol.Controller.Attach(cx, level)
+	primitive.Expose(comp, "value", level)
+	louder := func() bool { return level.Get() < 10 }
+	step := func() bool { return level.Set(level.Peek()+1, behavior.ReasonIncrementPress) }
+	mute := func(reason behavior.Reason) {
+		// An action, not a state: OnMute may cancel it.
+		if primitive.Dispatch(cx, reason, vol.OnMute) {
+			level.Set(0, reason)
+		}
+	}
+	comp.Action("mute", func([]any) (any, error) { mute(behavior.ReasonImperative); return nil, nil })
+
+	repeat := behavior.NewRepeat(cx, behavior.RepeatOptions{
+		OnStep:   step,
+		Disabled: func() bool { return !louder() },
+		OnStart:  level.Begin,                                            // the held press is one interaction
+		OnStop:   func() { level.Commit(behavior.ReasonIncrementPress) }, // committed once as it ends
+	})
+	v := vol.View
+	v.Children = []core.Node{
+		// TrackInput after Repeat binds its handlers, so each step reports its device.
+		primitive.TrackInput(cx, repeat.Bind(primitive.Part{Role: core.RoleButton, Label: "Louder"}.Bind(
+			core.View{TestID: "louder", Children: text("+")}))),
+		primitive.Part{Scope: cx, Role: core.RoleButton, Label: "Mute", OnPress: func(core.PressEvent) { mute(ReasonMute) }}.Bind(
+			core.View{TestID: "mute", Children: text("Mute")}),
 	}
 	return comp.Root(v)
 }

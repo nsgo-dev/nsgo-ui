@@ -38,7 +38,7 @@ func App(cx *core.Scope) core.Node {
 | `agent.Hidden` | Invisible to `Snapshot`, `Query`, `Act` and `Observe`. Use it for recovery codes and admin-only controls. |
 | `agent.Confirm{Message}` | Every action inside needs `Options.Allow`'s approval, otherwise `needs_confirmation`. `Spec.Confirm` and `alertdialog.Root.Confirm` do the same for one component. |
 
-`agent.Source(cx)` inside a change handler tells who made the change: `SourceUser`, `SourceAgent` or `SourceProgrammatic`. `Details.Source` carries the same value in component callbacks.
+`Details.Source` in a component callback tells who made the change: `SourceAgent` inside `Act`, `SourceProgrammatic` for the app's own calls, and for a person the device — `SourceKeyboard`, `SourceMouse`, `SourceTouch`, `SourcePen` or `SourceVirtual` (assistive technology). `agent.Source(cx)` reads the source active while a handler runs, `SourceUser` when no device is known; `agent.WithSource(cx, src, fn)` sets it and `agent.KeepSource(cx, fn)` carries it into a timer or `cx.Post`.
 
 ```go
 func Account(cx *core.Scope) core.Node {
@@ -80,6 +80,7 @@ func Account(cx *core.Scope) core.Node {
 - **Refs.** A `Step.Ref` is a snapshot ref ID (`"c3"`), a label, a `"Section > Label"`, or a component kind. Visible components win over hidden ones. Among each, an exact label beats a label that contains the ref, and a kind matches last. Two equal matches fail with `ambiguous`.
 - **Actions.** Use the names listed in the snapshot: `setValue`, `setChecked`, `press`, `setOpen`, `toggle`, `clear`, `activate`, and so on. Synonyms resolve: `open` or `close` reach `setOpen`, `select` reaches `setValue`, and `toggle` reaches `setChecked`, `setOpen` or `press`. `expect` with one argument checks `value`, `checked`, `open` or `selected` without changing anything.
 - **Reveals.** Acting on a control inside an inactive tab, a closed collapsible or accordion item, or a closed overlay first switches or opens every container around it.
+- **Observe.** `Observe` reports committed changes: one per press or key, and one per held stepper or drag once it ends. `ObserveWith(agent.ObserveOptions{Live: true}, fn)` also reports the intermediate values, marked `Change.Live`. `Change.Reason` names the shared reason (`itemPress`, `escapeKey`, `imperative`, ...) and `Change.Source` the device.
 - **Batches.** `Act` runs steps in order and stops at the first error. `ActResult.Error.Code` is one of `not_found`, `ambiguous`, `invalid_ref`, `disabled`, `unknown_action`, `needs_confirmation`, `refused`, `canceled`, `expectation_failed` or `failed`. `ActResult.Changes` lists what changed.
 - **Query.** `Query(agent.QueryParams{Text, Kind})` searches components. `Query(agent.QueryParams{Within: "Framework", Text: "kit"})` filters and pages one component's items (`From`, `Limit`).
 

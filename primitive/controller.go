@@ -77,6 +77,10 @@ func (c *StateController[T]) Attach(cx *core.Scope, s *State[T]) {
 	}
 }
 
+// Mounted reports whether a component the controller was passed to is
+// mounted; false for a nil controller.
+func (c *StateController[T]) Mounted() bool { return c != nil && c.Controller.Mounted() }
+
 func (c *StateController[T]) state() (*State[T], bool) {
 	if c == nil {
 		return nil, false
@@ -148,6 +152,10 @@ func (c *OpenController) Attach(cx *core.Scope, api OpenAPI) {
 		c.Controller.Attach(cx, api)
 	}
 }
+
+// Mounted reports whether an overlay the controller was passed to is
+// mounted; false for a nil controller.
+func (c *OpenController) Mounted() bool { return c != nil && c.Controller.Mounted() }
 
 func (c *OpenController) api() (OpenAPI, bool) {
 	if c == nil {

@@ -95,5 +95,6 @@ if !res.OK || len(res.Changes) != 2 || res.Changes[1].After != nil {
 }
 ```
 
+- Each input reports its own source, so tests can assert `Details.Source`: `app.Key` (and Return or Space on the focused part) is `keyboard`, `app.Press` and `app.Touch(...).Lift()` are `touch` (a pointer holding no mouse button), `app.MouseDown(sel, core.MouseButtonLeft)` before `app.Press(sel)` makes it `mouse`, `app.AccessibilityAction(sel, core.ActionActivate)` is `virtual`, a call in `app.Post` is `programmatic` and `bridge.Act` is `agent`.
 - Closed content stays mounted. `app.Exists` and `app.Find` see only shown views, while `app.FindMounted` also finds hidden ones (`Props.ElementsHidden`).
 - Assert on props: `app.Find(sel).Props.Selected`, `.Checked`, `.Expanded`, `.Role`, and `.Text` for inputs and text.

@@ -75,8 +75,8 @@ type Root struct {
 	OnValueCommit func(value []string, details *primitive.Details)
 	// Controller, when set, reads and sets the tokens from outside.
 	Controller *primitive.StateController[[]string]
-	// ReadOnly keeps the input focusable but stops a person or an agent
-	// from adding or removing tokens.
+	// ReadOnly makes the input read-only and stops a person or an agent from
+	// adding or removing tokens.
 	ReadOnly func() bool
 	// Delimiters commit the text typed before them as a token; a comma when
 	// nil. Enter always commits.
