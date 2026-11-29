@@ -49,6 +49,9 @@ type Root struct {
 	Invalid  func() bool
 	Required func() bool
 	Disabled func() bool
+	// ReadOnly makes the field's controls read-only: focusable and
+	// submitted but not changeable. A nested field inherits it.
+	ReadOnly func() bool
 	// ControlRef is the Ref the Label activates. The first nested control
 	// without its own Ref adopts it; pass the control's Ref here when it
 	// has one. A new Ref is created when nil.
@@ -79,6 +82,7 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		Invalid:     r.Invalid,
 		Required:    r.Required,
 		Disabled:    primitive.FieldOf(cx).AnyDisabled(r.Disabled),
+		ReadOnly:    primitive.Any(r.ReadOnly, parentReadOnly(cx)),
 	}
 	primitive.ProvideField(cx, f)
 	return r.View
@@ -147,4 +151,11 @@ func (e Error) Render(cx *core.Scope) core.Node {
 	return core.Show{When: f.IsInvalid, Then: func(*core.Scope) core.Node {
 		return withText(e.View, f.ErrorText)
 	}}
+}
+
+func parentReadOnly(cx *core.Scope) func() bool {
+	if f := primitive.FieldOf(cx); f != nil {
+		return f.ReadOnly
+	}
+	return nil
 }

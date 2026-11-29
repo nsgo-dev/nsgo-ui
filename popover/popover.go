@@ -53,8 +53,22 @@ type Root struct {
 	// InitialFocus returns the Ref focused as the popover opens; the panel
 	// itself by default.
 	InitialFocus func() *core.Ref
-	Children     []core.Node
+	// Controller, when set, opens and closes the popover from outside.
+	Controller *Controller
+	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
+	FocusableWhenDisabled bool
+	Children              []core.Node
 }
+
+// Controller opens the popover from outside with a payload and hears how it
+// closed: pass one from NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a popover opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (p Root) Render(cx *core.Scope) core.Node {
@@ -73,17 +87,27 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		NoCloseOnEscape:       p.NoCloseOnEscape,
 		NoCloseOnOutsidePress: p.NoCloseOnOutsidePress,
 		InitialFocus:          initial,
+		Controller:            p.Controller,
+		FocusableWhenDisabled: p.FocusableWhenDisabled,
 	})
 	rootKey.Provide(cx, r)
 	return core.Group(p.Children)
 }
 
-// Trigger is the button that opens and closes the popover and anchors its
-// Content. Place it before Content.
-type Trigger struct{ View core.View }
+// Trigger is the button that opens and closes the popover. It anchors
+// the Content; place it before Content. Several
+// triggers can share one popover, each opening it with its own Payload, which
+// the content reads from Controller.Payload.
+type Trigger struct {
+	View core.View
+	// Payload is what the popover opens with; comparable values only.
+	Payload any
+}
 
 // Render implements core.Node.
-func (t Trigger) Render(cx *core.Scope) core.Node { return use(cx).Trigger(t.View) }
+func (t Trigger) Render(cx *core.Scope) core.Node {
+	return use(cx).TriggerWith(cx, t.View, t.Payload)
+}
 
 // Content is the popover panel, laid in an overlay beside the trigger. It
 // stays mounted, hidden, while the popover is closed.
@@ -108,21 +132,30 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	if v.Focusable == nil {
 		v.Focusable = r.Open
 	}
-	return r.Layer(core.Overlay{
-		Anchor:        r.TriggerRef(),
-		AnchorContent: true,
-		Placement:     c.Placement,
-		Align:         c.Align,
-		Offset:        c.Offset,
-		Margin:        c.Margin,
-		Children:      []core.Node{r.Panel(cx, v, core.RoleDialog)},
+	// The content follows the trigger that opened it.
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		return r.Layer(core.Overlay{
+			Anchor:        r.AnchorRef(),
+			AnchorContent: true,
+			Placement:     c.Placement,
+			Align:         c.Align,
+			Offset:        c.Offset,
+			Margin:        c.Margin,
+			Children:      []core.Node{r.Panel(cx, v, core.RoleDialog)},
+		})
 	})
 }
 
-// Close is a button that closes the popover after its own OnPress.
-type Close struct{ View core.View }
+// Close is a button that closes the popover after its own OnPress, for
+// ReasonClosePress.
+type Close struct {
+	View core.View
+	// ReturnValue is passed to Controller.Open's callback as the popover
+	// closes.
+	ReturnValue any
+}
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	return use(cx).Close(c.View, behavior.ReasonCancel)
+	return use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue)
 }

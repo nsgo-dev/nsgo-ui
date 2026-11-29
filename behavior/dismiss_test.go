@@ -90,7 +90,7 @@ func TestDismissNestedLayersEscapeAndCleanup(t *testing.T) {
 		t.Fatalf("after back: inner=%v stack.Len=%d, want false/0", innerOpen.Get(), stack.Len())
 	}
 
-	want := []string{"outer:cancel", "inner:cancel"}
+	want := []string{"outer:escapeKey", "inner:escapeKey"}
 	if !slices.Equal(closed, want) {
 		t.Fatalf("closed = %v, want %v", closed, want)
 	}

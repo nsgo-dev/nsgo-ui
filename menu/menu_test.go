@@ -127,7 +127,7 @@ func TestMenuActivationClosesAndCancel(t *testing.T) {
 	app.Key("enter")
 	app.Key("down")
 	app.Key("enter")
-	if h.shown() || !slices.Equal(h.selected, []string{"open:user"}) {
+	if h.shown() || !slices.Equal(h.selected, []string{"open:keyboard"}) {
 		t.Fatalf("Enter on an item: shown=%v selected=%v", h.shown(), h.selected)
 	}
 	if !app.Find("id:trigger").Focused {
@@ -136,7 +136,7 @@ func TestMenuActivationClosesAndCancel(t *testing.T) {
 
 	app.Press("id:trigger")
 	app.Press("id:new")
-	if h.shown() || !slices.Equal(h.selected, []string{"open:user", "new:user"}) {
+	if h.shown() || !slices.Equal(h.selected, []string{"open:keyboard", "new:touch"}) {
 		t.Fatalf("press on an item: shown=%v selected=%v", h.shown(), h.selected)
 	}
 
@@ -153,9 +153,7 @@ func TestMenuActivationClosesAndCancel(t *testing.T) {
 	}
 
 	want := []string{
-		"open:triggerPress:user", "closed:select:user",
-		"open:triggerPress:user", "closed:select:user",
-		"open:triggerPress:user",
+		"open:triggerPress:keyboard", "closed:itemPress:keyboard", "open:triggerPress:touch", "closed:itemPress:touch", "open:triggerPress:touch",
 	}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)

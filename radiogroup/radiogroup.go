@@ -41,6 +41,17 @@ type Root struct {
 	// OnValueChange runs before each change; Details.Cancel keeps the
 	// current radio.
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the value from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly keeps the control focusable but stops a person or an agent
+	// from changing its value.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps disabled items reachable with the
+	// keyboard; pressing them still does nothing.
+	FocusableWhenDisabled bool
 }
 
 // Render implements core.Node.
@@ -54,14 +65,20 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleRadioGroup,
 		Disabled:  v.Disabled,
+		ReadOnly:  g.ReadOnly,
 		Closed:    true,
+
+		FocusableWhenDisabled: g.FocusableWhenDisabled,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    g.Value,
 		Default:  g.DefaultValue,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: g.OnValueChange,
+		OnCommit: g.OnValueCommit,
 	})
+	g.Controller.Attach(cx, state)
 	items := primitive.NewItemSet(cx)
 	r := &rootCtx{
 		comp:   comp,
@@ -90,17 +107,22 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		panic("radiogroup.Item must be rendered inside radiogroup.Root")
 	}
 	checked := func() bool { return r.choice.Is(it.Value) }
+	disabled := primitive.Any(r.comp.Disabled, it.View.Disabled)
 	v := primitive.Part{
+		Scope:    cx,
+		ReadOnly: r.comp.ReadOnly,
 		Role:     core.RoleRadio,
 		Checked:  checked,
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(it.Value, behavior.ReasonSelect) },
+		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(it.Value, behavior.ReasonItemPress) },
+
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  checked,
 		Disabled: v.Disabled,
-		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonFocus) },
+		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
-	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), v.Disabled)
+	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
 	return v
 }

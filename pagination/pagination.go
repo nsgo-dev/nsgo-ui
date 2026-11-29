@@ -62,6 +62,11 @@ type Root struct {
 	// OnPageChange runs before each change; Details.Cancel keeps the current
 	// page.
 	OnPageChange func(page int, details *primitive.Details)
+	// OnPageCommit reports each page change once it is applied; it cannot
+	// cancel it.
+	OnPageCommit func(page int, details *primitive.Details)
+	// Controller, when set, reads and sets the page from outside.
+	Controller *primitive.StateController[int]
 	// Count returns the number of pages, at least 1; nil is 1.
 	// behavior.PageCount turns an item total into one.
 	Count func() int
@@ -108,7 +113,9 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		Default:  max(p.DefaultPage, 1),
 		Disabled: r.comp.Disabled,
 		OnChange: p.OnPageChange,
+		OnCommit: p.OnPageCommit,
 	})
+	p.Controller.Attach(cx, r.state)
 	primitive.ExposeAs(r.comp, "page", r.state, func(page int) any {
 		return min(max(page, 1), core.Untracked(cx, r.count))
 	})
@@ -177,9 +184,9 @@ func (r *rootCtx) goTo(page int, reason behavior.Reason) bool {
 // act is goTo for an agent action.
 func (r *rootCtx) act(page int) (any, error) {
 	cx := r.comp.Scope()
-	if !r.goTo(page, behavior.ReasonSelect) && core.Untracked(cx, r.page) != page {
-		if core.Untracked(cx, r.comp.Disabled) {
-			return nil, fmt.Errorf("pagination %q is disabled", r.comp.Label())
+	if !r.goTo(page, behavior.ReasonImperative) && core.Untracked(cx, r.page) != page {
+		if err := primitive.Blocked(r.comp, r.state, behavior.ReasonImperative); err != nil {
+			return nil, err
 		}
 		return nil, primitive.ErrCanceled
 	}
@@ -190,11 +197,12 @@ func (r *rootCtx) act(page int) (any, error) {
 // target gives the current page.
 func (r *rootCtx) step(v core.View, label string, target func() int) core.View {
 	return primitive.Part{
+		Scope:    r.comp.Scope(),
 		Role:     core.RoleButton,
 		Label:    label,
 		Disabled: primitive.Any(r.comp.Disabled, func() bool { return target() == r.page() }),
 		OnPress: func(core.PressEvent) {
-			r.goTo(core.Untracked(r.comp.Scope(), target), behavior.ReasonSelect)
+			r.goTo(core.Untracked(r.comp.Scope(), target), behavior.ReasonItemPress)
 		},
 	}.Bind(v)
 }
@@ -285,11 +293,12 @@ type Page struct {
 func (b Page) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Page")
 	return primitive.Part{
+		Scope:    cx,
 		Role:     core.RoleButton,
 		Label:    fmt.Sprintf("Page %d", b.Page),
 		Selected: func() bool { return r.page() == b.Page },
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { r.goTo(b.Page, behavior.ReasonSelect) },
+		OnPress:  func(core.PressEvent) { r.goTo(b.Page, behavior.ReasonItemPress) },
 	}.Bind(b.View)
 }
 

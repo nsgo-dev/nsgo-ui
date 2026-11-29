@@ -72,6 +72,14 @@ type Root[K comparable] struct {
 	DefaultValue []K
 	// OnValueChange runs before each change; Details.Cancel keeps the value.
 	OnValueChange func(value []K, details *primitive.Details)
+	// OnValueCommit reports each selection change once it is applied; it
+	// cannot cancel it.
+	OnValueCommit func(value []K, details *primitive.Details)
+	// Controller, when set, reads and sets the selection from outside.
+	Controller *primitive.StateController[[]K]
+	// ReadOnly keeps the input focusable and readable but stops a person or
+	// an agent from typing or changing the selection.
+	ReadOnly func() bool
 	// Multiple allows several selected options.
 	Multiple bool
 	// InputValue makes the input's text controlled; OnInputValueChange must
@@ -156,6 +164,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		LabelFunc: r.View.LabelFunc,
 		Ref:       primitive.RefOr(r.View.Ref),
 		Disabled:  r.View.Disabled,
+		ReadOnly:  r.ReadOnly,
 		Closed:    true,
 	})
 	disabled := comp.Disabled
@@ -171,6 +180,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			Value:    r.InputValue,
 			Default:  r.DefaultInputValue,
 			Disabled: disabled,
+			ReadOnly: comp.ReadOnly,
 			OnChange: r.OnInputValueChange,
 		}),
 		open: primitive.NewState(cx, primitive.StateOptions[bool]{
@@ -191,9 +201,12 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			OnChange: r.OnValueChange,
 			Multiple: r.Multiple,
 			Disabled: disabled,
+			ReadOnly: comp.ReadOnly,
+			OnCommit: r.OnValueCommit,
 			Format:   r.Format,
 		}),
 	}
+	r.Controller.Attach(cx, s.set.State)
 	b.typedKey = s
 	b.popup = behavior.NewPopup(cx, behavior.PopupOptions{
 		Open:         b.open.Get,
@@ -215,17 +228,17 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		Entries: s.agentEntries,
 		Set: func(keys []K) error {
 			if s.set.Multiple() {
-				return s.set.Commit(keys, behavior.ReasonSelect)
+				return s.set.Commit(keys, behavior.ReasonImperative)
 			}
-			return s.choose(keys[0], behavior.ReasonSelect)
+			return s.choose(keys[0], behavior.ReasonImperative)
 		},
 		Toggle: func(k K) error {
 			if s.set.Multiple() || !s.set.Has(k) {
-				return s.choose(k, behavior.ReasonSelect)
+				return s.choose(k, behavior.ReasonImperative)
 			}
-			return s.clear(behavior.ReasonSelect)
+			return s.clear(behavior.ReasonImperative)
 		},
-		Clear: func() error { return s.clear(behavior.ReasonSelect) },
+		Clear: func() error { return s.clear(behavior.ReasonImperative) },
 	})
 	primitive.Expose(b.comp, "inputValue", b.input)
 	primitive.Expose(b.comp, "open", b.open)
@@ -373,7 +386,7 @@ func (s *state[K]) keys() core.Node {
 		When: func() bool { return s.focused.Get() && !s.disabled() },
 		Then: func(cx *core.Scope) core.Node {
 			nav := func(key string, delta int) {
-				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() {
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, primitive.KeyHandler(cx, func() {
 					if !s.open.Peek() {
 						s.popup.Set(true, behavior.ReasonTriggerPress)
 						if !s.open.Peek() {
@@ -389,18 +402,18 @@ func (s *state[K]) keys() core.Node {
 						}
 					}
 					s.move(delta)
-				})
+				}))
 			}
 			nav("down", 1)
 			nav("up", -1)
 			return core.Show{
 				When: s.open.Get,
 				Then: func(cx *core.Scope) core.Node {
-					cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, func() {
+					cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, func() {
 						if h := s.hl.GetUntracked(); h.ok {
-							_ = s.choose(h.key, behavior.ReasonSelect)
+							_ = s.choose(h.key, behavior.ReasonItemPress)
 						}
-					})
+					}))
 					return nil
 				},
 			}
@@ -474,6 +487,7 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		Role:      core.RoleCombobox,
 		LabelFunc: b.comp.Label,
 		Disabled:  b.disabled,
+		ReadOnly:  b.comp.ReadOnly,
 		Expanded:  b.open.Get,
 		OnFocus:   func() { b.focused.Set(true) },
 		OnBlur: func() {
@@ -495,7 +509,7 @@ func (b *base) closeOnFocusOut() {
 	if core.FocusedRef(b.cx) == nil || b.inputRef.HoldsFocus() || b.panelRef.HoldsFocus() {
 		return
 	}
-	b.popup.Set(false, behavior.ReasonFocus)
+	b.popup.Set(false, behavior.ReasonFocusOut)
 }
 
 // Trigger is a button toggling the popup; it takes no keyboard focus and
@@ -510,6 +524,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	ref := primitive.RefOr(t.View.Ref)
 	b.dismiss.Layer().AddRef(ref)
 	return primitive.Part{
+		Scope:         cx,
 		Ref:           ref,
 		Role:          core.RoleButton,
 		Disabled:      b.disabled,
@@ -600,6 +615,7 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 		return h.ok && h.key == o.Value
 	}
 	return primitive.Part{
+		Scope:     cx,
 		Role:      core.RoleOption,
 		LabelFunc: label,
 		Disabled: func() bool {
@@ -615,7 +631,7 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{Focused: true, Data: []string{"highlighted"}}
 		},
-		OnPress: func(core.PressEvent) { _ = s.choose(o.Value, behavior.ReasonSelect) },
+		OnPress: func(core.PressEvent) { _ = s.choose(o.Value, behavior.ReasonItemPress) },
 	}.Bind(o.View)
 }
 

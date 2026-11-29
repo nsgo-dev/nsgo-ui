@@ -62,6 +62,14 @@ type Root struct {
 	DefaultValue string
 	// OnValueChange runs before each change; Details.Cancel keeps the code.
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the code from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly keeps the slots focusable but stops a person or an agent
+	// from changing the code.
+	ReadOnly func() bool
 	// OnComplete runs after a change leaves the code Length characters long.
 	OnComplete func(value string)
 	// Accept reports whether a slot takes r; ASCII digits when nil.
@@ -106,6 +114,7 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		LabelFunc: o.View.LabelFunc,
 		Ref:       primitive.RefOr(o.View.Ref),
 		Disabled:  o.View.Disabled,
+		ReadOnly:  o.ReadOnly,
 		Secret:    !o.Public,
 	})
 	r := &root{
@@ -131,8 +140,11 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		Value:    o.Value,
 		Default:  r.fit(o.DefaultValue),
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: o.OnValueChange,
+		OnCommit: o.OnValueCommit,
 	})
+	o.Controller.Attach(cx, r.state)
 	rootKey.Provide(cx, r)
 
 	primitive.Expose(comp, "value", r.state)
@@ -151,10 +163,10 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		if len(code) > r.length {
 			return nil, fmt.Errorf("the code has %d characters, more than the %d slots", len(code), r.length)
 		}
-		return nil, r.apply(string(code), behavior.ReasonInputChange)
+		return nil, r.apply(string(code), behavior.ReasonImperative)
 	})
 	comp.Action("clear", func([]any) (any, error) {
-		return nil, r.apply("", behavior.ReasonInputChange)
+		return nil, r.apply("", behavior.ReasonImperative)
 	})
 
 	v := o.View
@@ -206,8 +218,8 @@ func (r *root) apply(code string, reason behavior.Reason) error {
 		if r.state.Peek() == code {
 			return nil
 		}
-		if core.Untracked(r.cx, r.comp.Disabled) {
-			return fmt.Errorf("%s %q is disabled", r.comp.Kind(), r.comp.Label())
+		if err := primitive.Blocked(r.comp, r.state, reason); err != nil {
+			return err
 		}
 		return primitive.ErrCanceled
 	}
@@ -266,7 +278,7 @@ func (r *root) keys() core.Node {
 		When: func() bool { return r.focused.Get() >= 0 && !r.comp.Disabled() },
 		Then: func(cx *core.Scope) core.Node {
 			move := func(key string, delta int) {
-				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() {
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, primitive.KeyHandler(cx, func() {
 					d := delta
 					if cx.Env().RTL() {
 						d = -d
@@ -275,7 +287,7 @@ func (r *root) keys() core.Node {
 					if i >= 0 && i <= min(len(r.peek()), r.length-1) {
 						r.focus(i)
 					}
-				})
+				}))
 			}
 			move("left", -1)
 			move("right", 1)
@@ -318,6 +330,7 @@ func (s Slot) Render(cx *core.Scope) core.Node {
 	p := primitive.Part{
 		Ref:      ref,
 		Disabled: r.comp.Disabled,
+		ReadOnly: r.comp.ReadOnly,
 		OnFocus: func() {
 			if end := min(len(r.peek()), r.length-1); i > end {
 				if r.blurred == i-1 {

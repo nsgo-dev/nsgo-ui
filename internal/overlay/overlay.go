@@ -11,6 +11,8 @@
 package overlay
 
 import (
+	"reflect"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -41,6 +43,10 @@ type Options struct {
 	// Visible overrides the agent visibility of the component, which is by
 	// default open or with its trigger mounted.
 	Visible func() bool
+	// Controller, when set, opens and closes the overlay from outside.
+	Controller *primitive.OpenController
+	// FocusableWhenDisabled keeps a disabled trigger a Tab stop.
+	FocusableWhenDisabled bool
 }
 
 // content is the Region key of an overlay's content.
@@ -62,17 +68,35 @@ type Root struct {
 	// is the element focused when something else opened it.
 	fromTrigger bool
 	prev        *core.Ref
+	// payload is what the overlay was opened with; triggers is how many
+	// Trigger parts are mounted, the first taking the trigger Ref.
+	payload  *core.Signal[any]
+	anchor   *core.Signal[*core.Ref]
+	triggers int
+	// waiting are the Open callbacks run as the overlay next closes, with
+	// the value a Close part or call returns.
+	waiting  []func(primitive.OpenResult)
+	returned any
+	fwd      bool
 }
 
 // New creates a Root owned by cx and registers its agent component.
 func New(cx *core.Scope, o Options) *Root {
-	r := &Root{cx: cx, trigger: new(core.Ref), title: new(core.Ref), desc: new(core.Ref)}
+	r := &Root{cx: cx, trigger: new(core.Ref), title: new(core.Ref), desc: new(core.Ref),
+		payload: core.NewSignalFunc[any](cx, nil, func(a, b any) bool { return false }), fwd: o.FocusableWhenDisabled}
 	r.mounted = r.trigger
+	r.anchor = core.NewSignal(cx, r.trigger)
 	r.state = primitive.NewState(cx, primitive.StateOptions[bool]{
 		Value:    o.Open,
 		Default:  o.DefaultOpen,
 		OnChange: o.OnOpenChange,
+		OnCommit: func(open bool, d *primitive.Details) {
+			if !open {
+				r.finish(d.Reason)
+			}
+		},
 	})
+	o.Controller.Attach(cx, primitive.OpenAPI(api{r}))
 	r.popup = behavior.NewPopup(cx, behavior.PopupOptions{
 		Open: r.state.Get,
 		OnOpenChange: func(open bool, reason behavior.Reason) {
@@ -113,7 +137,7 @@ func New(cx *core.Scope, o Options) *Root {
 		Confirm:   o.Confirm,
 	})
 	primitive.Expose(r.comp, "open", r.state)
-	setOpen := func(open bool) (any, error) { return nil, r.SetOpen(open, behavior.ReasonProgrammatic) }
+	setOpen := func(open bool) (any, error) { return nil, r.SetOpen(open, behavior.ReasonImperative) }
 	r.comp.Action("setOpen", func(args []any) (any, error) {
 		open, err := primitive.ArgBool(args, "setOpen")
 		if err != nil {
@@ -126,7 +150,7 @@ func New(cx *core.Scope, o Options) *Root {
 	r.comp.Action("toggle", func([]any) (any, error) { return setOpen(!r.state.Peek()) })
 	r.comp.OnReveal(func(target string) bool {
 		if !r.state.Peek() && r.comp.Contains(content, target) {
-			r.popup.Set(true, behavior.ReasonProgrammatic)
+			r.popup.Set(true, behavior.ReasonImperative)
 		}
 		// Containers nested inside this one reveal the target too.
 		return false
@@ -160,8 +184,70 @@ func (r *Root) SetOpen(open bool, reason behavior.Reason) error {
 	return nil
 }
 
-// TriggerRef returns the Ref of the mounted trigger.
+// api is the primitive.OpenAPI a Root attaches to its controller.
+type api struct{ r *Root }
+
+func (a api) IsOpen() bool { return a.r.state.Get() }
+func (a api) Payload() any { return a.r.Payload() }
+func (a api) Open(payload any, done func(primitive.OpenResult)) error {
+	return a.r.OpenWith(payload, done)
+}
+func (a api) Close(value any) error { return a.r.CloseWith(value, behavior.ReasonImperative) }
+
+// Payload returns the payload the overlay was last opened with, tracked
+// inside reactive computations.
+func (r *Root) Payload() any { return r.payload.Get() }
+
+// OpenWith opens the overlay with payload for ReasonImperative, calling done
+// once as it next closes.
+func (r *Root) OpenWith(payload any, done func(primitive.OpenResult)) error {
+	r.payload.Set(payload)
+	if !r.state.Peek() {
+		if err := r.SetOpen(true, behavior.ReasonImperative); err != nil {
+			return err
+		}
+	}
+	if done != nil {
+		r.waiting = append(r.waiting, done)
+	}
+	return nil
+}
+
+// CloseWith closes the overlay for reason, returning value to the Open
+// callbacks. Closing a closed overlay does nothing.
+func (r *Root) CloseWith(value any, reason behavior.Reason) error {
+	if !r.state.Peek() {
+		return nil
+	}
+	r.returned = value
+	err := r.SetOpen(false, reason)
+	if err != nil {
+		r.returned = nil
+	}
+	return err
+}
+
+// finish runs the Open callbacks as the overlay closes for reason.
+func (r *Root) finish(reason behavior.Reason) {
+	waiting, value := r.waiting, r.returned
+	r.waiting, r.returned = nil, nil
+	for _, done := range waiting {
+		done(primitive.OpenResult{Reason: reason, ReturnValue: value})
+	}
+}
+
+// TriggerRef returns the Ref of the mounted trigger, the one that last
+// opened the overlay when several share it.
 func (r *Root) TriggerRef() *core.Ref { return r.mounted }
+
+// AnchorRef returns TriggerRef, tracked inside reactive computations, for
+// content placed against the trigger that opened it.
+func (r *Root) AnchorRef() *core.Ref { return r.anchor.Get() }
+
+func (r *Root) setMounted(ref *core.Ref) {
+	r.mounted = ref
+	r.anchor.Set(ref)
+}
 
 // TitleRef returns the Ref the Title part binds by default.
 func (r *Root) TitleRef() *core.Ref { return r.title }
@@ -190,16 +276,47 @@ func (r *Root) visible() bool {
 }
 
 // Trigger binds v as the button that toggles the overlay.
-func (r *Root) Trigger(v core.View) core.View {
+func (r *Root) Trigger(cx *core.Scope, v core.View) core.View {
+	return r.TriggerWith(cx, v, nil)
+}
+
+// TriggerWith binds v as a button that opens the overlay with payload.
+// Several triggers can share one overlay: pressing one while the overlay is
+// open with another's payload switches to its payload and keeps it open,
+// pressing it again closes it, and focus returns to the trigger that opened
+// it. A nil payload of a single trigger leaves the payload as it is.
+func (r *Root) TriggerWith(cx *core.Scope, v core.View, payload any) core.View {
+	ref := new(core.Ref)
+	if r.triggers == 0 {
+		ref = r.trigger
+	}
+	r.triggers++
+	cx.Cleanup(func() { r.triggers-- })
+	opened := func() bool { return r.state.Get() && (payload == nil || same(r.payload.Get(), payload)) }
 	v = primitive.Part{
-		Ref:           r.trigger,
+		Ref:           ref,
 		Role:          core.RoleButton,
-		Expanded:      r.state.Get,
+		Expanded:      opened,
 		ShowsExpanded: true,
-		OnPress:       func(core.PressEvent) { r.popup.Toggle(behavior.ReasonTriggerPress) },
+		OnPress: func(core.PressEvent) {
+			mine := v.Ref
+			if payload != nil && r.state.Peek() && !same(core.Untracked(cx, r.payload.Get), payload) {
+				r.payload.Set(payload)
+				r.setMounted(mine)
+				return
+			}
+			if payload != nil {
+				r.payload.Set(payload)
+			}
+			r.setMounted(mine)
+			r.popup.Toggle(behavior.ReasonTriggerPress)
+		},
+		FocusableWhenDisabled: r.fwd,
 	}.Bind(v)
-	r.mounted = v.Ref
-	return r.dismiss.BindTrigger(v)
+	if r.triggers == 1 {
+		cx.Untrack(func() { r.setMounted(v.Ref) })
+	}
+	return primitive.TrackInput(cx, r.dismiss.BindTrigger(v))
 }
 
 // Anchor binds v as the element the overlay is placed against and focus
@@ -210,6 +327,7 @@ func (r *Root) Anchor(v core.View) core.View {
 		v.Ref = r.trigger
 	}
 	r.mounted = v.Ref
+	r.anchor.Set(v.Ref)
 	return r.dismiss.BindTrigger(v)
 }
 
@@ -258,22 +376,23 @@ func (r *Root) Backdrop(v core.View) core.Node {
 	return core.Overlay{
 		Style:     Cover,
 		StyleFunc: r.hide(nil),
-		Children:  []core.Node{r.dismiss.BindBackdrop(v)},
+		Children:  []core.Node{primitive.TrackInput(r.cx, r.dismiss.BindBackdrop(v))},
 	}
 }
 
-// Close binds v as a button that closes the overlay for reason, after the
-// caller's own OnPress.
-func (r *Root) Close(v core.View, reason behavior.Reason) core.View {
+// ClosePart binds v as a button that closes the overlay for reason, after
+// the caller's own OnPress, returning value to the Open callbacks.
+func (r *Root) ClosePart(cx *core.Scope, v core.View, reason behavior.Reason, value any) core.View {
 	press := v.OnPress
 	v.OnPress = nil
 	return primitive.Part{
-		Role: core.RoleButton,
+		Scope: cx,
+		Role:  core.RoleButton,
 		OnPress: func(ev core.PressEvent) {
 			if press != nil {
 				press(ev)
 			}
-			r.popup.Set(false, reason)
+			_ = r.CloseWith(value, reason)
 		},
 	}.Bind(v)
 }
@@ -307,3 +426,13 @@ var (
 	// Fill is the style of a view filling its parent.
 	Fill = core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)}
 )
+
+// same reports whether two trigger payloads are equal, false for values Go
+// cannot compare.
+func same(a, b any) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
+	return ta == tb && ta.Comparable() && a == b
+}

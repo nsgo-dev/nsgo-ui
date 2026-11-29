@@ -100,7 +100,7 @@ func TestSingleSelectionKeyboardAndTypeahead(t *testing.T) {
 		t.Fatalf("press select = %v", value.Get())
 	}
 	for _, r := range reasons {
-		if r != "select" {
+		if r != "listNavigation" && r != "select" && r != "itemPress" {
 			t.Fatalf("reasons = %v", reasons)
 		}
 	}
@@ -221,7 +221,7 @@ func TestAgentItemsQueryAndActions(t *testing.T) {
 
 		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Fruit", Action: "setValue", Args: []any{"Cherry", "blueberry"}}})
 		if !res.OK || !slices.Equal(value, []string{"cherry", "blueberry"}) || len(res.Changes) != 1 ||
-			res.Changes[0].Source != "agent" || res.Changes[0].Reason != "select" {
+			res.Changes[0].Source != "agent" || res.Changes[0].Reason != "imperative" {
 			t.Fatalf("setValue: %+v value=%v", res, value)
 		}
 		res = bridge.Act(context.Background(), []agent.Step{{Ref: "Fruit", Action: "toggle", Args: []any{"cherry"}}})

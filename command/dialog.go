@@ -47,7 +47,9 @@ type Dialog struct {
 	NoShortcut bool
 	// NoCloseOnSelect keeps the dialog open after running a command.
 	NoCloseOnSelect bool
-	Children        []core.Node
+	// Controller, when set, opens and closes the dialog from outside.
+	Controller *dialog.Controller
+	Children   []core.Node
 }
 
 // Render implements core.Node.
@@ -70,7 +72,7 @@ func (d Dialog) Render(cx *core.Scope) core.Node {
 		opts := behavior.ShortcutOptions{
 			Key:          key,
 			AllowInInput: true,
-			OnTrigger:    func() { dc.open.Set(true, behavior.ReasonTriggerPress) },
+			OnTrigger:    primitive.KeyHandler(cx, func() { dc.open.Set(true, behavior.ReasonKeyboard) }),
 		}
 		if d.Label != "" || d.LabelFunc != nil {
 			opts.Title = primitive.LabelOf(core.View{Label: d.Label, LabelFunc: d.LabelFunc}, "")
@@ -83,6 +85,7 @@ func (d Dialog) Render(cx *core.Scope) core.Node {
 		Open:         dc.open.Get,
 		OnOpenChange: func(open bool, det *primitive.Details) { dc.open.Set(open, det.Reason) },
 		InitialFocus: func() *core.Ref { return dc.input },
+		Controller:   d.Controller,
 		Children:     d.Children,
 	}
 }

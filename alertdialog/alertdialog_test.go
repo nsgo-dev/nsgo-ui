@@ -86,9 +86,9 @@ func TestAlertDialogBlocksBackdropAndFocusesCancel(t *testing.T) {
 		t.Fatal("Escape did not cancel the alert dialog")
 	}
 	want := []string{
-		"open:triggerPress:user", "closed:cancel:user",
-		"open:triggerPress:user", "closed:select:user",
-		"open:triggerPress:user", "closed:cancel:user",
+		"open:triggerPress:touch", "closed:closePress:touch",
+		"open:triggerPress:touch", "closed:select:touch",
+		"open:triggerPress:touch", "closed:escapeKey:keyboard",
 	}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
@@ -140,8 +140,8 @@ func TestAlertDialogAgentDecisions(t *testing.T) {
 		t.Fatalf("agent confirm: shown=%v deleted=%d", h.shown(), h.deleted)
 	}
 	want := []string{
-		"open:programmatic:agent", "closed:cancel:agent",
-		"open:programmatic:agent", "closed:select:agent",
+		"open:imperative:agent", "closed:closePress:agent",
+		"open:imperative:agent", "closed:select:agent",
 	}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)

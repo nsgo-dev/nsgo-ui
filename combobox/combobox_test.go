@@ -155,11 +155,11 @@ func TestSingleFilterKeyboardSelectAndDismiss(t *testing.T) {
 	})
 	app.Settle()
 
-	wantOpens := []string{"inputChange", "select", "triggerPress", "select", "triggerPress", "cancel", "triggerPress", "select", "inputChange"}
+	wantOpens := []string{"inputChange", "itemPress", "triggerPress", "itemPress", "triggerPress", "escapeKey", "triggerPress", "itemPress", "inputChange"}
 	if !slices.Equal(opens, wantOpens) {
 		t.Fatalf("open reasons = %v, want %v", opens, wantOpens)
 	}
-	if inputs[0] != "a:inputChange" || !slices.Contains(inputs, "Apricot:select") {
+	if inputs[0] != "a:inputChange" || !slices.Contains(inputs, "Apricot:itemPress") {
 		t.Fatalf("input changes = %v", inputs)
 	}
 }
@@ -364,7 +364,7 @@ func TestOutsidePressBlurAndDisabled(t *testing.T) {
 	if !app.Find("id:input").Props.Disabled || !app.Find("id:trigger").Props.Disabled {
 		t.Fatal("parts should be disabled with the root")
 	}
-	if want := []string{"inputChange", "pressOutside", "triggerPress", "focus"}; !slices.Equal(opens, want) {
+	if want := []string{"inputChange", "outsidePress", "triggerPress", "focusOut"}; !slices.Equal(opens, want) {
 		t.Fatalf("open reasons = %v, want %v", opens, want)
 	}
 }

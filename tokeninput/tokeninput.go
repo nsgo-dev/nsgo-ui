@@ -48,6 +48,10 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
+// ReasonDelimiter is the reason of tokens committed as a delimiter is typed
+// or pasted after them; Enter commits with behavior.ReasonKeyboard.
+var ReasonDelimiter = behavior.NewReason("delimiter")
+
 var (
 	rootKey = core.NewKey[*root]("nsgo-ui/tokeninput.root", nil)
 	rowKey  = core.NewKey[*row]("nsgo-ui/tokeninput.row", nil)
@@ -66,6 +70,14 @@ type Root struct {
 	DefaultValue []string
 	// OnValueChange runs before each change; Details.Cancel keeps the list.
 	OnValueChange func(value []string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value []string, details *primitive.Details)
+	// Controller, when set, reads and sets the tokens from outside.
+	Controller *primitive.StateController[[]string]
+	// ReadOnly keeps the input focusable but stops a person or an agent
+	// from adding or removing tokens.
+	ReadOnly func() bool
 	// Delimiters commit the text typed before them as a token; a comma when
 	// nil. Enter always commits.
 	Delimiters []rune
@@ -127,6 +139,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		LabelFunc: t.View.LabelFunc,
 		Ref:       primitive.RefOr(t.View.Ref),
 		Disabled:  t.View.Disabled,
+		ReadOnly:  t.ReadOnly,
 	})
 	r := &root{
 		cx:       cx,
@@ -141,9 +154,12 @@ func (t Root) Render(cx *core.Scope) core.Node {
 			Value:    t.Value,
 			Default:  slices.Clone(t.DefaultValue),
 			Disabled: comp.Disabled,
+			ReadOnly: comp.ReadOnly,
 			OnChange: t.OnValueChange,
+			OnCommit: t.OnValueCommit,
 		}, slices.Equal[[]string]),
 	}
+	t.Controller.Attach(cx, r.state)
 	rootKey.Provide(cx, r)
 	// A selection past the end, after the list shrank, goes back to the
 	// Input.
@@ -178,7 +194,7 @@ func (r *root) register() {
 			}
 			next = append(next, tok)
 		}
-		return next, r.apply(next, behavior.ReasonInputChange)
+		return next, r.apply(next, behavior.ReasonImperative)
 	})
 	r.comp.Action("add", func(args []any) (any, error) {
 		list, err := primitive.ArgStrings(args, "add")
@@ -196,7 +212,7 @@ func (r *root) register() {
 			}
 			next = append(next, tok)
 		}
-		return next, r.apply(next, behavior.ReasonInputChange)
+		return next, r.apply(next, behavior.ReasonImperative)
 	})
 	r.comp.Action("remove", func(args []any) (any, error) {
 		list, err := primitive.ArgStrings(args, "remove")
@@ -214,10 +230,10 @@ func (r *root) register() {
 			}
 			next = slices.Delete(next, i, i+1)
 		}
-		return next, r.apply(next, behavior.ReasonInputChange)
+		return next, r.apply(next, behavior.ReasonImperative)
 	})
 	r.comp.Action("clear", func([]any) (any, error) {
-		return []string{}, r.apply([]string{}, behavior.ReasonInputChange)
+		return []string{}, r.apply([]string{}, behavior.ReasonImperative)
 	})
 }
 
@@ -241,8 +257,8 @@ func (r *root) apply(next []string, reason behavior.Reason) error {
 	if r.state.Set(next, reason) || slices.Equal(r.state.Peek(), next) {
 		return nil
 	}
-	if core.Untracked(r.cx, r.comp.Disabled) {
-		return fmt.Errorf("%s %q is disabled", r.comp.Kind(), r.comp.Label())
+	if err := primitive.Blocked(r.comp, r.state, reason); err != nil {
+		return err
 	}
 	return primitive.ErrCanceled
 }
@@ -297,6 +313,9 @@ func (r *root) typed(text string, reason behavior.Reason) {
 		tail = strings.TrimLeft(parts[len(parts)-1], " ")
 		parts = parts[:len(parts)-1]
 	}
+	if reason == behavior.ReasonInputChange {
+		reason = ReasonDelimiter
+	}
 	r.draft.Set(r.joined(r.commit(parts, reason), tail))
 }
 
@@ -341,7 +360,7 @@ func (r *root) backspace() {
 // keys binds token navigation while the Input has the focus.
 func (r *root) keys() core.Node {
 	bind := func(cx *core.Scope, key string, fn func()) {
-		cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, fn)
+		cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, primitive.KeyHandler(cx, fn))
 	}
 	return core.Show{
 		When: func() bool { return r.focused.Get() && !r.comp.Disabled() },
@@ -406,6 +425,7 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	p := primitive.Part{
 		Ref:      r.inputRef,
 		Disabled: r.comp.Disabled,
+		ReadOnly: r.comp.ReadOnly,
 		OnFocus:  func() { r.focused.Set(true) },
 		OnBlur: func() {
 			r.focused.Set(false)
@@ -480,7 +500,8 @@ func (t Token) Render(cx *core.Scope) core.Node {
 	selected := func() bool { return r.selected.Get() == w.index() }
 	own := primitive.LabelOf(t.View, "")
 	return primitive.Part{
-		Role: core.RoleOption,
+		Scope: cx,
+		Role:  core.RoleOption,
 		LabelFunc: func() string {
 			if l := own(); l != "" {
 				return l
@@ -517,11 +538,12 @@ type Remove struct {
 func (b Remove) Render(cx *core.Scope) core.Node {
 	r, w := useRow(cx, "Remove")
 	return primitive.Part{
+		Scope:    cx,
 		Role:     core.RoleButton,
-		Disabled: r.comp.Disabled,
+		Disabled: primitive.Any(r.comp.Disabled, r.comp.ReadOnly),
 		NoFocus:  true,
 		OnPress: func(core.PressEvent) {
-			r.removeAt(w.index(), -1, behavior.ReasonTriggerPress)
+			r.removeAt(w.index(), -1, behavior.ReasonClosePress)
 		},
 	}.Bind(b.View)
 }

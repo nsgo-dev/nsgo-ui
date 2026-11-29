@@ -141,8 +141,8 @@ type DragDropOptions[K comparable] struct {
 	// OnDrop commits a drop that moves an item. Dropping an item on its own
 	// place ends the drag without it.
 	OnDrop func(Drop[K])
-	// OnCancel runs when a drag ends without a drop, for ReasonCancel
-	// (Escape), ReasonFocus (Tab or the focus leaving the item) or
+	// OnCancel runs when a drag ends without a drop, for ReasonEscapeKey
+	// (Escape), ReasonFocusOut (Tab or the focus leaving the item) or
 	// ReasonDrag (a pointer released over no target).
 	OnCancel func(key K, reason Reason)
 }
@@ -270,11 +270,12 @@ func (d *DragDrop[K]) TargetAt(key K) DropPosition {
 // keyboard drags.
 func (d *DragDrop[K]) Offset() core.Point { return d.offset.Get() }
 
-// Cancel ends the active drag without dropping it, for reason (ReasonCancel
-// when zero), as Escape does. It reports whether a drag was active.
+// Cancel ends the active drag without dropping it, for reason
+// (ReasonImperative when zero), as Escape does. It reports whether a drag was
+// active.
 func (d *DragDrop[K]) Cancel(reason Reason) bool {
 	if reason == 0 {
-		reason = ReasonCancel
+		reason = ReasonImperative
 	}
 	return d.cancel(reason)
 }
@@ -314,7 +315,7 @@ func (d *DragDrop[K]) Bind(cx *core.Scope, v core.View, item DragItem[K]) core.V
 	onBlur := v.OnBlur
 	v.OnBlur = func() {
 		if s := d.session.GetUntracked(); s != nil && !s.pointer && s.key == e.key {
-			d.cancel(ReasonFocus)
+			d.cancel(ReasonFocusOut)
 		}
 		if onBlur != nil {
 			onBlur()
@@ -364,7 +365,7 @@ func (d *DragDrop[K]) Keys() core.Node {
 	return core.Show{
 		When: func() bool { s := d.session.Get(); return s != nil && s.pointer },
 		Then: func(cx *core.Scope) core.Node {
-			cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, func() { d.cancel(ReasonCancel) })
+			cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, func() { d.cancel(ReasonEscapeKey) })
 			return nil
 		},
 	}
@@ -478,7 +479,7 @@ func (d *DragDrop[K]) key(e *dragEntry[K], ev core.KeyEvent) bool {
 	}
 	if s.pointer {
 		if ev.Key == "escape" {
-			d.cancel(ReasonCancel)
+			d.cancel(ReasonEscapeKey)
 			return true
 		}
 		return false
@@ -496,9 +497,9 @@ func (d *DragDrop[K]) key(e *dragEntry[K], ev core.KeyEvent) bool {
 			d.drop(ReasonKeyboard)
 		}
 	case "escape":
-		d.cancel(ReasonCancel)
+		d.cancel(ReasonEscapeKey)
 	case "tab":
-		d.cancel(ReasonFocus)
+		d.cancel(ReasonFocusOut)
 		return false
 	case prev:
 		d.step(s, s.index-1)

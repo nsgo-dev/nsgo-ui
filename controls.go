@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
@@ -109,7 +110,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	}
 	origOnChange := uiIn.OnChange
 	var refID string
-	apply := func(next, reason string) {
+	apply := func(next string, reason behavior.Reason) {
 		prev := curVal()
 		if uiIn.Value == nil {
 			own.Set(next)
@@ -124,11 +125,12 @@ func (in Input) Render(cx *core.Scope) core.Node {
 			Key:    "value",
 			Before: prev,
 			After:  next,
-			Reason: reason,
+			Reason: reason.String(),
+			Source: primitive.NewDetails(cx, reason).Source,
 		})
 	}
 	uiIn.OnChange = func(v string) {
-		apply(v, "input")
+		apply(v, behavior.ReasonInputChange)
 	}
 	if uiIn.Value == nil {
 		uiIn.Value = own.Get
@@ -157,11 +159,11 @@ func (in Input) Render(cx *core.Scope) core.Node {
 				if err != nil {
 					return nil, err
 				}
-				apply(next, "setValue")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 			"clear": func(_ []any) (any, error) {
-				apply("", "clear")
+				apply("", behavior.ReasonImperative)
 				return "", nil
 			},
 			"submit": func(_ []any) (any, error) {
@@ -200,7 +202,7 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
-	apply := func(next bool, reason string) {
+	apply := func(next bool, reason behavior.Reason) {
 		prev := is(us.Checked)
 		if origOnChange != nil {
 			origOnChange(next)
@@ -212,10 +214,11 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 			Key:    "checked",
 			Before: prev,
 			After:  next,
-			Reason: reason,
+			Reason: reason.String(),
+			Source: primitive.NewDetails(cx, reason).Source,
 		})
 	}
-	us.OnChange = func(v bool) { apply(v, "press") }
+	us.OnChange = func(v bool) { apply(v, behavior.ReasonTriggerPress) }
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "switch",
 		Ref:      us.Ref,
@@ -230,12 +233,12 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 				if err != nil {
 					return nil, err
 				}
-				apply(next, "setChecked")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 			"toggle": func(_ []any) (any, error) {
 				next := !is(us.Checked)
-				apply(next, "toggle")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 		},
@@ -275,7 +278,7 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 	uc.Invalid = field.AnyInvalid(uc.Invalid)
 	origOnChange := uc.OnChange
 	var refID string
-	apply := func(next bool, reason string) {
+	apply := func(next bool, reason behavior.Reason) {
 		prev := is(uc.Checked)
 		if origOnChange != nil {
 			origOnChange(next)
@@ -287,10 +290,11 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 			Key:    "checked",
 			Before: prev,
 			After:  next,
-			Reason: reason,
+			Reason: reason.String(),
+			Source: primitive.NewDetails(cx, reason).Source,
 		})
 	}
-	uc.OnChange = func(v bool) { apply(v, "press") }
+	uc.OnChange = func(v bool) { apply(v, behavior.ReasonTriggerPress) }
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "checkbox",
 		Ref:      uc.Ref,
@@ -305,12 +309,12 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 				if err != nil {
 					return nil, err
 				}
-				apply(next, "setChecked")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 			"toggle": func(_ []any) (any, error) {
 				next := !is(uc.Checked)
-				apply(next, "toggle")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 		},
@@ -362,7 +366,7 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
-	apply := func(next T, reason string) {
+	apply := func(next T, reason behavior.Reason) {
 		var prev any
 		if us.Value != nil {
 			prev = core.Untracked(cx, us.Value)
@@ -377,10 +381,11 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 			Key:    "value",
 			Before: prev,
 			After:  next,
-			Reason: reason,
+			Reason: reason.String(),
+			Source: primitive.NewDetails(cx, reason).Source,
 		})
 	}
-	us.OnChange = func(v T) { apply(v, "select") }
+	us.OnChange = func(v T) { apply(v, behavior.ReasonItemPress) }
 	actions := map[string]agent.ActionFunc{
 		"setValue": func(args []any) (any, error) {
 			want, err := primitive.ArgString(args, "setValue")
@@ -395,7 +400,7 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 					if is(o.Disabled) {
 						return nil, fmt.Errorf("option %q is disabled", ol)
 					}
-					apply(o.Value, "setValue")
+					apply(o.Value, behavior.ReasonImperative)
 					return valStr, nil
 				}
 			}
@@ -497,7 +502,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
-	apply := func(next float64, reason string) {
+	apply := func(next float64, reason behavior.Reason) {
 		var prev float64
 		if us.Value != nil {
 			prev = core.Untracked(cx, us.Value)
@@ -513,10 +518,11 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 			Key:    "value",
 			Before: prev,
 			After:  next,
-			Reason: reason,
+			Reason: reason.String(),
+			Source: primitive.NewDetails(cx, reason).Source,
 		})
 	}
-	us.OnChange = func(v float64) { apply(v, "drag") }
+	us.OnChange = func(v float64) { apply(v, behavior.ReasonDrag) }
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "slider",
 		Ref:      us.ThumbRef,
@@ -536,7 +542,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 				if err != nil {
 					return nil, err
 				}
-				apply(v, "setValue")
+				apply(v, behavior.ReasonImperative)
 				return clamp(v), nil
 			},
 			"increment": func(_ []any) (any, error) {
@@ -546,7 +552,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 					cur = core.Untracked(cx, us.Value)
 				}
 				next := clamp(cur + step)
-				apply(next, "increment")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 			"decrement": func(_ []any) (any, error) {
@@ -556,7 +562,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 					cur = core.Untracked(cx, us.Value)
 				}
 				next := clamp(cur - step)
-				apply(next, "decrement")
+				apply(next, behavior.ReasonImperative)
 				return next, nil
 			},
 		},

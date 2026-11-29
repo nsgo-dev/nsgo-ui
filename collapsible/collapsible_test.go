@@ -49,7 +49,7 @@ func TestUncontrolledPressAndDisabled(t *testing.T) {
 	if trig := app.Find("id:trigger"); !trig.Props.Disabled || !trig.Props.Expanded {
 		t.Fatalf("disabled trigger props = %+v", trig.Props)
 	}
-	if want := []string{"triggerPress:user", "triggerPress:user", "triggerPress:user"}; !slices.Equal(seen, want) {
+	if want := []string{"triggerPress:touch", "triggerPress:touch", "triggerPress:touch"}; !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}
 }
@@ -169,7 +169,7 @@ func TestAgentActionsAndReveals(t *testing.T) {
 			opened = append(opened, c.Label+":"+c.Reason+":"+c.Source)
 		}
 	}
-	if want := []string{"Advanced:triggerPress:agent", "Advanced:triggerPress:agent", "Advanced:focus:agent", "Network:focus:agent"}; !slices.Equal(opened, want) {
+	if want := []string{"Advanced:imperative:agent", "Advanced:imperative:agent", "Advanced:imperative:agent", "Network:imperative:agent"}; !slices.Equal(opened, want) {
 		t.Fatalf("opened = %v, want %v", opened, want)
 	}
 }

@@ -88,7 +88,7 @@ func TestTooltipHoverDelays(t *testing.T) {
 	if h.shown("bold-tip") {
 		t.Fatal("tooltip did not close after leaving")
 	}
-	want := []string{"open:hover:user", "closed:hover:user"}
+	want := []string{"open:hover:mouse", "closed:hover:mouse"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -120,7 +120,7 @@ func TestTooltipFocusPressAndEscape(t *testing.T) {
 	if h.shown("bold-tip") {
 		t.Fatal("the tooltip reopened while the pointer stayed after a press")
 	}
-	want := []string{"open:focus:user", "closed:cancel:user", "open:hover:user", "closed:triggerPress:user"}
+	want := []string{"open:focus:keyboard", "closed:escapeKey:keyboard", "open:hover:mouse", "closed:triggerPress:mouse"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -174,7 +174,7 @@ func TestTooltipInsideDialogClosesFirstOnEscape(t *testing.T) {
 func TestTooltipPattern(t *testing.T) {
 	h := start(t, func(h *harness) core.Node { return h.tip("bold") })
 	contract.CheckPattern(t, h.app, contract.PatternTooltip, contract.PatternOptions{Trigger: "label:bold", Content: "id:bold-tip"})
-	want := []string{"open:hover:user", "closed:hover:user", "open:focus:user", "closed:cancel:user"}
+	want := []string{"open:hover:mouse", "closed:hover:mouse", "open:focus:keyboard", "closed:escapeKey:keyboard"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}

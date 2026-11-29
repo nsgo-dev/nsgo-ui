@@ -152,7 +152,7 @@ func TestTabsControlledCancelAndManual(t *testing.T) {
 	if !app.Find("id:t-c").Props.Selected {
 		t.Fatal("controlled value not reflected")
 	}
-	want := []string{"b:select:user", "c:select:user"}
+	want := []string{"b:itemPress:touch", "c:itemPress:touch"}
 	if !slices.Equal(details, want) {
 		t.Fatalf("details = %v, want %v", details, want)
 	}
@@ -184,7 +184,7 @@ func TestTabsVerticalAutomaticAndDisabledRoot(t *testing.T) {
 	if !app.Find("id:t-b").Focused || !app.Find("id:t-b").Props.Selected {
 		t.Fatal("Down should focus and select the next tab")
 	}
-	if !slices.Equal(reasons, []behavior.Reason{behavior.ReasonFocus}) {
+	if !slices.Equal(reasons, []behavior.Reason{behavior.ReasonListNavigation}) {
 		t.Fatalf("reasons = %v", reasons)
 	}
 	app.Post(func() { disabled.Set(true) })

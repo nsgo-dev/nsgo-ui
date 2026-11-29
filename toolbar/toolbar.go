@@ -37,6 +37,9 @@ type Root struct {
 	View core.View
 	// Orientation picks the arrow keys that move between items.
 	Orientation primitive.Orientation
+	// FocusableWhenDisabled keeps disabled items reachable with the arrow
+	// keys, as toolbars commonly do; pressing them still does nothing.
+	FocusableWhenDisabled bool
 }
 
 // Render implements core.Node.
@@ -50,6 +53,8 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleToolbar,
 		Disabled:  v.Disabled,
+
+		FocusableWhenDisabled: t.FocusableWhenDisabled,
 	})
 	comp.SetState(func() map[string]any {
 		return map[string]any{"orientation": t.Orientation.String()}
@@ -81,14 +86,21 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	if r == nil {
 		panic("toolbar.Item must be rendered inside toolbar.Root")
 	}
-	v := primitive.Part{Role: core.RoleButton, Disabled: r.comp.Disabled}.Bind(it.View)
+	disabled := primitive.Any(r.comp.Disabled, it.View.Disabled)
+	v := primitive.Part{
+		Scope:    cx,
+		Role:     core.RoleButton,
+		Disabled: r.comp.Disabled,
+
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
+	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{Disabled: v.Disabled})
 	if press := v.OnPress; press != nil {
 		c := primitive.New(cx, primitive.Spec{
 			Kind:      "button",
 			LabelFunc: primitive.LabelOf(it.View, ""),
 			Ref:       v.Ref,
-			Disabled:  v.Disabled,
+			Disabled:  disabled,
 		})
 		c.Action("press", func([]any) (any, error) {
 			press(core.PressEvent{})

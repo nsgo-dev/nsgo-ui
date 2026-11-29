@@ -152,7 +152,7 @@ func TestSegmentedVerticalControlledCancel(t *testing.T) {
 	if app.Enabled("id:list") || app.Enabled("id:table") {
 		t.Fatal("disabled root must disable its segments")
 	}
-	if want := []string{"board:focus", "list:select"}; !slices.Equal(seen, want) {
+	if want := []string{"board:listNavigation", "list:itemPress"}; !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}
 }

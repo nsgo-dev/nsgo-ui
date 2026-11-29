@@ -75,9 +75,23 @@ type Root struct {
 	Label     string
 	LabelFunc func() string
 	// NoWrap stops Up and Down at the first and last items.
-	NoWrap   bool
-	Children []core.Node
+	NoWrap bool
+	// Controller, when set, opens and closes the menu from outside.
+	Controller *Controller
+	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
+	FocusableWhenDisabled bool
+	Children              []core.Node
 }
+
+// Controller opens the menu from outside with a payload and hears how it
+// closed: pass one from NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a menu opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (m Root) Render(cx *core.Scope) core.Node {
@@ -94,6 +108,9 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		DefaultOpen:  m.DefaultOpen,
 		OnOpenChange: m.OnOpenChange,
 		InitialFocus: r.initialFocus,
+		Controller:   m.Controller,
+
+		FocusableWhenDisabled: m.FocusableWhenDisabled,
 	})
 	comp := r.Component()
 	comp.SetItems(r.agentItems)
@@ -106,7 +123,7 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		r.activate(cx, it)
+		r.activate(cx, it, behavior.ReasonImperative)
 		return it.value, nil
 	})
 	rootKey.Provide(cx, r)
@@ -175,21 +192,24 @@ func (r *root) find(want string) (*item, error) {
 	return items[idx], nil
 }
 
-// activate runs the item's OnSelect and the Root's, then closes the menu unless
-// one of them canceled.
-func (r *root) activate(cx *core.Scope, it *item) {
-	d := primitive.NewDetails(cx, behavior.ReasonSelect)
-	if it.onSelect != nil {
-		it.onSelect(it.value, d)
-	}
-	if !d.Canceled() && r.onSelect != nil {
-		r.onSelect(it.value, d)
-	}
-	if d.Canceled() {
+// activate runs the item's OnSelect and the Root's for reason, then closes
+// the menu unless one of them canceled, returning the item's value to the
+// Controller's Open callbacks.
+func (r *root) activate(cx *core.Scope, it *item, reason behavior.Reason) {
+	var d *primitive.Details
+	if !primitive.Dispatch(cx, reason, func(dd *primitive.Details) {
+		d = dd
+		if it.onSelect != nil {
+			it.onSelect(it.value, d)
+		}
+		if !d.Canceled() && r.onSelect != nil {
+			r.onSelect(it.value, d)
+		}
+	}) {
 		return
 	}
 	r.Component().Emit("activated", nil, it.value, d)
-	r.SetOpen(false, behavior.ReasonSelect)
+	_ = r.CloseWith(it.value, reason)
 }
 
 // seek moves focus to the next enabled item whose label starts with
@@ -204,8 +224,14 @@ func (r *root) seek(ch string, from *item) bool {
 }
 
 // Trigger is the button that opens and closes the menu and anchors its
-// Content. Place it before Content.
-type Trigger struct{ View core.View }
+// Content; place it before Content. Several triggers can share one menu,
+// each opening it with its own Payload, which the items read from
+// Controller.Payload.
+type Trigger struct {
+	View core.View
+	// Payload is what the menu opens with; comparable values only.
+	Payload any
+}
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
@@ -227,7 +253,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 			return false
 		},
 	}.Bind(t.View)
-	return r.Trigger(v)
+	return r.TriggerWith(cx, v, t.Payload)
 }
 
 // Content is the menu's list, laid in an overlay beside the trigger. It
@@ -246,14 +272,17 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	r := use(cx)
 	v := c.View
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
-	return r.Layer(core.Overlay{
-		Anchor:        r.TriggerRef(),
-		AnchorContent: true,
-		Placement:     c.Placement,
-		Align:         c.Align,
-		Offset:        c.Offset,
-		Margin:        c.Margin,
-		Children:      []core.Node{r.Panel(cx, v, core.RoleMenu)},
+	// The content follows the trigger that opened it.
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		return r.Layer(core.Overlay{
+			Anchor:        r.AnchorRef(),
+			AnchorContent: true,
+			Placement:     c.Placement,
+			Align:         c.Align,
+			Offset:        c.Offset,
+			Margin:        c.Margin,
+			Children:      []core.Node{r.Panel(cx, v, core.RoleMenu)},
+		})
 	})
 }
 
@@ -281,9 +310,10 @@ func (i Item) Render(cx *core.Scope) core.Node {
 	cx.Cleanup(func() { r.items = slices.DeleteFunc(r.items, func(e *item) bool { return e == it }) })
 
 	v = primitive.Part{
+		Scope:     cx,
 		Role:      core.RoleMenuItem,
 		LabelFunc: it.label,
-		OnPress:   func(core.PressEvent) { r.activate(cx, it) },
+		OnPress:   func(core.PressEvent) { r.activate(cx, it, behavior.ReasonItemPress) },
 		OnKeyDown: func(ev core.KeyEvent) bool {
 			ch, ok := behavior.IsTypeaheadKey(ev)
 			return ok && r.seek(ch, it)

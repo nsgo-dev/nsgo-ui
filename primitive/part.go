@@ -1,6 +1,9 @@
 package primitive
 
-import "github.com/nsgo-dev/nsgo/core"
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
+)
 
 // Part is what a component contributes to one of its parts (root, trigger,
 // panel, item, ...). Bind merges it into the core.View a caller supplies:
@@ -19,7 +22,16 @@ import "github.com/nsgo-dev/nsgo/core"
 //   - OnPress, OnFocus and OnBlur run the part's handler and then the
 //     caller's. OnKeyDown runs the caller's first; when it consumes the key
 //     the part's is skipped.
+//   - With Scope set, the press and key handlers run under the device that
+//     made the event (TrackInput), so every change they request reports it
+//     in Details.Source.
+//   - ReadOnly adds the "readonly" data state; FocusableWhenDisabled keeps a
+//     disabled part a Tab stop.
 type Part struct {
+	// Scope is the scope rendering the part. When set, Bind runs the part's
+	// and the caller's press and key handlers under their input source
+	// (TrackInput).
+	Scope       *core.Scope
 	Ref         *core.Ref
 	Role        core.Role
 	Label       string
@@ -47,10 +59,17 @@ type Part struct {
 	// PartStates styles the part in states it does not report, such as a
 	// highlighted option.
 	PartStates func() core.PartStates
-	OnPress    func(core.PressEvent)
-	OnKeyDown  func(core.KeyEvent) bool
-	OnFocus    func()
-	OnBlur     func()
+	// ReadOnly reports a part whose value can be focused and read but not
+	// changed; it shows the "readonly" data state (data-readonly: styles).
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps the part a Tab stop while it is disabled,
+	// so the keyboard can reach it and assistive technology reads why it
+	// cannot be used; presses still do nothing.
+	FocusableWhenDisabled bool
+	OnPress               func(core.PressEvent)
+	OnKeyDown             func(core.KeyEvent) bool
+	OnFocus               func()
+	OnBlur                func()
 }
 
 // Bind merges p into v and returns the result.
@@ -88,21 +107,97 @@ func (p Part) Bind(v core.View) core.View {
 	v.ShowsExpanded = v.ShowsExpanded || p.ShowsExpanded
 	v.MultiSelectable = v.MultiSelectable || p.MultiSelectable
 	v.NoFocus = v.NoFocus || p.NoFocus
-	v.PartStates = mergeStates(p.PartStates, v.PartStates)
+	v.PartStates = mergeStates(mergeStates(p.PartStates, readOnlyState(p.ReadOnly)), v.PartStates)
 	v.Disabled = Any(p.Disabled, v.Disabled)
+	if p.FocusableWhenDisabled && v.Disabled != nil {
+		v = focusableWhenDisabled(v)
+	}
 	v.Invalid = Any(p.Invalid, v.Invalid)
 	v.AccessibilityElementsHidden = Any(p.Hidden, v.AccessibilityElementsHidden)
 	v.OnPress = Chain(p.OnPress, v.OnPress)
 	v.OnFocus = Chain0(p.OnFocus, v.OnFocus)
 	v.OnBlur = Chain0(p.OnBlur, v.OnBlur)
 	v.OnKeyDown = FirstKey(v.OnKeyDown, p.OnKeyDown)
+	if p.Scope != nil {
+		v = TrackInput(p.Scope, v)
+	}
+	return v
+}
+
+// TrackInput wraps v's press and key handlers so they run under the device
+// that made the event (agent.WithSource): SourceKeyboard for keys and
+// presses made with Return or Space, SourceMouse or SourceTouch for a
+// pointer, as a mouse button held while it went down tells them apart, and
+// SourceVirtual for an activation no pointer went down for. Every change
+// those handlers request then reports that source in Details.Source, and
+// SourceOf and IsFocusFromKeyboard read what the window saw last. Wrap a
+// part after any behavior that installs press handlers of its own; a press
+// an agent action or application code makes keeps their source.
+func TrackInput(cx *core.Scope, v core.View) core.View {
+	track(cx)
+	if press := v.OnPress; press != nil {
+		v.OnPressDown = Chain(func(core.PressEvent) { pressDown(cx) }, v.OnPressDown)
+		v.OnPress = func(ev core.PressEvent) {
+			withInput(cx, pressSource(cx, ev), func() { press(ev) })
+		}
+	}
+	if long := v.OnLongPress; long != nil {
+		v.OnLongPress = func(ev core.PressEvent) {
+			withInput(cx, pressSource(cx, ev), func() { long(ev) })
+		}
+	}
+	if key := v.OnKeyDown; key != nil {
+		v.OnKeyDown = func(ev core.KeyEvent) (used bool) {
+			withInput(cx, agent.SourceKeyboard, func() { used = key(ev) })
+			return used
+		}
+	}
+	return v
+}
+
+func readOnlyState(readOnly func() bool) func() core.PartStates {
+	if readOnly == nil {
+		return nil
+	}
+	return func() core.PartStates {
+		if readOnly() {
+			return core.PartStates{Data: []string{"readonly"}}
+		}
+		return core.PartStates{}
+	}
+}
+
+// focusableWhenDisabled keeps v a Tab stop while disabled: the view stays
+// enabled for the platform, which would drop a disabled view from the focus
+// order, ignores presses while disabled and shows the disabled state.
+func focusableWhenDisabled(v core.View) core.View {
+	disabled := v.Disabled
+	v.Disabled = nil
+	v.PartStates = mergeStates(v.PartStates, func() core.PartStates {
+		return core.PartStates{Disabled: disabled()}
+	})
+	if focusable := v.Focusable; focusable != nil {
+		v.Focusable = focusable
+	} else if !v.NoFocus {
+		v.Focusable = func() bool { return true }
+	}
+	if press := v.OnPress; press != nil {
+		v.OnPress = func(ev core.PressEvent) {
+			if !disabled() {
+				press(ev)
+			}
+		}
+	}
+	if key := v.OnKeyDown; key != nil {
+		v.OnKeyDown = func(ev core.KeyEvent) bool { return !disabled() && key(ev) }
+	}
 	return v
 }
 
 // BindInput merges p into a core.Input as Bind does into a View: Ref, Role,
 // labels, Description and TestID are defaults, Expanded is the part's,
-// Disabled and Invalid combine with the caller's, and OnFocus and OnBlur run
-// the part's handler first. The View-only fields of p are ignored.
+// Disabled, Invalid and ReadOnly (the input's ReadonlyFunc) combine with the
+// caller's, and OnFocus and OnBlur run the part's handler first. The View-only fields of p are ignored.
 func (p Part) BindInput(in core.Input) core.Input {
 	if in.Ref == nil {
 		in.Ref = p.Ref
@@ -124,6 +219,9 @@ func (p Part) BindInput(in core.Input) core.Input {
 	}
 	in.Disabled = Any(p.Disabled, in.Disabled)
 	in.Invalid = Any(p.Invalid, in.Invalid)
+	if p.ReadOnly != nil && !in.Readonly {
+		in.ReadonlyFunc = Any(p.ReadOnly, in.ReadonlyFunc)
+	}
 	in.OnFocus = Chain0(p.OnFocus, in.OnFocus)
 	in.OnBlur = Chain0(p.OnBlur, in.OnBlur)
 	return in

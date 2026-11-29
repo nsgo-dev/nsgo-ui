@@ -192,7 +192,7 @@ func TestPressTokenAndRemove(t *testing.T) {
 	}
 	app.Press("id:rm-b")
 	h.want(t, "a")
-	if h.reasons[0] != "triggerPress" {
+	if h.reasons[0] != "closePress" {
 		t.Fatalf("reasons %v", h.reasons)
 	}
 }

@@ -6,7 +6,7 @@ const defaultMoveStep core.Points = 10
 
 // MoveEvent is a step of a Move: how far the handle moved since the last
 // step (Delta) and since it started (Offset), for Reason (ReasonDrag for a
-// pointer, ReasonKeyboard for the arrow keys, ReasonCancel when Escape puts a
+// pointer, ReasonKeyboard for the arrow keys, ReasonEscapeKey when Escape puts a
 // pointer move back).
 type MoveEvent struct {
 	Delta  core.Point
@@ -131,7 +131,7 @@ func (m *Move) Cancel() bool {
 	off := m.offset.GetUntracked()
 	m.reset()
 	if m.opts.OnCancel != nil {
-		m.opts.OnCancel(MoveEvent{Offset: off, Reason: ReasonCancel})
+		m.opts.OnCancel(MoveEvent{Offset: off, Reason: ReasonEscapeKey})
 	}
 	return true
 }
