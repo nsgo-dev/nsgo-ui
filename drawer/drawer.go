@@ -261,10 +261,20 @@ type Close struct {
 	View core.View
 	// ReturnValue is passed to Controller.Open's callback as the drawer
 	// closes.
-	ReturnValue any
+	ReturnValue any // OnAction, when set, runs before the drawer closes, which it does only
+	// once the action succeeds: until then the part is pending (busy,
+	// ignoring presses, still focusable) and the drawer stays open, and a
+	// failure leaves the part in the error state (data-error:) until its
+	// next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
 }
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	return use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue)
+	v, _ := use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
+	return v
 }

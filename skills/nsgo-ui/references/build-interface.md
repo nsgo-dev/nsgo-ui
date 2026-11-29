@@ -4,11 +4,11 @@ Compose screens from the agent-ready wrappers and the headless components. Each 
 
 ## Controls (root package `nsgoui`)
 
-`nsgoui.Button`, `Input`, `Switch`, `Checkbox`, `Select[T]` and `Slider` are the `nsgo/ui` types of the same name (`type Button ui.Button`). They take the same fields (`Label`, `Value`, `OnChange`, `TestID`, ...) and also register with the bridge. Always use these, never bare `ui.*`, for anything an agent should operate.
+`nsgoui.Button`, `Input`, `Switch`, `Checkbox`, `Select[T]` and `Slider` are the `nsgo/ui` types of the same name (`type Input ui.Input`; `Button` is a struct of `ui.Button`'s fields plus `OnAction`). They take the same fields (`Label`, `Value`, `OnChange`, `TestID`, ...) and also register with the bridge. Always use these, never bare `ui.*`, for anything an agent should operate.
 
 | Wrapper | Agent kind | State | Actions |
 | --- | --- | --- | --- |
-| `Button` | `button` | — | `press` |
+| `Button` | `button` | `busy`; `pending`, `error` with `OnAction` | `press` |
 | `Input` | `input` (Secret when `Masked`) | `value` | `setValue`, `clear`, `submit` |
 | `Switch`, `Checkbox` | `switch`, `checkbox` | `checked` | `setChecked`, `toggle` |
 | `Select[T]` | `select` | `value`, options as items | `setValue` (`clear` with `OnClear`) |
@@ -28,12 +28,12 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `toolbar` | `Root` > `Item` | `Orientation` | its label becomes a section; an `Item` with `OnPress` is a `button` |
 | `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool` | `open` / `setOpen`, `open`, `close`, `toggle` |
 | `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
-| `dialog` | `Root` > `Trigger`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `InitialFocus` | overlay |
-| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog`, plus `Confirm string` | overlay plus `cancel`, `confirm` (presses `Action`) |
-| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog`, plus `NoCloseOnSwipe` | overlay |
+| `dialog` | `Root` > `Trigger`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `InitialFocus` | overlay; `pending`, `error` of a slow `Close` |
+| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog`, plus `Confirm string` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel` or `Action` |
+| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog`, plus `NoCloseOnSwipe` | as `dialog` |
 | `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Placement}` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
 | `hovercard` | `Root` > `Trigger`, `Content{Placement}` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
-| `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action` / `act`, `dismiss` |
+| `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action`, `pending`, `error` / `act`, `dismiss` |
 | `popover` | `Root` > `Trigger`, `Content{Placement}` > `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
 | `menu` | `Root` > `Trigger`, `Content` > `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap` | overlay, items plus `activate` (value or label) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
@@ -199,10 +199,35 @@ func Files(cx *core.Scope, deleted *[]string) core.Node {
 }
 ```
 
+## Slow actions
+
+Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel` and `Action`, and `toast.MessageAction` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
+
+```go
+// Rename is a dialog whose Save closes it only once save succeeds, and a
+// Sync button whose work runs in the background.
+func Rename(cx *core.Scope, save func(done func(error)), sync func() error) core.Node {
+	return core.View{Style: core.Style{Gap: 8, Width: core.Pt(400), Height: core.Pt(300)}, Children: []core.Node{
+		nsgoui.Button{TestID: "sync", Text: "Sync", PendingAnnouncement: "Syncing",
+			OnAction: primitive.Go(sync)}, // runs off the UI goroutine
+		dialog.Root{Label: "Rename", Children: []core.Node{
+			dialog.Trigger{View: core.View{TestID: "rename", Children: text("Rename")}},
+			dialog.Content{View: core.View{TestID: "rename-panel", Children: []core.Node{
+				dialog.Title{View: core.View{Children: text("Rename file")}},
+				// Pending until save calls done; an error keeps the dialog open.
+				dialog.Close{ReturnValue: "saved", View: core.View{TestID: "save", Class: "data-error:text-red-600", Children: text("Save")},
+					OnAction: func(_ *primitive.Details, done func(error)) { save(done) }},
+				dialog.Close{View: core.View{Children: text("Cancel")}},
+			}}},
+		}},
+	}}
+}
+```
+
 ## Traps
 
 - `field.Root` takes `Label`, `Disabled`, ... as its own fields, not on `View`: its element is not the control they name. Put `field.Label{}` before the control. Empty `Label`, `Description` and `Error` parts render Root's text.
-- An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes.
+- An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes; give a decision that finishes later as `Action.OnAction`.
 - `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open. Item and Group labels come from their `View`.
 - `listbox` and `combobox` values are `[]K` even for a single selection. Give `Format` when `fmt.Sprint(key)` is not a good name for agents.
 - `tree.OnMove` reports `Move{Key, Target, Parent, HasParent, Index}` and the app moves its data; the Index counts the new parent's other children. With `OnMove` set, Space on an item picks it up for a keyboard drag, so a multiple tree toggles with Enter. Give each `Item` a `View.Label`: its children are inside it.

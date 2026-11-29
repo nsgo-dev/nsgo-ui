@@ -24,6 +24,7 @@
 package toast
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -71,7 +72,10 @@ type Toaster struct {
 }
 
 type region struct {
-	m       *Manager
+	cx *core.Scope
+	m  *Manager
+	// actions are the shown toasts' actions, by toast ID.
+	actions map[string]*primitive.Action
 	timers  *timers
 	refs    map[string]*core.Ref
 	swipe   behavior.SwipeDirection
@@ -112,7 +116,7 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 	if duration == 0 {
 		duration = defaultDuration
 	}
-	r := &region{m: m, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{}, swipe: t.SwipeDirections, noSwipe: t.NoSwipe}
+	r := &region{cx: cx, m: m, actions: map[string]*primitive.Action{}, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{}, swipe: t.SwipeDirections, noSwipe: t.NoSwipe}
 	shown := func() []entry {
 		entries := m.entries.Get()
 		return entries[max(0, len(entries)-limit):]
@@ -156,7 +160,7 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		return nil, m.act(id)
+		return r.act(id)
 	})
 	comp.Action("clear", func([]any) (any, error) { m.Clear(); return nil, nil })
 
@@ -193,6 +197,12 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 	v.Children = append(v.Children, core.Each(shown, func(e entry) string { return e.msg.ID },
 		func(cx *core.Scope, e func() entry, _ func() int) core.Node {
 			it := &item{r: r, msg: func() Message { return e().msg }, title: new(core.Ref)}
+			id := core.Untracked(cx, e).msg.ID
+			r.actions[id] = r.newAction(cx, id)
+			cx.Cleanup(func() {
+				delete(r.actions, id)
+				r.timers.pause(hold(id), false)
+			})
 			itemKey.Provide(cx, it)
 			return render(cx, it.msg)
 		}))
@@ -209,6 +219,58 @@ var layer = overlay.Cover.Merge(core.Style{Direction: core.Column, JustifyConten
 type errNoToast string
 
 func (e errNoToast) Error() string { return "no toast " + string(e) }
+
+// newAction is the Action of toast id's message action, owned by cx; it
+// runs the OnAction of the message the toast has as it is pressed.
+func (r *region) newAction(cx *core.Scope, id string) *primitive.Action {
+	var opts primitive.ActionOptions
+	if msg, ok := r.m.Get(id); ok && msg.Action != nil {
+		opts.PendingAnnouncement, opts.NoPendingAnnouncement = msg.Action.PendingAnnouncement, msg.Action.NoPendingAnnouncement
+	}
+	opts.Run = func(d *primitive.Details, done func(error)) {
+		msg, ok := r.m.Get(id)
+		if !ok || msg.Action == nil || msg.Action.OnAction == nil {
+			done(nil)
+			return
+		}
+		msg.Action.OnAction(d, done)
+	}
+	return primitive.NewAction(cx, opts)
+}
+
+// hold is the timers' pause reason while toast id's action runs.
+func hold(id string) string { return "action " + id }
+
+// act presses toast id's action: it runs OnPress, then OnAction, and
+// dismisses the toast with ReasonSelect once that succeeds, holding the
+// timers while it runs. It returns what an agent action returns.
+func (r *region) act(id string) (any, error) {
+	msg, ok := r.m.Get(id)
+	switch {
+	case !ok:
+		return nil, errNoToast(id)
+	case msg.Action == nil:
+		return nil, fmt.Errorf("toast %q has no action", id)
+	}
+	a := r.actions[id]
+	if a == nil {
+		// A toast waiting for room has no part to hold its state.
+		a = r.newAction(r.cx, id)
+	}
+	if a.Pending() {
+		return nil, fmt.Errorf("toast %q: %w", msg.Title, primitive.ErrPending)
+	}
+	if msg.Action.OnPress != nil {
+		msg.Action.OnPress()
+	}
+	r.timers.pause(hold(id), true)
+	return a.Agent(behavior.ReasonSelect, func(d *primitive.Details, err error) {
+		r.timers.pause(hold(id), false)
+		if err == nil && !d.Canceled() {
+			r.m.dismiss(id, behavior.ReasonSelect)
+		}
+	})
+}
 
 // Toast is one toast, a polite status read out as it shows, named by its
 // Title and described by its description. It takes focus, so the Toaster's
@@ -232,13 +294,14 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		st := map[string]any{"description": it.msg().Description}
 		if a := it.msg().Action; a != nil {
 			st["action"] = a.Label
+			it.r.actions[id].State(st)
 		}
 		return st
 	})
 	comp.Action("dismiss", func([]any) (any, error) {
 		return it.r.m.dismiss(id, behavior.ReasonImperative), nil
 	})
-	comp.Action("act", func([]any) (any, error) { return nil, it.r.m.act(id) })
+	comp.Action("act", func([]any) (any, error) { return it.r.act(id) })
 	if v.Focusable == nil {
 		v.Focusable = func() bool { return true }
 	}
@@ -316,7 +379,8 @@ func (d Description) Render(cx *core.Scope) core.Node {
 
 // Action is the button of the toast's action, showing its label unless its
 // View has children of its own: pressing it runs the action and dismisses
-// the toast with ReasonSelect. It renders nothing for a toast without one.
+// the toast with ReasonSelect, once its OnAction succeeds when it has one.
+// It renders nothing for a toast without one.
 type Action struct{ View core.View }
 
 // Render implements core.Node.
@@ -332,12 +396,13 @@ func (a Action) Render(cx *core.Scope) core.Node {
 		When: func() bool { return it.msg().Action != nil },
 		Then: func(*core.Scope) core.Node {
 			v := textOf(a.View, label)
-			return primitive.Part{
+			id := core.Untracked(cx, it.msg).ID
+			return it.r.actions[id].Bind(primitive.Part{
 				Scope:     cx,
 				Role:      core.RoleButton,
 				LabelFunc: label,
-				OnPress:   func(core.PressEvent) { _ = it.r.m.act(core.Untracked(cx, it.msg).ID) },
-			}.Bind(v)
+				OnPress:   func(core.PressEvent) { _, _ = it.r.act(id) },
+			}.Bind(v))
 		},
 	}
 }

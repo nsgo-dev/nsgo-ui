@@ -157,5 +157,6 @@ type Close struct {
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	return use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue)
+	v, _ := use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue, nil)
+	return v
 }

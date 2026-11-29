@@ -15,7 +15,8 @@
 //
 // Agents see an "alertdialog" component with an "open" state and the
 // "setOpen", "open", "close", "toggle", "cancel" and "confirm" actions; "confirm" presses the Action
-// part of the open dialog. Set Root.Confirm, or wrap the Root in agent.Confirm, so a person
+// part of the open dialog and "cancel" its Cancel part, waiting with agent.Bridge.ActAsync for an
+// OnAction that finishes later, whose "pending" and "error" states the component reports. Set Root.Confirm, or wrap the Root in agent.Confirm, so a person
 // approves the agent's decision.
 package alertdialog
 
@@ -32,7 +33,9 @@ type root struct {
 	*overlay.Root
 	panel  *core.Ref
 	cancel *core.Ref
-	action func(core.PressEvent)
+	// press and dismiss are the agent presses of the mounted Action and
+	// Cancel parts.
+	press, dismiss func() (any, error)
 	// cancelValue is the Cancel part's ReturnValue, which the agent
 	// "cancel" action returns too.
 	cancelValue any
@@ -113,17 +116,19 @@ func (d Root) Render(cx *core.Scope) core.Node {
 	})
 	comp := r.Component()
 	comp.Action("cancel", func([]any) (any, error) {
+		if r.dismiss != nil && r.Peek() {
+			return r.dismiss()
+		}
 		return nil, r.CloseWith(r.cancelValue, behavior.ReasonClosePress)
 	})
 	comp.Action("confirm", func([]any) (any, error) {
 		switch {
 		case !r.Peek():
 			return nil, errors.New("alertdialog is not open")
-		case r.action == nil:
+		case r.press == nil:
 			return nil, errors.New("alertdialog has no Action part")
 		}
-		r.action(core.PressEvent{})
-		return nil, nil
+		return r.press()
 	})
 	rootKey.Provide(cx, r)
 	return core.Group(d.Children)
@@ -198,6 +203,16 @@ type Cancel struct {
 	View core.View
 	// ReturnValue is passed to Controller.Open's callback as it closes.
 	ReturnValue any
+	// OnAction, when set, runs before the dialog closes, which it does only
+	// once the action succeeds: until then the part is pending (busy,
+	// ignoring presses, still focusable) and the dialog stays open, and a
+	// failure leaves the part in the error state (data-error:) until its
+	// next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
 }
 
 // Render implements core.Node.
@@ -214,23 +229,36 @@ func (c Cancel) Render(cx *core.Scope) core.Node {
 		}
 	})
 	r.cancelValue = c.ReturnValue
-	return r.ClosePart(cx, v, behavior.ReasonClosePress, c.ReturnValue)
+	v, press := r.ClosePart(cx, v, behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
+	r.dismiss = press
+	cx.Cleanup(func() { r.dismiss = nil })
+	return v
 }
 
-// Action is the button that confirms: its own OnPress runs the decision,
-// then the dialog closes with ReasonSelect. The agent "confirm" action
-// presses it.
+// Action is the button that confirms: its own OnPress, or an OnAction that
+// finishes later, runs the decision, then the dialog closes with
+// ReasonSelect. The agent "confirm" action presses it.
 type Action struct {
 	View core.View
 	// ReturnValue is passed to Controller.Open's callback as it closes.
 	ReturnValue any
+	// OnAction, when set, runs before the dialog closes, which it does only
+	// once the action succeeds: until then the part is pending (busy,
+	// ignoring presses, still focusable) and the dialog stays open, and a
+	// failure leaves the part in the error state (data-error:) until its
+	// next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
 }
 
 // Render implements core.Node.
 func (a Action) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	v := r.ClosePart(cx, a.View, behavior.ReasonSelect, a.ReturnValue)
-	r.action = v.OnPress
-	cx.Cleanup(func() { r.action = nil })
+	v, press := r.ClosePart(cx, a.View, behavior.ReasonSelect, a.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: a.OnAction, PendingAnnouncement: a.PendingAnnouncement, NoPendingAnnouncement: a.NoPendingAnnouncement}))
+	r.press = press
+	cx.Cleanup(func() { r.press = nil })
 	return v
 }

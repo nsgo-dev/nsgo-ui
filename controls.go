@@ -16,12 +16,58 @@ import (
 
 func is(fn func() bool) bool { return fn != nil && fn() }
 
-// Button wraps ui.Button and registers a semantic "button" entry with "press".
-type Button ui.Button
+// Button wraps ui.Button, with the same fields, and registers a semantic
+// "button" entry with "press". OnAction gives it an action that finishes
+// later (primitive.AsyncAction): until it does the button is busy, ignores
+// presses and stays focusable, screen readers hear PendingAnnouncement
+// ("Loading") after about a second, and a failure leaves the "error" state
+// agents read until the next press.
+type Button struct {
+	Ref        *core.Ref
+	LabelledBy []*core.Ref
+	Text       string
+	TextFunc   func() string
+	TextStyle  core.Style
+	Variant    ui.ButtonVariant
+	Color      func() core.Color
+	Icon       func() *core.SVG
+	Label      string
+	LabelFunc  func() string
+	Disabled   func() bool
+	// Busy shows the button busy as ui.Button's does; it is busy while
+	// OnAction runs too.
+	Busy          func() bool
+	BusyLabel     string
+	BusyLabelFunc func() string
+	AutoFocus     bool
+	Flex          float32
+	Size          ui.Size
+	Style         core.Style
+	Side          core.Points
+	IconSize      core.Points
+	Tint          func() core.Color
+	TestID        string
+	// OnPress runs on each press the button takes, before OnAction.
+	OnPress func()
+	// OnAction is the button's action when it finishes later, for
+	// ReasonTriggerPress.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
+}
+
+func (b Button) ui() ui.Button {
+	return ui.Button{Ref: b.Ref, LabelledBy: b.LabelledBy, Text: b.Text, TextFunc: b.TextFunc, TextStyle: b.TextStyle,
+		Variant: b.Variant, Color: b.Color, Icon: b.Icon, Label: b.Label, LabelFunc: b.LabelFunc, Disabled: b.Disabled,
+		Busy: b.Busy, BusyLabel: b.BusyLabel, BusyLabelFunc: b.BusyLabelFunc, AutoFocus: b.AutoFocus, Flex: b.Flex,
+		Size: b.Size, Style: b.Style, Side: b.Side, IconSize: b.IconSize, Tint: b.Tint, TestID: b.TestID, OnPress: b.OnPress}
+}
 
 // Render implements core.Node.
 func (b Button) Render(cx *core.Scope) core.Node {
-	ub := ui.Button(b)
+	ub := b.ui()
 	field := primitive.FieldOf(cx)
 	ub.Ref = field.ClaimRef(cx, ub.Ref)
 	label := func() string {
@@ -45,6 +91,34 @@ func (b Button) Render(cx *core.Scope) core.Node {
 	}
 	ub.LabelledBy = field.LabelledBy(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil)
 	ub.Disabled = field.AnyDisabled(ub.Disabled)
+	var act *primitive.Action
+	press := func() (any, error) {
+		if ub.OnPress != nil {
+			ub.OnPress()
+		}
+		return true, nil
+	}
+	if b.OnAction != nil {
+		act = primitive.NewAction(cx, primitive.ActionOptions{Run: b.OnAction,
+			PendingAnnouncement: b.PendingAnnouncement, NoPendingAnnouncement: b.NoPendingAnnouncement})
+		ub.Busy = primitive.Any(act.Pending, ub.Busy)
+		user := b.OnPress
+		press = func() (any, error) {
+			if is(ub.Busy) {
+				return nil, fmt.Errorf("button %q: %w", label(), primitive.ErrPending)
+			}
+			if user != nil {
+				user()
+			}
+			return act.Agent(behavior.ReasonTriggerPress, nil)
+		}
+		ub.OnPress = func() {
+			if user != nil {
+				user()
+			}
+			act.Start(behavior.ReasonTriggerPress, nil)
+		}
+	}
 	agent.Register(cx, agent.Entry{
 		Kind:     "button",
 		Ref:      ub.Ref,
@@ -53,17 +127,12 @@ func (b Button) Render(cx *core.Scope) core.Node {
 		State: func() map[string]any {
 			st := map[string]any{}
 			if ub.Busy != nil {
-				st["busy"] = ub.Busy()
+				st["busy"] = core.Untracked(cx, ub.Busy)
 			}
-			return field.State(st)
+			return field.State(act.State(st))
 		},
 		Actions: map[string]agent.ActionFunc{
-			"press": func(_ []any) (any, error) {
-				if ub.OnPress != nil {
-					ub.OnPress()
-				}
-				return true, nil
-			},
+			"press": func(_ []any) (any, error) { return press() },
 		},
 	})
 	return ub

@@ -114,6 +114,23 @@ func (c *console) act(label string, steps []agent.Step) agent.ActResult {
 	return res
 }
 
+// actAsync is act for steps whose actions finish later: it waits for each
+// before the next and reports the result once the last finishes.
+func (c *console) actAsync(label string, steps []agent.Step) {
+	c.status.Set(label + ": running…")
+	c.bridge.ActAsync(context.Background(), steps, func(res agent.ActResult) {
+		switch {
+		case res.OK:
+			c.status.Set(fmt.Sprintf("%s: ok (%d changes)", label, len(res.Changes)))
+		case res.Error != nil:
+			c.status.Set(fmt.Sprintf("%s: %s — %s", label, res.Error.Code, res.Error.Message))
+		}
+		c.result.Set(pretty(res))
+		c.refreshSnapshot()
+	})
+	c.cx.Post(c.refreshSnapshot)
+}
+
 func (c *console) query(q agent.QueryParams) {
 	res := c.bridge.Query(q)
 	if res.Error != "" {
@@ -220,6 +237,9 @@ func (c *console) scenarios() []scenario {
 		}},
 		{"scenario-channel", "Switch channel", ui.ButtonOutline, func() {
 			c.act("Switch channel", []agent.Step{{Ref: "Release channel", Action: "setValue", Args: []any{"Nightly"}}})
+		}},
+		{"scenario-publish", "Publish release", ui.ButtonOutline, func() {
+			c.actAsync("Publish release", []agent.Step{{Ref: "Release > Publish release", Action: "press"}})
 		}},
 		{"scenario-hidden", "Try hidden", ui.ButtonOutline, func() {
 			c.act("Try hidden", []agent.Step{{Ref: "Copy recovery code", Action: "press"}})
