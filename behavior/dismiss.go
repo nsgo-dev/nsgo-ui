@@ -596,7 +596,7 @@ type DismissOptions struct {
 	// InitialFocus optionally returns the Ref to focus when the layer opens.
 	InitialFocus func() *core.Ref
 	// ReturnFocus optionally overrides where focus returns on close (except for
-	// ReasonPressOutside). Defaults to Trigger, then the element focused before
+	// ReasonOutsidePress). Defaults to Trigger, then the element focused before
 	// opening.
 	ReturnFocus func() *core.Ref
 	// Trigger is the element that opened the layer; counted as inside the layer
@@ -673,10 +673,10 @@ func NewDismiss(cx *core.Scope, opts DismissOptions) *Dismiss {
 		Refs:     refs,
 		Contains: opts.Contains,
 		OnEscape: func() {
-			d.Dismiss(ReasonCancel)
+			d.Dismiss(ReasonEscapeKey)
 		},
 		OnOutsidePress: func(core.Point) {
-			d.Dismiss(ReasonPressOutside)
+			d.Dismiss(ReasonOutsidePress)
 		},
 	})
 
@@ -712,7 +712,7 @@ func NewDismiss(cx *core.Scope, opts DismissOptions) *Dismiss {
 			if reason == 0 && d.popup != nil {
 				reason = d.popup.asked
 			}
-			shouldReturn := reason != ReasonPressOutside && d.shouldReturnFocus()
+			shouldReturn := reason != ReasonOutsidePress && d.shouldReturnFocus()
 			target := d.pickReturnTarget()
 			d.panelFocused = false
 			d.lastInsideFocus = nil
@@ -761,11 +761,11 @@ func (d *Dismiss) IsTop() bool {
 
 func (d *Dismiss) allowed(reason Reason) bool {
 	switch reason {
-	case ReasonCancel:
+	case ReasonEscapeKey:
 		if d.noCloseOnEscape {
 			return false
 		}
-	case ReasonPressOutside, ReasonBackdropPress:
+	case ReasonOutsidePress, ReasonBackdropPress:
 		if d.noCloseOnOutsidePress {
 			return false
 		}
@@ -784,7 +784,7 @@ func (d *Dismiss) Dismiss(reason Reason) bool {
 		return false
 	}
 	if reason == 0 {
-		reason = ReasonCancel
+		reason = ReasonEscapeKey
 	}
 	if !d.allowed(reason) {
 		if d.onDismissAttempt != nil {

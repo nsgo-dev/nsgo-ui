@@ -149,7 +149,7 @@ func TestToastLimitQueuesOlderToasts(t *testing.T) {
 	if h.shown(b) {
 		t.Fatal("b did not close after its time")
 	}
-	want := []string{c + ":programmatic", a + ":timeout", b + ":timeout"}
+	want := []string{c + ":imperative", a + ":timeout", b + ":timeout"}
 	if got := h.dismissed; !slices.Equal(got, want) {
 		t.Fatalf("dismissed = %v, want %v", h.dismissed, want)
 	}
@@ -221,7 +221,7 @@ func TestToastActionAndClose(t *testing.T) {
 	if h.shown(other) {
 		t.Fatal("Close did not dismiss the toast")
 	}
-	want := []string{id + ":select", other + ":cancel"}
+	want := []string{id + ":select", other + ":closePress"}
 	if !slices.Equal(h.dismissed, want) {
 		t.Fatalf("dismissed = %v, want %v", h.dismissed, want)
 	}

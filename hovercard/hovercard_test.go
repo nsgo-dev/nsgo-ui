@@ -87,7 +87,7 @@ func TestHoverCardStaysOpenOverContent(t *testing.T) {
 	if h.shown() {
 		t.Fatal("card did not close after the pointer left")
 	}
-	want := []string{"open:hover:user", "closed:hover:user"}
+	want := []string{"open:hover:mouse", "closed:hover:mouse"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -114,7 +114,7 @@ func TestHoverCardEscapeOutsidePressAndFocus(t *testing.T) {
 	if h.shown() {
 		t.Fatal("outside press did not close the card")
 	}
-	want := []string{"open:focus:user", "closed:cancel:user", "open:hover:user", "closed:pressOutside:user"}
+	want := []string{"open:focus:keyboard", "closed:escapeKey:keyboard", "open:hover:mouse", "closed:outsidePress:touch"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -165,7 +165,7 @@ func TestHoverCardInsideDialogClosesFirstOnEscape(t *testing.T) {
 func TestHoverCardPattern(t *testing.T) {
 	h := start(t, func(h *harness) core.Node { return h.card(hovercard.Root{}) })
 	contract.CheckPattern(t, h.app, contract.PatternHoverCard, contract.PatternOptions{Trigger: "label:@ada", Content: "id:card"})
-	want := []string{"open:hover:user", "closed:hover:user", "open:focus:user", "closed:cancel:user"}
+	want := []string{"open:hover:mouse", "closed:hover:mouse", "open:focus:keyboard", "closed:escapeKey:keyboard"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -204,7 +204,7 @@ func TestHoverCardAgentOpenCloseAndReveals(t *testing.T) {
 	if !h.shown() {
 		t.Fatal("agent open did not show the card")
 	}
-	want := []string{"open:programmatic:agent", "closed:programmatic:agent", "open:programmatic:agent"}
+	want := []string{"open:imperative:agent", "closed:imperative:agent", "open:imperative:agent"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}

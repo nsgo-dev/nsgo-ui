@@ -40,6 +40,7 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
@@ -63,6 +64,16 @@ type Root struct {
 	DefaultValue float64
 	// OnValueChange runs before each change; Details.Cancel keeps the value.
 	OnValueChange func(value float64, details *primitive.Details)
+	// OnValueCommit reports the value once an interaction ends: after each
+	// typed value is committed, each key or wheel step, and once as a held
+	// Increment or Decrement button is released rather than for every
+	// repeated step. It cannot cancel anything.
+	OnValueCommit func(value float64, details *primitive.Details)
+	// Controller, when set, reads and sets the value from outside.
+	Controller *primitive.StateController[float64]
+	// ReadOnly keeps the input focusable and its text selectable but stops
+	// a person or an agent from changing the value.
+	ReadOnly func() bool
 	// Min and Max bound the value. Leaving both 0 leaves it unbounded, and
 	// math.Inf or NaN opens one side.
 	Min, Max float64
@@ -120,6 +131,7 @@ func (n Root) Render(cx *core.Scope) core.Node {
 		LabelFunc: n.View.LabelFunc,
 		Ref:       primitive.RefOr(n.View.Ref),
 		Disabled:  n.View.Disabled,
+		ReadOnly:  n.ReadOnly,
 	})
 	r := &root{
 		cx:       cx,
@@ -134,9 +146,12 @@ func (n Root) Render(cx *core.Scope) core.Node {
 			Value:    n.Value,
 			Default:  n.DefaultValue,
 			Disabled: comp.Disabled,
+			ReadOnly: comp.ReadOnly,
 			OnChange: n.OnValueChange,
+			OnCommit: n.OnValueCommit,
 		}, sameNumber),
 	}
+	n.Controller.Attach(cx, r.state)
 	if n.Step > 0 && !math.IsInf(n.Step, 0) {
 		r.stepSize = n.Step
 	}
@@ -183,12 +198,12 @@ func (r *root) register() {
 		if err := r.valid(v); err != nil {
 			return nil, err
 		}
-		return v, r.apply(v, behavior.ReasonInputChange)
+		return v, r.apply(v, behavior.ReasonImperative)
 	})
 	r.comp.Action("clear", func([]any) (any, error) {
-		return nil, r.apply(math.NaN(), behavior.ReasonInputChange)
+		return nil, r.apply(math.NaN(), behavior.ReasonImperative)
 	})
-	stepAction := func(name string, dir int, reason behavior.Reason) {
+	stepAction := func(name string, dir int) {
 		r.comp.Action(name, func(args []any) (any, error) {
 			count := 1
 			if len(args) > 0 {
@@ -206,11 +221,11 @@ func (r *root) register() {
 			if sameNumber(next, v) {
 				return v, fmt.Errorf("%s %q is already at its %s", r.comp.Kind(), r.comp.Label(), map[int]string{1: "maximum", -1: "minimum"}[dir])
 			}
-			return next, r.apply(next, reason)
+			return next, r.apply(next, behavior.ReasonImperative)
 		})
 	}
-	stepAction("increment", 1, behavior.ReasonIncrementPress)
-	stepAction("decrement", -1, behavior.ReasonDecrementPress)
+	stepAction("increment", 1)
+	stepAction("decrement", -1)
 }
 
 // valid reports why v cannot be committed: outside the bounds or off the grid.
@@ -236,8 +251,8 @@ func (r *root) apply(v float64, reason behavior.Reason) error {
 		r.draft.Set(r.text(r.state.Peek()))
 		return nil
 	}
-	if core.Untracked(r.cx, r.comp.Disabled) {
-		return fmt.Errorf("%s %q is disabled", r.comp.Kind(), r.comp.Label())
+	if err := primitive.Blocked(r.comp, r.state, reason); err != nil {
+		return err
 	}
 	return primitive.ErrCanceled
 }
@@ -289,7 +304,7 @@ func (r *root) commit(reason behavior.Reason) {
 // step moves the value by steps (large ones when large) for reason and
 // reports whether it moved.
 func (r *root) step(steps int, large bool, reason behavior.Reason) bool {
-	if core.Untracked(r.cx, r.comp.Disabled) {
+	if core.Untracked(r.cx, r.comp.Disabled) || core.Untracked(r.cx, r.comp.ReadOnly) {
 		return false
 	}
 	v := r.current()
@@ -310,7 +325,7 @@ func (r *root) set(next float64, reason behavior.Reason) bool {
 // canStep reports whether a step in dir (1 up, -1 down) can move the value,
 // tracked inside reactive computations.
 func (r *root) canStep(dir int) bool {
-	if r.comp.Disabled() {
+	if r.comp.Disabled() || r.comp.ReadOnly() {
 		return false
 	}
 	v := r.state.Get()
@@ -330,10 +345,10 @@ func (r *root) keys() core.Node {
 		When: func() bool { return r.focused.Get() && !r.comp.Disabled() },
 		Then: func(cx *core.Scope) core.Node {
 			bind := func(key string, fn func()) {
-				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, fn)
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: true}, primitive.KeyHandler(cx, fn))
 			}
 			stepKey := func(key string, steps int, large bool) {
-				bind(key, func() { r.step(steps, large, behavior.ReasonKeyboard) })
+				bind(key, func() { r.step(steps, large, behavior.ReasonStepKey) })
 			}
 			stepKey("up", 1, false)
 			stepKey("down", -1, false)
@@ -343,10 +358,10 @@ func (r *root) keys() core.Node {
 			stepKey("pagedown", -1, true)
 			lo, hi := r.rng.Bounds()
 			if !math.IsInf(lo, 0) {
-				bind("home", func() { r.set(lo, behavior.ReasonKeyboard) })
+				bind("home", func() { r.set(lo, behavior.ReasonStepKey) })
 			}
 			if !math.IsInf(hi, 0) {
-				bind("end", func() { r.set(r.rng.Snap(hi), behavior.ReasonKeyboard) })
+				bind("end", func() { r.set(r.rng.Snap(hi), behavior.ReasonStepKey) })
 			}
 			return nil
 		},
@@ -399,6 +414,7 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		Ref:      r.inputRef,
 		Role:     core.RoleSpinButton,
 		Disabled: r.comp.Disabled,
+		ReadOnly: r.comp.ReadOnly,
 		OnFocus:  func() { r.focused.Set(true) },
 		OnBlur: func() {
 			r.focused.Set(false)
@@ -422,12 +438,15 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		in.AccessibilityActions = []core.AccessibilityAction{{Name: core.ActionIncrement}, {Name: core.ActionDecrement}}
 	}
 	in.OnAccessibilityAction = primitive.Chain(func(name string) {
-		switch name {
-		case core.ActionIncrement:
-			r.step(1, false, behavior.ReasonKeyboard)
-		case core.ActionDecrement:
-			r.step(-1, false, behavior.ReasonKeyboard)
-		}
+		// Assistive technology steps the value with no key or pointer.
+		agent.WithSource(cx, agent.SourceVirtual, func() {
+			switch name {
+			case core.ActionIncrement:
+				r.step(1, false, behavior.ReasonIncrementPress)
+			case core.ActionDecrement:
+				r.step(-1, false, behavior.ReasonDecrementPress)
+			}
+		})
 	}, in.OnAccessibilityAction)
 	return in
 }
@@ -470,10 +489,14 @@ func (b Decrement) Render(cx *core.Scope) core.Node {
 	return stepper(cx, use(cx, "Decrement"), b.View, -1, behavior.ReasonDecrementPress)
 }
 
+// stepper binds v as a button stepping by dir: a held press is one
+// interaction, committed once as it ends.
 func stepper(cx *core.Scope, r *root, v core.View, dir int, reason behavior.Reason) core.Node {
 	rep := behavior.NewRepeat(cx, behavior.RepeatOptions{
 		OnStep:   func() bool { return r.step(dir, false, reason) },
 		Disabled: func() bool { return !r.canStep(dir) },
+		OnStart:  r.state.Begin,
+		OnStop:   func() { r.state.Commit(reason) },
 	})
-	return rep.Bind(primitive.Part{Role: core.RoleButton, NoFocus: true}.Bind(v))
+	return primitive.TrackInput(cx, rep.Bind(primitive.Part{Role: core.RoleButton, NoFocus: true}.Bind(v)))
 }

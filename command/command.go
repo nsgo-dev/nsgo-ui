@@ -178,7 +178,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 				return nil, err
 			}
 		}
-		if err := r.run(e, behavior.ReasonSelect); err != nil {
+		if err := r.run(e, behavior.ReasonImperative); err != nil {
 			return nil, err
 		}
 		return e.value, nil
@@ -294,7 +294,7 @@ func (r *root) move(delta, to int) {
 	default:
 		i = (i + delta + len(list)) % len(list)
 	}
-	r.value.Set(list[i].value, behavior.ReasonFocus)
+	r.value.Set(list[i].value, behavior.ReasonListNavigation)
 }
 
 // keys binds the navigation keys and Enter while the input has the focus.
@@ -303,7 +303,7 @@ func (r *root) keys() core.Node {
 		When: func() bool { return r.focused.Get() && !r.disabled() },
 		Then: func(cx *core.Scope) core.Node {
 			bind := func(key string, repeat bool, fn func()) {
-				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: repeat}, fn)
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways, Repeat: repeat}, primitive.KeyHandler(cx, fn))
 			}
 			bind("down", true, func() { r.move(1, 0) })
 			bind("up", true, func() { r.move(-1, 0) })
@@ -311,7 +311,7 @@ func (r *root) keys() core.Node {
 			bind("end", false, func() { r.move(0, 1) })
 			bind("enter", false, func() {
 				if e := r.highlighted(); e != nil {
-					_ = r.run(e, behavior.ReasonSelect)
+					_ = r.run(e, behavior.ReasonItemPress)
 				}
 			})
 			return nil
@@ -404,14 +404,16 @@ func (r *root) run(e *entry, reason behavior.Reason) error {
 	if !core.Untracked(r.cx, func() bool { return r.enabled(e) }) {
 		return fmt.Errorf("command %q is disabled", r.qualified(e))
 	}
-	d := primitive.NewDetails(r.cx, reason)
-	if e.onSelect != nil {
-		e.onSelect(e.value, d)
-	}
-	if !d.Canceled() && r.onSelect != nil {
-		r.onSelect(e.value, d)
-	}
-	if d.Canceled() {
+	var d *primitive.Details
+	if !primitive.Dispatch(r.cx, reason, func(dd *primitive.Details) {
+		d = dd
+		if e.onSelect != nil {
+			e.onSelect(e.value, d)
+		}
+		if !d.Canceled() && r.onSelect != nil {
+			r.onSelect(e.value, d)
+		}
+	}) {
 		return nil
 	}
 	r.comp.Emit("ran", nil, e.value, d)
@@ -543,6 +545,7 @@ func (i Item) Render(cx *core.Scope) core.Node {
 	}
 	hidden := func() bool { return !r.matched(e) }
 	v = primitive.Part{
+		Scope:         cx,
 		Role:          core.RoleOption,
 		LabelFunc:     e.label,
 		Disabled:      r.disabled,
@@ -556,7 +559,7 @@ func (i Item) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{Focused: true, Data: []string{"highlighted"}}
 		},
-		OnPress: func(core.PressEvent) { _ = r.run(e, behavior.ReasonSelect) },
+		OnPress: func(core.PressEvent) { _ = r.run(e, behavior.ReasonItemPress) },
 	}.Bind(v)
 	v.StyleFunc = hide(v.StyleFunc, hidden)
 	e.disabled = v.Disabled

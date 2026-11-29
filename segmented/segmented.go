@@ -46,6 +46,17 @@ type Root struct {
 	// OnValueChange runs before each change; Details.Cancel keeps the
 	// current segment.
 	OnValueChange func(value string, details *primitive.Details)
+	// OnValueCommit reports each change once it is applied; it cannot
+	// cancel it.
+	OnValueCommit func(value string, details *primitive.Details)
+	// Controller, when set, reads and sets the value from outside.
+	Controller *primitive.StateController[string]
+	// ReadOnly keeps the control focusable but stops a person or an agent
+	// from changing its value.
+	ReadOnly func() bool
+	// FocusableWhenDisabled keeps disabled items reachable with the
+	// keyboard; pressing them still does nothing.
+	FocusableWhenDisabled bool
 	// Orientation picks the arrow keys that move between segments.
 	Orientation primitive.Orientation
 }
@@ -61,14 +72,20 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleRadioGroup,
 		Disabled:  v.Disabled,
+		ReadOnly:  s.ReadOnly,
 		Closed:    true,
+
+		FocusableWhenDisabled: s.FocusableWhenDisabled,
 	})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    s.Value,
 		Default:  s.DefaultValue,
 		Disabled: comp.Disabled,
+		ReadOnly: comp.ReadOnly,
 		OnChange: s.OnValueChange,
+		OnCommit: s.OnValueCommit,
 	})
+	s.Controller.Attach(cx, state)
 	items := primitive.NewItemSet(cx)
 	r := &rootCtx{
 		comp:   comp,
@@ -91,7 +108,7 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		if strings.TrimSpace(want) == "" {
 			return nil, fmt.Errorf("segmented %q requires a segment", comp.Label())
 		}
-		it, err := r.choice.Select(want, behavior.ReasonSelect)
+		it, err := r.choice.Select(want, behavior.ReasonImperative)
 		if err != nil {
 			return nil, err
 		}
@@ -118,18 +135,23 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		panic("segmented.Item must be rendered inside segmented.Root")
 	}
 	selected := func() bool { return r.choice.Is(it.Value) }
+	disabled := primitive.Any(r.comp.Disabled, it.View.Disabled)
 	v := primitive.Part{
+		Scope:    cx,
+		ReadOnly: r.comp.ReadOnly,
 		Role:     core.RoleRadio,
 		Selected: selected,
 		Checked:  selected,
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(it.Value, behavior.ReasonSelect) },
+		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(it.Value, behavior.ReasonItemPress) },
+
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: v.Disabled,
-		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonFocus) },
+		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
-	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), v.Disabled)
+	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
 	return v
 }

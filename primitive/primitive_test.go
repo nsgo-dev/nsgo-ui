@@ -236,7 +236,7 @@ func TestComponentAgentRegistrationProvenanceAndCleanup(t *testing.T) {
 			t.Fatalf("setValue by label: %+v", res)
 		}
 		ch := res.Changes[0]
-		if ch.Key != "value" || ch.Before != "low" || ch.After != "mid" || ch.Reason != "select" || ch.Source != "agent" {
+		if ch.Key != "value" || ch.Before != "low" || ch.After != "mid" || ch.Reason != "imperative" || ch.Source != "agent" {
 			t.Fatalf("change = %+v", ch)
 		}
 
@@ -278,7 +278,7 @@ func TestComponentAgentRegistrationProvenanceAndCleanup(t *testing.T) {
 	for _, c := range changes {
 		observed = append(observed, c.Source+":"+c.Reason+":"+c.After.(string))
 	}
-	wantObserved := []string{"agent:select:mid", "user:select:low", "programmatic:programmatic:mid"}
+	wantObserved := []string{"agent:imperative:mid", "user:select:low", "programmatic:programmatic:mid"}
 	if !slices.Equal(observed, wantObserved) {
 		t.Fatalf("observed = %v, want %v", observed, wantObserved)
 	}

@@ -50,6 +50,11 @@ type Root struct {
 	// OnOpenChange runs before each change; Details.Cancel keeps the current
 	// state.
 	OnOpenChange func(open bool, details *primitive.Details)
+	// Controller, when set, reads and sets the open state from outside.
+	Controller *primitive.StateController[bool]
+	// FocusableWhenDisabled keeps the disabled Trigger a Tab stop; pressing
+	// it still does nothing.
+	FocusableWhenDisabled bool
 }
 
 // Render implements core.Node.
@@ -72,6 +77,8 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		},
 		Ref:      v.Ref,
 		Disabled: v.Disabled,
+
+		FocusableWhenDisabled: c.FocusableWhenDisabled,
 	})
 	r.state = primitive.NewState(cx, primitive.StateOptions[bool]{
 		Value:    c.Open,
@@ -79,6 +86,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		Disabled: r.comp.Disabled,
 		OnChange: c.OnOpenChange,
 	})
+	c.Controller.Attach(cx, r.state)
 	r.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:         r.state.Get,
 		Disabled:     r.comp.Disabled,
@@ -86,7 +94,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	})
 	primitive.Expose(r.comp, "open", r.state)
 	setOpen := func(open bool) (any, error) {
-		if !r.set(open, behavior.ReasonTriggerPress) {
+		if !r.set(open, behavior.ReasonImperative) {
 			return nil, primitive.ErrCanceled
 		}
 		return open, nil
@@ -102,7 +110,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	r.comp.Action("close", func([]any) (any, error) { return setOpen(false) })
 	r.comp.Action("toggle", func([]any) (any, error) { return setOpen(!r.state.Peek()) })
 	r.comp.OnReveal(func(target string) bool {
-		return r.comp.Contains(region, target) && r.set(true, behavior.ReasonFocus)
+		return r.comp.Contains(region, target) && r.set(true, behavior.ReasonImperative)
 	})
 	rootKey.Provide(cx, r)
 	return r.comp.Root(v)
@@ -127,7 +135,10 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	if t.View.Label != "" || t.View.LabelFunc != nil {
 		r.triggerLabel = primitive.LabelOf(t.View, "")
 	}
-	return r.disclosure.BindTrigger(t.View)
+	return primitive.Part{
+		Scope:                 cx,
+		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
+	}.Bind(r.disclosure.BindTrigger(t.View))
 }
 
 // Content shows its View while the collapsible is open. It defaults to

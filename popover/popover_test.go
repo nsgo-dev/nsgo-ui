@@ -79,9 +79,7 @@ func TestPopoverToggleEscapeAndFocusReturn(t *testing.T) {
 		t.Fatal("Close did not close the popover and return focus")
 	}
 	want := []string{
-		"open:triggerPress:user", "closed:cancel:user",
-		"open:triggerPress:user", "closed:triggerPress:user",
-		"open:triggerPress:user", "closed:cancel:user",
+		"open:triggerPress:touch", "closed:escapeKey:keyboard", "open:triggerPress:touch", "closed:triggerPress:touch", "open:triggerPress:touch", "closed:closePress:touch",
 	}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
@@ -101,7 +99,7 @@ func TestPopoverOutsidePressKeepsFocus(t *testing.T) {
 	if app.Find("id:trigger").Focused {
 		t.Fatal("outside press returned focus to the trigger")
 	}
-	if got := h.changes[len(h.changes)-1]; got != "closed:pressOutside:user" {
+	if got := h.changes[len(h.changes)-1]; got != "closed:outsidePress:touch" {
 		t.Fatalf("last change = %q", got)
 	}
 }

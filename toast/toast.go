@@ -149,7 +149,7 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 		if err != nil {
 			return nil, err
 		}
-		return m.dismiss(id, behavior.ReasonProgrammatic), nil
+		return m.dismiss(id, behavior.ReasonImperative), nil
 	})
 	comp.Action("act", func(args []any) (any, error) {
 		id, err := find(args, "act")
@@ -236,7 +236,7 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		return st
 	})
 	comp.Action("dismiss", func([]any) (any, error) {
-		return it.r.m.dismiss(id, behavior.ReasonProgrammatic), nil
+		return it.r.m.dismiss(id, behavior.ReasonImperative), nil
 	})
 	comp.Action("act", func([]any) (any, error) { return nil, it.r.m.act(id) })
 	if v.Focusable == nil {
@@ -333,6 +333,7 @@ func (a Action) Render(cx *core.Scope) core.Node {
 		Then: func(*core.Scope) core.Node {
 			v := textOf(a.View, label)
 			return primitive.Part{
+				Scope:     cx,
 				Role:      core.RoleButton,
 				LabelFunc: label,
 				OnPress:   func(core.PressEvent) { _ = it.r.m.act(core.Untracked(cx, it.msg).ID) },
@@ -341,7 +342,7 @@ func (a Action) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// Close is a button that dismisses the toast with ReasonCancel, after its
+// Close is a button that dismisses the toast with ReasonClosePress, after its
 // own OnPress; it is named "Dismiss" unless its View has a label.
 type Close struct{ View core.View }
 
@@ -352,13 +353,14 @@ func (c Close) Render(cx *core.Scope) core.Node {
 	press := v.OnPress
 	v.OnPress = nil
 	return primitive.Part{
+		Scope: cx,
 		Role:  core.RoleButton,
 		Label: "Dismiss",
 		OnPress: func(ev core.PressEvent) {
 			if press != nil {
 				press(ev)
 			}
-			it.r.m.dismiss(core.Untracked(cx, it.msg).ID, behavior.ReasonCancel)
+			it.r.m.dismiss(core.Untracked(cx, it.msg).ID, behavior.ReasonClosePress)
 		},
 	}.Bind(v)
 }

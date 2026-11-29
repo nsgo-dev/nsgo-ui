@@ -56,8 +56,8 @@ func use(cx *core.Scope) *root {
 // It renders its Children without an element of its own.
 type Root struct {
 	// Open makes the tooltip controlled; OnOpenChange then stores changes,
-	// whose Reason is ReasonHover, ReasonFocus, ReasonTriggerPress,
-	// ReasonCancel, ReasonPressOutside or ReasonProgrammatic.
+	// whose Reason is ReasonHover, ReasonFocus, ReasonFocusOut,
+	// ReasonTriggerPress, ReasonEscapeKey, ReasonOutsidePress or ReasonImperative.
 	Open         func() bool
 	DefaultOpen  bool
 	OnOpenChange func(open bool, details *primitive.Details)

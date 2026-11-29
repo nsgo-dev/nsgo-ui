@@ -94,7 +94,7 @@ func TestDialogOpensFocusesAndClosesOnEscape(t *testing.T) {
 	if !app.Find("id:trigger").Focused {
 		t.Fatal("focus did not return to the trigger")
 	}
-	want := []string{"open:triggerPress:user", "closed:cancel:user"}
+	want := []string{"open:triggerPress:touch", "closed:escapeKey:keyboard"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -114,7 +114,7 @@ func TestDialogBackdropAndClose(t *testing.T) {
 	if h.shown("panel") {
 		t.Fatal("Close did not close the dialog")
 	}
-	want := []string{"open:triggerPress:user", "closed:backdropPress:user", "open:triggerPress:user", "closed:cancel:user"}
+	want := []string{"open:triggerPress:touch", "closed:backdropPress:touch", "open:triggerPress:touch", "closed:closePress:touch"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}
@@ -209,7 +209,7 @@ func TestDialogAgentOpenCloseAndReveals(t *testing.T) {
 	if !h.shown("panel") || h.saved != 1 {
 		t.Fatalf("reveal: shown=%v saved=%d", h.shown("panel"), h.saved)
 	}
-	want := []string{"open:programmatic:agent", "closed:programmatic:agent", "open:programmatic:agent"}
+	want := []string{"open:imperative:agent", "closed:imperative:agent", "open:imperative:agent"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("changes = %v, want %v", h.changes, want)
 	}

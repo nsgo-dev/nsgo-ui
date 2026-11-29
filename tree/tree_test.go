@@ -257,7 +257,7 @@ func TestKeyboardDragReordersAndNests(t *testing.T) {
 		t.Fatalf("announced %q", got)
 	}
 	app.Key("enter")
-	if !slices.Equal(f.moves, []string{"api->guides[1] keyboard user"}) {
+	if !slices.Equal(f.moves, []string{"api->guides[1] keyboard keyboard"}) {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	if !shown(app, "guides-group", "api") || app.Find("id:api").Props.Level != 3 {
@@ -279,7 +279,7 @@ func TestKeyboardDragReordersAndNests(t *testing.T) {
 	app.Key("space")
 	app.Key("down")
 	app.Key("space")
-	if got := f.moves[len(f.moves)-1]; got != "api->docs[1] keyboard user" {
+	if got := f.moves[len(f.moves)-1]; got != "api->docs[1] keyboard keyboard" {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	if !slices.Equal(f.kids["docs"], []string{"guides", "api"}) {
@@ -298,7 +298,7 @@ func TestTreePattern(t *testing.T) {
 		Reorder:  true,
 	})
 	// Down passes inside the disabled src, which cannot expand to show docs.
-	if !slices.Equal(f.moves, []string{"docs->[1] keyboard user"}) {
+	if !slices.Equal(f.moves, []string{"docs->[1] keyboard keyboard"}) {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	// A pointer cannot drop inside it either.
@@ -314,11 +314,11 @@ func TestPointerDragNestsAndReorders(t *testing.T) {
 
 	// The middle of a row nests, its edges reorder.
 	app.DragTo("id:readme-row", "id:src-row")
-	if !slices.Equal(f.moves, []string{"readme->src[1] drag user"}) || !shown(app, "src-group", "readme") {
+	if !slices.Equal(f.moves, []string{"readme->src[1] drag touch"}) || !shown(app, "src-group", "readme") {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	app.Drag("id:docs-row", core.Point{Y: 100}) // the bottom quarter of readme, last in src
-	if got := f.moves[len(f.moves)-1]; got != "docs->src[2] drag user" {
+	if got := f.moves[len(f.moves)-1]; got != "docs->src[2] drag touch" {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	// An item cannot go inside its own descendants.
@@ -377,7 +377,7 @@ func TestAgentActionsAndReveals(t *testing.T) {
 		}
 	})
 	app.Settle()
-	if !slices.Equal(f.moves, []string{"readme->[0] drag agent"}) || !slices.Equal(f.kids[""], []string{"readme", "docs", "src"}) {
+	if !slices.Equal(f.moves, []string{"readme->[0] imperative agent"}) || !slices.Equal(f.kids[""], []string{"readme", "docs", "src"}) {
 		t.Fatalf("moves = %v, top = %v", f.moves, f.kids[""])
 	}
 	if app.Exists("id:docs-group") || !shown(app, "src-group") || !slices.Equal(value, []string{"intro"}) {

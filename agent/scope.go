@@ -7,29 +7,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// ChangeSource reports what initiated a component state change.
-type ChangeSource uint8
-
-const (
-	// SourceUser is direct user input.
-	SourceUser ChangeSource = iota
-	// SourceAgent is an action executed through Bridge.Act.
-	SourceAgent
-	// SourceProgrammatic is an imperative change initiated by application code.
-	SourceProgrammatic
-)
-
-func (s ChangeSource) String() string {
-	switch s {
-	case SourceAgent:
-		return "agent"
-	case SourceProgrammatic:
-		return "programmatic"
-	default:
-		return "user"
-	}
-}
-
 // Meta holds inherited agent safety and section metadata for a subtree.
 type Meta struct {
 	Confirm  string
@@ -99,7 +76,13 @@ type ChangeEvent struct {
 	Before any
 	After  any
 	Reason string
+	// Source is who initiated the change; SourceUser reads the source
+	// active on the scope (WithSource).
 	Source ChangeSource
+	// Live marks an intermediate value of an interaction still in
+	// progress, such as a number stepped while its button is held; only
+	// watchers in live mode (ObserveOptions.Live) receive it.
+	Live bool
 }
 
 type registry struct {
@@ -107,7 +90,6 @@ type registry struct {
 	entries   []*record
 	watchers  []*watcher
 	watchNext uint64
-	source    ChangeSource
 }
 
 type record struct {
@@ -116,8 +98,9 @@ type record struct {
 }
 
 type watcher struct {
-	id uint64
-	fn func(Change)
+	id   uint64
+	fn   func(Change)
+	live bool
 }
 
 var (
@@ -143,27 +126,6 @@ func MetaOf(cx *core.Scope) Meta {
 		return Meta{}
 	}
 	return metaKey.Use(cx)
-}
-
-// Source returns the active ChangeSource on cx's agent registry.
-func Source(cx *core.Scope) ChangeSource {
-	if r := registryKey.Use(cx); r != nil {
-		return r.source
-	}
-	return SourceUser
-}
-
-// WithSource runs fn with cx's ChangeSource temporarily set to src.
-func WithSource(cx *core.Scope, src ChangeSource, fn func()) {
-	r := registryKey.Use(cx)
-	if r == nil {
-		fn()
-		return
-	}
-	prev := r.source
-	r.source = src
-	defer func() { r.source = prev }()
-	fn()
 }
 
 // ProvideSection pushes label onto the section path inherited by components
@@ -284,8 +246,8 @@ func EmitChange(cx *core.Scope, ev ChangeEvent) {
 		ev.After = nil
 	}
 	src := ev.Source
-	if src == 0 {
-		src = r.source
+	if src == SourceUser {
+		src = Source(cx)
 	}
 	ch := Change{
 		Ref:       ev.Ref,
@@ -296,9 +258,10 @@ func EmitChange(cx *core.Scope, ev ChangeEvent) {
 		After:     ev.After,
 		Reason:    ev.Reason,
 		Source:    src.String(),
+		Live:      ev.Live,
 	}
 	for _, w := range slices.Clone(r.watchers) {
-		if w.fn != nil {
+		if w.fn != nil && (w.live || !ev.Live) {
 			w.fn(ch)
 		}
 	}

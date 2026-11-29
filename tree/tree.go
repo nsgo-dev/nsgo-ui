@@ -81,6 +81,14 @@ type Root[K comparable] struct {
 	// OnValueChange runs before each selection change; Details.Cancel keeps
 	// the value.
 	OnValueChange func(value []K, details *primitive.Details)
+	// OnValueCommit reports each selection change once it is applied; it
+	// cannot cancel it.
+	OnValueCommit func(value []K, details *primitive.Details)
+	// Controller, when set, reads and sets the selection from outside.
+	Controller *primitive.StateController[[]K]
+	// ReadOnly keeps the items focusable and expandable but stops a person
+	// or an agent from changing the selection or moving items.
+	ReadOnly func() bool
 	// Multiple allows several selected items.
 	Multiple bool
 	// Expanded makes the expanded items controlled; OnExpandedChange must
@@ -92,9 +100,9 @@ type Root[K comparable] struct {
 	// keeps the items as they are.
 	OnExpandedChange func(expanded []K, details *primitive.Details)
 	// OnMove, when set, lets users drag items and agents move them. It runs
-	// for each move with Reason ReasonDrag or ReasonKeyboard; Details.Cancel
-	// rejects an agent's move. Moving an item to its own place does not run
-	// it.
+	// for each move with Reason ReasonDrag, ReasonKeyboard or, for an agent,
+	// ReasonImperative; Details.Cancel rejects the move. Moving an item to
+	// its own place does not run it.
 	OnMove func(move Move[K], details *primitive.Details)
 	// Scroll is the scroll view holding the tree, which a drag scrolls near
 	// its edges.
@@ -141,6 +149,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		Ref:       v.Ref,
 		Role:      core.RoleTree,
 		Disabled:  v.Disabled,
+		ReadOnly:  r.ReadOnly,
 		Closed:    true,
 	})
 	s := &state[K]{
@@ -162,6 +171,8 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			OnChange: r.OnValueChange,
 			Multiple: r.Multiple,
 			Disabled: comp.Disabled,
+			ReadOnly: comp.ReadOnly,
+			OnCommit: r.OnValueCommit,
 			Format:   r.Format,
 		}),
 		expanded: primitive.NewStateFunc(cx, primitive.StateOptions[[]K]{
@@ -171,11 +182,12 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			OnChange: r.OnExpandedChange,
 		}, slices.Equal[[]K]),
 	}
+	r.Controller.Attach(cx, s.set.State)
 	if r.OnMove != nil {
 		s.drag = behavior.NewDragDrop(cx, behavior.DragDropOptions[K]{
 			Nest:     true,
 			Scroll:   r.Scroll,
-			Disabled: comp.Disabled,
+			Disabled: primitive.Any(comp.Disabled, comp.ReadOnly),
 			Label:    s.labelOf,
 			CanDrop:  s.canDrop,
 			Targets:  s.targets,
@@ -264,7 +276,7 @@ func (s *state[K]) focused() *node[K] {
 // focus moves the focus to n, which a single selection follows.
 func (s *state[K]) focus(n *node[K]) {
 	if s.roving.Focus(n.ref) && !s.set.Multiple() {
-		_ = s.set.Select(n.key, behavior.ReasonSelect)
+		_ = s.set.Select(n.key, behavior.ReasonListNavigation)
 	}
 }
 
@@ -325,21 +337,21 @@ func (s *state[K]) rangeKeys() core.Node {
 		Then: func(cx *core.Scope) core.Node {
 			opts := core.KeyOptions{When: core.KeyNotEditing, Repeat: true}
 			extend := func(key string, step behavior.RovingStep) {
-				cx.OnKeyWith(key, opts, func() {
+				cx.OnKeyWith(key, opts, primitive.KeyHandler(cx, func() {
 					if s.roving.Move(step) {
 						if n := s.focused(); n != nil {
-							_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonSelect)
+							_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonListNavigation)
 						}
 					}
-				})
+				}))
 			}
 			extend("shift+up", behavior.StepPrevious)
 			extend("shift+down", behavior.StepNext)
 			extend("shift+home", behavior.StepFirst)
 			extend("shift+end", behavior.StepLast)
-			cx.OnKeyWith("mod+a", core.KeyOptions{When: core.KeyNotEditing}, func() {
-				_ = s.set.Commit(s.shownKeys(), behavior.ReasonSelect)
-			})
+			cx.OnKeyWith("mod+a", core.KeyOptions{When: core.KeyNotEditing}, primitive.KeyHandler(cx, func() {
+				_ = s.set.Commit(s.shownKeys(), behavior.ReasonKeyboard)
+			}))
 			return nil
 		},
 	}
@@ -350,11 +362,11 @@ func (s *state[K]) press(n *node[K], mods core.Modifiers) {
 	switch {
 	case core.Untracked(s.cx, n.disabled):
 	case !s.set.Multiple():
-		_ = s.set.Select(n.key, behavior.ReasonSelect)
+		_ = s.set.Select(n.key, behavior.ReasonItemPress)
 	case mods.Shift:
-		_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonSelect)
+		_ = s.set.Range(s.shownKeys(), n.key, behavior.ReasonItemPress)
 	default:
-		_ = s.set.Toggle(n.key, behavior.ReasonSelect)
+		_ = s.set.Toggle(n.key, behavior.ReasonItemPress)
 	}
 }
 
@@ -389,7 +401,7 @@ func (s *state[K]) enter(n *node[K]) {
 		return
 	}
 	if !core.Untracked(s.cx, n.open) {
-		s.setExpanded([]*node[K]{n}, true, behavior.ReasonTriggerPress)
+		s.setExpanded([]*node[K]{n}, true, behavior.ReasonKeyboard)
 		return
 	}
 	for _, c := range s.shown() {
@@ -403,7 +415,7 @@ func (s *state[K]) enter(n *node[K]) {
 // leave collapses an expanded branch, or focuses the parent.
 func (s *state[K]) leave(n *node[K]) {
 	if core.Untracked(s.cx, n.branch.Get) && core.Untracked(s.cx, n.open) {
-		s.setExpanded([]*node[K]{n}, false, behavior.ReasonTriggerPress)
+		s.setExpanded([]*node[K]{n}, false, behavior.ReasonKeyboard)
 		return
 	}
 	if p := n.parent; p != nil && !core.Untracked(s.cx, p.disabled) {
@@ -419,7 +431,7 @@ func (s *state[K]) expandSiblings(n *node[K]) {
 		}
 	}
 	if len(ns) > 0 {
-		s.setExpanded(ns, true, behavior.ReasonTriggerPress)
+		s.setExpanded(ns, true, behavior.ReasonKeyboard)
 	}
 }
 
@@ -552,9 +564,8 @@ func (s *state[K]) move(from K, to behavior.DropTarget[K], reason behavior.Reaso
 	if s.inPlace(n, m) {
 		return nil
 	}
-	d := primitive.NewDetails(s.cx, reason)
-	s.onMove(m, d)
-	if d.Canceled() {
+	var d *primitive.Details
+	if !primitive.Dispatch(s.cx, reason, func(dd *primitive.Details) { d = dd; s.onMove(m, d) }) {
 		return primitive.ErrCanceled
 	}
 	s.comp.Emit("move", s.format(from), to.Position.String()+" "+s.format(to.Key), d)
@@ -639,7 +650,7 @@ func (s *state[K]) register() {
 				// Expanding an item shows it too.
 				ns = append(n.ancestors(), n)
 			}
-			if !s.setExpanded(ns, open, behavior.ReasonTriggerPress) {
+			if !s.setExpanded(ns, open, behavior.ReasonImperative) {
 				if core.Untracked(s.cx, s.expanded.Disabled) {
 					return nil, fmt.Errorf("tree %q is disabled", c.Label())
 				}
@@ -675,7 +686,10 @@ func (s *state[K]) register() {
 			default:
 				return nil, fmt.Errorf("move position must be before, after or inside, not %q", names[2])
 			}
-			if err := s.move(n.key, behavior.DropTarget[K]{Key: t.key, Position: pos}, behavior.ReasonDrag); err != nil {
+			if core.Untracked(s.cx, s.comp.ReadOnly) {
+				return nil, fmt.Errorf("tree %q is read-only", c.Label())
+			}
+			if err := s.move(n.key, behavior.DropTarget[K]{Key: t.key, Position: pos}, behavior.ReasonImperative); err != nil {
 				return nil, err
 			}
 			return "moved", nil
@@ -688,7 +702,7 @@ func (s *state[K]) register() {
 				ns = append(ns, n)
 			}
 		}
-		return len(ns) > 0 && s.setExpanded(ns, true, behavior.ReasonFocus)
+		return len(ns) > 0 && s.setExpanded(ns, true, behavior.ReasonImperative)
 	})
 }
 
@@ -782,6 +796,7 @@ func (i Item[K]) Render(cx *core.Scope) core.Node {
 		Role:          core.RoleTreeItem,
 		LabelFunc:     n.label,
 		Disabled:      s.disabled,
+		ReadOnly:      s.comp.ReadOnly,
 		Selected:      selected,
 		SelectionItem: func() bool { return true },
 		Expanded:      func() bool { return n.branch.Get() && n.open() },
@@ -822,7 +837,7 @@ func (i Item[K]) Render(cx *core.Scope) core.Node {
 
 	var activate func()
 	if !s.set.Multiple() {
-		activate = func() { _ = s.set.Select(i.Value, behavior.ReasonSelect) }
+		activate = func() { _ = s.set.Select(i.Value, behavior.ReasonListNavigation) }
 	}
 	v = s.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
@@ -832,7 +847,7 @@ func (i Item[K]) Render(cx *core.Scope) core.Node {
 	if s.drag != nil {
 		v = s.drag.Bind(cx, v, behavior.DragItem[K]{Key: i.Value, Disabled: n.disabled, Area: n.area})
 	}
-	return v
+	return primitive.TrackInput(cx, v)
 }
 
 // Group holds the children of the Item it is inside, which makes that item
@@ -886,14 +901,16 @@ type Toggle struct {
 
 // Render implements core.Node.
 func (t Toggle) Render(cx *core.Scope) core.Node {
-	b, ok := itemKey.Use(cx).(interface{ bindToggle(core.View) core.View })
+	b, ok := itemKey.Use(cx).(interface {
+		bindToggle(*core.Scope, core.View) core.View
+	})
 	if !ok {
 		panic("tree.Toggle must be inside a tree.Item")
 	}
-	return b.bindToggle(t.View)
+	return b.bindToggle(cx, t.View)
 }
 
-func (n *node[K]) bindToggle(v core.View) core.View {
+func (n *node[K]) bindToggle(cx *core.Scope, v core.View) core.View {
 	own := v.OnPress
 	v.OnPress = nil
 	v = n.disclosure.BindTrigger(v)
@@ -908,5 +925,5 @@ func (n *node[K]) bindToggle(v core.View) core.View {
 	}
 	v.NoFocus = true
 	v.AccessibilityElementsHidden = primitive.Any(func() bool { return true }, v.AccessibilityElementsHidden)
-	return v
+	return primitive.TrackInput(cx, v)
 }

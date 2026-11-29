@@ -132,7 +132,7 @@ func TestRadioGroupControlledCancelAndEmpty(t *testing.T) {
 	if app.Enabled("id:free") || app.Enabled("id:pro") {
 		t.Fatal("disabled root must disable its radios")
 	}
-	want := []string{"pro:focus", "free:select"}
+	want := []string{"pro:listNavigation", "free:itemPress"}
 	if !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
 	}

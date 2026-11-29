@@ -88,7 +88,7 @@ func TestDragDropKeyboardReorder(t *testing.T) {
 	app.Key("escape")
 	app.Key("space")
 	app.Key("tab")
-	if len(log.drops) != 1 || !slices.Equal(log.cancels, []string{"a:cancel", "a:focus"}) {
+	if len(log.drops) != 1 || !slices.Equal(log.cancels, []string{"a:escapeKey", "a:focusOut"}) {
 		t.Fatalf("drops %v cancels %v", log.drops, log.cancels)
 	}
 	if !slices.Equal(log.starts, []string{"a:keyboard", "a:keyboard", "a:keyboard"}) {
@@ -182,7 +182,7 @@ func TestDragDropPointer(t *testing.T) {
 	app.Key("escape")
 	f.Move(core.Point{X: 10, Y: 130})
 	f.Lift()
-	if len(log.drops) != 2 || !slices.Equal(log.cancels, []string{"a:cancel"}) {
+	if len(log.drops) != 2 || !slices.Equal(log.cancels, []string{"a:escapeKey"}) {
 		t.Fatalf("drops %v cancels %v", log.drops, log.cancels)
 	}
 	if _, ok := dd.Dragging(); ok {
