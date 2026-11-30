@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -219,3 +220,43 @@ func TestAgentActionsItemsAndReveals(t *testing.T) {
 		t.Fatal("reveal opened a disabled item")
 	}
 }
+
+func TestContentAnimatesAndReturnsFocus(t *testing.T) {
+	grow := core.Style{Transition: core.Transition{Duration: 200 * time.Millisecond, Properties: core.TransitionLayout}}
+	ctl := primitive.NewStateController[[]string]()
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		item := func(value, title string) core.Node {
+			return accordion.Item{Value: value, View: core.View{Children: []core.Node{
+				accordion.Trigger{View: core.View{TestID: "t-" + value, Label: title, Children: text(title)}},
+				accordion.Content{View: core.View{TestID: "c-" + value, Style: grow, Children: []core.Node{
+					core.View{TestID: "f-" + value, Label: title + " field", Focusable: func() bool { return true }, OnPress: func(core.PressEvent) {},
+						Style: core.Style{Height: core.Pt(40)}},
+				}}},
+			}}}
+		}
+		return accordion.Root{Controller: ctl, DefaultValue: []string{"a"}, View: core.View{Style: core.Style{Width: core.Pt(300)}, Children: []core.Node{
+			item("a", "Alpha"), item("b", "Beta"),
+		}}}
+	}, contract.Desktop, nsgotest.Offscreen())
+
+	// Opening b outside a step: b grows while a shrinks, both shown.
+	app.Post(func() { _ = ctl.SetValue([]string{"b"}) })
+	app.Settle()
+	if !app.Exists("id:c-a") || !app.Exists("id:c-b") || !app.Find("id:c-a").Style.Clip || !app.Find("id:c-a").Props.ElementsHidden {
+		t.Fatal("a closing item left before its exit ended, or is not clipped and hidden")
+	}
+	app.Advance(300 * time.Millisecond)
+	if app.Exists("id:c-a") || app.Find("id:c-b").Frame.Size.Height != 40 || app.Find("id:c-b").Style.Clip {
+		t.Fatalf("after the transitions: a shown=%v, b frame=%v", app.Exists("id:c-a"), app.Find("id:c-b").Frame)
+	}
+
+	// Closing b with the focus inside sends it to b's trigger.
+	app.Focus("id:f-b")
+	app.Post(func() { _ = ctl.SetValue([]string{"a"}) })
+	app.Settle()
+	if !app.Find("id:t-b").Focused {
+		t.Fatal("closing with the focus inside did not focus the item's trigger")
+	}
+}
+
+func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }

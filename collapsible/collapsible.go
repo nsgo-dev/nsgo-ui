@@ -10,6 +10,11 @@
 // Closed Content stays mounted but hidden, so an agent acting on a control
 // inside it opens the collapsible first through Reveals; set Content.Lazy to
 // unmount it instead.
+//
+// Content is a behavior.Panel: give its View a layout transition and it
+// grows open from zero height and shrinks closed, staying shown until its
+// transition ends, with the "starting" and "ending" data states in those
+// phases. Closing it with the focus inside sends the focus to the Trigger.
 package collapsible
 
 import (
@@ -25,6 +30,7 @@ type rootCtx struct {
 	comp         *primitive.Component
 	state        *primitive.State[bool]
 	disclosure   *behavior.Disclosure
+	panel        *behavior.Panel
 	triggerLabel func() string
 }
 
@@ -50,6 +56,9 @@ type Root struct {
 	// OnOpenChange runs before each change; Details.Cancel keeps the current
 	// state.
 	OnOpenChange func(open bool, details *primitive.Details)
+	// OnOpenChangeComplete runs once the Content has opened or closed and
+	// its transition has ended.
+	OnOpenChangeComplete func(open bool)
 	// Controller, when set, reads and sets the open state from outside.
 	Controller *primitive.StateController[bool]
 	// FocusableWhenDisabled keeps the disabled Trigger a Tab stop; pressing
@@ -90,7 +99,13 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	r.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:         r.state.Get,
 		Disabled:     r.comp.Disabled,
+		Shown:        func() bool { return r.panel.Mounted() },
 		OnOpenChange: func(open bool, reason behavior.Reason) { r.state.Set(open, reason) },
+	})
+	r.panel = behavior.NewPanel(cx, behavior.PanelOptions{
+		Open:                 r.state.Get,
+		Trigger:              r.disclosure.TriggerRef,
+		OnOpenChangeComplete: c.OnOpenChangeComplete,
 	})
 	primitive.Expose(r.comp, "open", r.state)
 	setOpen := func(open bool) (any, error) {
@@ -141,13 +156,13 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	}.Bind(r.disclosure.BindTrigger(t.View))
 }
 
-// Content shows its View while the collapsible is open. It defaults to
-// RoleRegion labelled by the Trigger and stays mounted but hidden while
-// closed unless Lazy is set.
+// Content shows its View while the collapsible is open, and through its
+// exit transition after it closes. It defaults to RoleRegion labelled by the
+// Trigger and stays mounted but hidden while closed unless Lazy is set.
 type Content struct {
 	View core.View
-	// Lazy mounts the content only while it is open. Agents cannot reveal
-	// controls inside unmounted content.
+	// Lazy mounts the content only while it is open or closing. Agents
+	// cannot reveal controls inside unmounted content.
 	Lazy bool
 }
 
@@ -156,10 +171,10 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Content")
 	render := func(cx *core.Scope) core.Node {
 		r.comp.Region(cx, region, r.disclosure.Open)
-		return r.disclosure.BindPanel(c.View)
+		return r.panel.Bind(cx, r.disclosure.BindPanel(c.View))
 	}
 	if c.Lazy {
-		return core.Show{When: r.disclosure.Open, Then: render}
+		return core.Show{When: r.panel.Mounted, Then: render}
 	}
 	return render(cx)
 }
