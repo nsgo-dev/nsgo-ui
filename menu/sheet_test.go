@@ -52,7 +52,7 @@ func TestSheetMenu(t *testing.T) {
 	h, st := startSheet(t)
 	app := h.app
 	opts := contract.PatternOptions{Trigger: "id:trigger", Content: "id:menu", Items: []string{"id:copy", "id:mail", "id:print"}}
-	contract.CheckPattern(t, app, contract.PatternMenu, opts)
+	contract.CheckPattern(t, app, contract.PatternSheetMenu, opts)
 	app.Press("id:trigger")
 	contract.CheckRTL(t, app, contract.PatternOptions{Trigger: "id:trigger", Content: "id:menu"})
 	app.Key("escape")

@@ -225,6 +225,17 @@ func (f *FieldContext) LabelledBy(own []*core.Ref, labelled bool) []*core.Ref {
 	return []*core.Ref{f.LabelRef}
 }
 
+// LabelFallback returns the field's name for a control that has neither own
+// LabelledBy refs nor a label of its own (labelled), or nil. It names the
+// control in a field with no visible label part; LabelledBy's label element
+// names it ahead of this once it shows.
+func (f *FieldContext) LabelFallback(own []*core.Ref, labelled bool) func() string {
+	if f == nil || f.Set || f.Label == nil || len(own) > 0 || labelled {
+		return nil
+	}
+	return f.LabelText
+}
+
 // ClaimRef returns ref when it is non-nil. Otherwise the first control to
 // claim the field gets ControlRef, so pressing the field's label focuses it,
 // until cx is cleaned up; later claims get a new Ref.
@@ -265,7 +276,11 @@ func (f *FieldContext) Control(p Part) Part {
 	if f == nil {
 		return p
 	}
-	p.LabelledBy = f.LabelledBy(p.LabelledBy, p.Label != "" || p.LabelFunc != nil)
+	labelled := p.Label != "" || p.LabelFunc != nil
+	if fn := f.LabelFallback(p.LabelledBy, labelled); fn != nil {
+		p.LabelFunc = fn
+	}
+	p.LabelledBy = f.LabelledBy(p.LabelledBy, labelled)
 	p.Disabled = f.AnyDisabled(p.Disabled)
 	p.Invalid = f.AnyInvalid(p.Invalid)
 	if f.ReadOnly != nil {

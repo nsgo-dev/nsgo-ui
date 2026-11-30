@@ -26,13 +26,9 @@ func items() []core.Node {
 }
 
 func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
-	var (
-		bridge  *agent.Bridge
-		changes []agent.Change
-	)
+	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
-		bridge.Observe(func(c agent.Change) { changes = append(changes, c) })
 		return segmented.Root{
 			DefaultValue: "board",
 			View:         core.View{TestID: "view", Label: "View", Style: core.Style{Direction: core.Row}, Children: items()},
@@ -64,6 +60,7 @@ func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
 		}},
 	})
 
+	changes := contract.Changes(app, bridge)
 	app.Focus("id:board")
 	app.Key("end")
 	contract.CheckFocus(t, app, "id:table")
@@ -81,16 +78,26 @@ func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
 	contract.CheckFocus(t, app, "id:list")
 	app.Key("left")
 	contract.CheckFocus(t, app, "id:table")
+	var keyed []contract.ChangeCheck
+	for _, v := range []string{"table", "list", "board", "list", "table"} {
+		keyed = append(keyed, contract.ChangeCheck{Label: "View", Key: "value", After: v, Reason: "listNavigation", Source: "keyboard"})
+	}
+	changes.Expect(t, keyed...)
 	app.Press("id:table")
 	if !app.Find("id:table").Props.Selected {
 		t.Fatal("pressing the selected segment must keep it selected")
 	}
+	changes.Expect(t)
+	app.Press("id:list")
+	changes.Expect(t, contract.ChangeCheck{Label: "View", After: "list", Reason: "itemPress", Source: "touch"})
+	app.MouseDown("id:table", core.MouseButtonLeft)
+	app.Press("id:table")
+	changes.Expect(t, contract.ChangeCheck{Label: "View", After: "table", Reason: "itemPress", Source: "mouse"})
 
 	app.Post(func() {
-		changes = nil
 		res := bridge.Act(context.Background(), []agent.Step{{Ref: "View", Action: "setValue", Args: []any{"List"}}})
-		if !res.OK || len(changes) != 1 || changes[0].After != "list" || changes[0].Source != "agent" {
-			t.Fatalf("setValue: %+v %+v", res, changes)
+		if !res.OK {
+			t.Errorf("setValue: %+v", res)
 		}
 		for _, arg := range []string{"", "grid", "chart"} {
 			if res := bridge.Act(context.Background(), []agent.Step{{Ref: "View", Action: "setValue", Args: []any{arg}}}); res.OK {
@@ -99,6 +106,7 @@ func TestSegmentedKeyboardRTLAndAgent(t *testing.T) {
 		}
 	})
 	app.Settle()
+	changes.Expect(t, contract.ChangeCheck{Label: "View", Key: "value", After: "list", Source: "agent"})
 	if !app.Find("id:list").Props.Selected {
 		t.Fatal("agent change not rendered")
 	}

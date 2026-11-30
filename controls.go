@@ -116,6 +116,9 @@ func (b Button) Render(cx *core.Scope) core.Node {
 		}
 		return field.LabelText()
 	}
+	if fn := field.LabelFallback(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil); fn != nil {
+		ub.LabelFunc = fn
+	}
 	ub.LabelledBy = field.LabelledBy(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil)
 	ub.Disabled = field.AnyDisabled(ub.Disabled)
 	var act *primitive.Action
@@ -232,6 +235,9 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	if !controlled {
 		uiIn.Value = own.Get
 	}
+	if fn := field.LabelFallback(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil); fn != nil {
+		uiIn.LabelFunc = fn
+	}
 	uiIn.LabelledBy = field.LabelledBy(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil)
 	uiIn.Disabled = field.AnyDisabled(uiIn.Disabled)
 	fc := formValue(cx, uiIn.Ref, uiIn.Disabled, uiIn.Value, apply)
@@ -305,6 +311,9 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 			return us.Label
 		}
 		return field.LabelText()
+	}
+	if fn := field.LabelFallback(us.LabelledBy, us.Label != "" || us.LabelFunc != nil); fn != nil {
+		us.LabelFunc = fn
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)
@@ -382,6 +391,9 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 			return uc.Text
 		}
 		return field.LabelText()
+	}
+	if fn := field.LabelFallback(uc.LabelledBy, uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil); fn != nil {
+		uc.LabelFunc = fn
 	}
 	uc.LabelledBy = field.LabelledBy(uc.LabelledBy, uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil)
 	uc.Disabled = field.AnyDisabled(uc.Disabled)
@@ -471,6 +483,9 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 			return l
 		}
 		return us.Placeholder
+	}
+	if fn := field.LabelFallback(us.LabelledBy, us.Label != "" || us.LabelFunc != nil); fn != nil {
+		us.LabelFunc = fn
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)
@@ -611,6 +626,9 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 			return us.Label
 		}
 		return field.LabelText()
+	}
+	if fn := field.LabelFallback(us.LabelledBy, us.Label != "" || us.LabelFunc != nil); fn != nil {
+		us.LabelFunc = fn
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)

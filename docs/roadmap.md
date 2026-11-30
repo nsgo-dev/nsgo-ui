@@ -39,6 +39,7 @@
 - **弹层内核**：全部弹层组件共用模态三档、可拒绝的关闭（`Dismissible` 与 `OnDismissAttempt`）、初始与最终焦点、锚定定位与翻转、`Arrow`、sheet 呈现、嵌套与层叠序号、进入与退出的动作阶段、触发器快捷键与载荷变更。
 - **表单**：`form.Root` 的提交、重置与校验（`valueMissing` 等九个有效性键，提交尝试后才显示错误，失败时聚焦首个无效控件，重置以 `ReasonReset` 回到默认值）；`field` 补齐 `FieldSet`、`Legend`、`Group`、`Control`、`Error.Match`、三态 `Invalid` 与部件状态，全部值控件接入。
 - **Agent 权限与历史**：`Options.Allow` 可等待人工审批并带超时，`History` 记录变更、按位置回退与按来源撤销，`StageChanges` 试写后还原；`Act` 校验写入是否生效、支持 `A > B` 路径与多层展开，快照与查询分页并记住离开的组件，组件未声明动作时推断默认动词。
+- **契约测试**：更严格的 `CheckPattern`（listbox、tabs、toolbar 必须支持 Home / End，每个 tablist 都要有名字，模态对话框与 sheet 必须标为模态），模式改为表驱动，新增嵌套菜单、sheet 菜单与表单内控件三个模式；测试辅助 `Announced`、`Changes`、`Drag` 与平台切换 `SetPlatform`。
 
 ## Phase 4 — v0.4：行为原语与数值工具
 

@@ -39,7 +39,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 
 | Pattern | `PatternOptions` to set |
 | --- | --- |
-| `PatternTabs`, `PatternRadioGroup`, `PatternToolbar` | `Items` (tabs, radios, items in order), `Disabled` |
+| `PatternTabs`, `PatternRadioGroup`, `PatternToolbar` | `Items` (tabs, radios, items in order), `Disabled`; tabs must lie in a named tab list |
 | `PatternSwitch`, `PatternCheckbox` | `Selector` |
 | `PatternDisclosure` | `Trigger`, `Content` |
 | `PatternAccordion` | `Items` (the triggers), `Disabled` |
@@ -59,8 +59,48 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternToastRegion` | `Selector` (the `Toaster`'s view), `Items` (the shown toasts, oldest first), optional `Shortcut` |
 | `PatternCommand` | `Trigger` (the input), `Content` (the list), `Items`, `Disabled`; the palette must be shown |
 | `PatternTree` | `Selector` (the tree), `Items` (top-level items, the first a collapsed branch), `Disabled`, `Reorder` to drag with the keyboard |
+| `PatternNestedMenu` | `PatternMenu`'s options and `Parent`, the open overlay's content holding the menu; Escape must close the menu alone |
+| `PatternSheetMenu` | `PatternMenu`'s options for a menu presented as a sheet (`Presentation: behavior.PresentSheet`); also checks it is marked modal, keeps Tab and closes on a swipe down |
+| `PatternFormControl` | `Selector` (a control inside a `form.Root` whose value starts invalid, as an empty required field), `Trigger` (the `form.Submit`), `Text` (a valid value for an input) or `Items` (the part to press for a valid value) |
+
+The checks are stricter than the minimum of the authoring practices: listboxes, tabs and toolbars need Home and End, every tab list needs a name, and a modal dialog, drawer or sheet must be marked modal. NSGo marks a view modal for screen readers by its dialog role, so the open panel must have `core.RoleDialog` or `core.RoleAlertDialog`, or lie inside a view that has one (a sheet menu does).
 
 `ForwardKey` and `BackwardKey` override the arrow keys (`"down"`/`"up"` for vertical items). A custom control is checked against the pattern it implements: a rating is a radio group, an expander a disclosure.
+
+## Helpers
+
+- `contract.Changes(app, bridge)` records the committed changes agents observe. `Expect(t, contract.ChangeCheck{...})` checks the changes since the last `Expect` include each in order: `Label`, `Key`, `After` (by `fmt.Sprint`), `Reason` (the `behavior.Reason` name) and `Source` (`keyboard`, `mouse`, `touch`, `pen`, `virtual`, `agent`, `programmatic`, `user`); empty fields match anything, and `Expect(t)` checks that nothing changed.
+- `contract.Announced(t, app, want...)` checks what screen readers were asked to say since the last call, in order; with no `want`, that nothing was said.
+- `contract.Drag(app, sel, contract.To(target))` drags onto another view, `contract.By(core.Point{...})` by a distance.
+- `contract.SetPlatform(app, contract.PlatformApple)` or `contract.PlatformOther` switches to a macOS or Windows desktop, so shortcut labels from `behavior.FormatShortcut` read `⌘K` or `Ctrl+K`. `contract.OtherDesktop` starts there.
+
+```go
+// Changes checks each committed change's reason and source, in order.
+changes := contract.Changes(app, bridge)
+app.Focus("id:list")
+app.Key("right")
+changes.Expect(t, contract.ChangeCheck{Label: "Layout", Key: "value", After: "grid", Reason: "listNavigation", Source: "keyboard"})
+
+// Announced checks what screen readers heard since the last call.
+app.Press("id:publish")
+contract.Announced(t, app) // nothing yet: pending for under a second
+app.Advance(time.Second)
+contract.Announced(t, app, "Publishing")
+app.Post(func() { done(nil) })
+app.Settle()
+
+// Drag moves a view By a distance or To another view.
+contract.Drag(app, "id:splitter", contract.By(core.Point{X: 40}))
+if len(moved) != 1 || moved[0] != (core.Point{X: 40}) {
+	t.Fatalf("moved %v", moved)
+}
+
+// Shortcuts read ⌘K on Apple platforms and Ctrl+K on the others.
+contract.SetPlatform(app, contract.PlatformOther)
+if got := app.Find("id:search-hint").Text; got != "Search Ctrl+K" {
+	t.Fatalf("hint = %q", got)
+}
+```
 
 ## Other checks
 
@@ -78,7 +118,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 
 - A step (`Press`, `Key`, `Drag`) waits for the transitions it starts, so an animated overlay is already shown or hidden after it; `Post` a change and `Settle` to see its `data-starting` / `data-ending` phase, then `Advance` past the transition.
 - `CheckPattern` changes state, though overlays end closed. Order the checks, and press parts back (`app.Press("id:tab-general")`) when a later check needs them.
-- A slow action: keep its `done` and call it inside `app.Post`, then `app.Settle()`. `app.Advance(time.Second)` makes the pending announcement due, and `app.Announced` lists what was said. Wait on agents with `bridge.ActAsync`.
+- A slow action: keep its `done` and call it inside `app.Post`, then `app.Settle()`. `app.Advance(time.Second)` makes the pending announcement due, and `contract.Announced` checks what was said. Wait on agents with `bridge.ActAsync`.
 - One `App` belongs to the test goroutine. Run several cases in a loop, not in `t.Run` subtests that share the app.
 - Run `bridge.Act` inside `app.Post`, call `app.Settle()`, then check the result. Never call `t.Fatal` inside `Post`:
 
