@@ -3,18 +3,9 @@ package behavior
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
-
-// autoScrollInterval is how often a pointer held near a scroll view's edge
-// scrolls it by one more item.
-const autoScrollInterval = 60 * time.Millisecond
-
-// defaultDragEdge is how close to a scroll view's edge a dragging pointer
-// starts scrolling it.
-const defaultDragEdge core.Points = 32
 
 // DropPosition says where a dragged item goes relative to the item it is
 // dropped on.
@@ -113,11 +104,11 @@ type DragDropOptions[K comparable] struct {
 	// Nest allows DropInside: the middle of an item takes the dragged one as
 	// a child, its first and last quarters before and after it.
 	Nest bool
-	// Threshold is how far a pointer moves before a drag starts; the
-	// platform's pan slop (10 points) when zero.
+	// Threshold is how far a pointer moves before a drag starts; 3 points
+	// when zero.
 	Threshold core.Points
 	// Scroll is the scroll view holding the items. A pointer held within
-	// Edge of its start or end scrolls it one item at a time.
+	// Edge of its start or end scrolls it (AutoScroll).
 	Scroll *core.Ref
 	// Edge is the auto-scroll band at Scroll's edges; 32 points when zero.
 	Edge core.Points
@@ -180,7 +171,6 @@ func (e *dragEntry[K]) bounds() (core.Bounds, bool) {
 type dragSession[K comparable] struct {
 	key     K
 	pointer bool
-	at      core.Point
 	targets []DropTarget[K]
 	index   int
 }
@@ -191,7 +181,10 @@ type dropState[K comparable] struct {
 }
 
 // DragDrop reorders, and with Nest nests, a dynamic group of items with a
-// pointer and with the keyboard. A pointer drags an item past Threshold,
+// pointer and with the keyboard, built on Drag and AutoScroll: where
+// Reorder and TreeReorder move the items as they are dragged, DragDrop
+// marks a drop target and leaves the items in place until the drop. A
+// pointer drags an item past Threshold,
 // drops it before or after the item under it (or inside with Nest),
 // scrolls Scroll near its edges, and Escape cancels. On a focused item Space
 // picks it up, the arrow keys (and Home and End) move the drop target, Space
@@ -203,13 +196,13 @@ type dropState[K comparable] struct {
 // "drop-before", "drop-after" or "drop-inside" while they are the target, for
 // styles; Target and Dragging read the same reactively.
 type DragDrop[K comparable] struct {
-	cx       *core.Scope
-	opts     DragDropOptions[K]
-	items    []*dragEntry[K]
-	session  *core.Signal[*dragSession[K]]
-	target   *core.Signal[dropState[K]]
-	offset   *core.Signal[core.Point]
-	stopTick func() bool
+	cx      *core.Scope
+	opts    DragDropOptions[K]
+	items   []*dragEntry[K]
+	session *core.Signal[*dragSession[K]]
+	target  *core.Signal[dropState[K]]
+	drag    *Drag
+	scroll  *AutoScroll
 }
 
 // NewDragDrop creates a DragDrop owned by cx; an active drag and its
@@ -229,11 +222,39 @@ func NewDragDrop[K comparable](cx *core.Scope, opts DragDropOptions[K]) *DragDro
 		opts:    opts,
 		session: core.NewSignal[*dragSession[K]](cx, nil),
 		target:  core.NewSignal(cx, dropState[K]{}),
-		offset:  core.NewSignal(cx, core.Point{}),
 	}
-	cx.Cleanup(d.stopScroll)
+	d.scroll = NewAutoScroll(cx, AutoScrollOptions{Scroll: opts.Scroll, Axis: d.scrollAxis(), Edge: opts.Edge, OnScroll: d.hover})
+	d.drag = NewDrag(cx, DragOptions{
+		Threshold: opts.Threshold,
+		CanStart: func(tag any) bool {
+			e := d.entry(tag.(K))
+			return e != nil && !d.blocked(e) && d.session.GetUntracked() == nil
+		},
+		OnStart: func(ev DragEvent) {
+			key := ev.Tag.(K)
+			d.begin(key, ReasonDrag, true)
+			d.announce(DragPickedUp, key, dropState[K]{})
+			d.pointerAt(ev.At)
+		},
+		OnMove: func(ev DragEvent) { d.pointerAt(ev.At) },
+		OnEnd: func(ev DragEvent) {
+			d.pointerAt(ev.At)
+			d.drop(ReasonDrag)
+		},
+		OnCancel: func(ev DragEvent) { d.cancel(ev.Reason) },
+	})
 	return d
 }
+
+func (d *DragDrop[K]) scrollAxis() Axis {
+	if d.opts.Axis == AxisHorizontal {
+		return AxisHorizontal
+	}
+	return AxisVertical
+}
+
+// Drag returns the Drag following the pointer, for a DragPreview.
+func (d *DragDrop[K]) Drag() *Drag { return d.drag }
 
 // Dragging returns the dragged item's key and whether a drag is active,
 // tracked inside reactive computations.
@@ -268,7 +289,7 @@ func (d *DragDrop[K]) TargetAt(key K) DropPosition {
 // Offset returns how far a pointer has dragged the item since it went down,
 // for a drag preview, tracked inside reactive computations. It is zero for
 // keyboard drags.
-func (d *DragDrop[K]) Offset() core.Point { return d.offset.Get() }
+func (d *DragDrop[K]) Offset() core.Point { return d.drag.Offset() }
 
 // Cancel ends the active drag without dropping it, for reason
 // (ReasonImperative when zero), as Escape does. It reports whether a drag was
@@ -276,6 +297,9 @@ func (d *DragDrop[K]) Offset() core.Point { return d.offset.Get() }
 func (d *DragDrop[K]) Cancel(reason Reason) bool {
 	if reason == 0 {
 		reason = ReasonImperative
+	}
+	if s := d.session.GetUntracked(); s != nil && s.pointer {
+		return d.drag.Cancel(reason)
 	}
 	return d.cancel(reason)
 }
@@ -345,31 +369,13 @@ func (d *DragDrop[K]) BindHandle(v core.View, key K) core.View {
 }
 
 func (d *DragDrop[K]) bindPan(v core.View, key K) core.View {
-	if t := d.opts.Threshold; t > 0 && v.PanActivation == (core.PanActivation{}) {
-		v.PanActivation = core.PanActivation{ActiveOffsetX: t, ActiveOffsetY: t}
-	}
-	own := v.OnPan
-	v.OnPan = func(ev core.PanEvent) {
-		d.pan(key, ev)
-		if own != nil {
-			own(ev)
-		}
-	}
-	return v
+	return d.drag.Bind(v, key)
 }
 
 // Keys returns a node that binds Escape to cancel a pointer drag, which
 // holds no keyboard focus. Render it once among the items' container's
 // children.
-func (d *DragDrop[K]) Keys() core.Node {
-	return core.Show{
-		When: func() bool { s := d.session.Get(); return s != nil && s.pointer },
-		Then: func(cx *core.Scope) core.Node {
-			cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, func() { d.cancel(ReasonEscapeKey) })
-			return nil
-		},
-	}
-}
+func (d *DragDrop[K]) Keys() core.Node { return d.drag.Keys() }
 
 func (d *DragDrop[K]) entry(key K) *dragEntry[K] {
 	for _, e := range d.items {
@@ -415,7 +421,6 @@ func (d *DragDrop[K]) begin(key K, reason Reason, pointer bool) *dragSession[K] 
 		return nil
 	}
 	s := &dragSession[K]{key: key, pointer: pointer}
-	d.offset.Set(core.Point{})
 	d.target.Set(dropState[K]{target: DropTarget[K]{Key: key, Position: DropBefore}, ok: true})
 	d.session.Set(s)
 	if d.opts.OnDragStart != nil {
@@ -426,10 +431,12 @@ func (d *DragDrop[K]) begin(key K, reason Reason, pointer bool) *dragSession[K] 
 
 // end resets the drag state without callbacks.
 func (d *DragDrop[K]) end() {
-	d.stopScroll()
+	d.scroll.Stop()
+	if s := d.session.GetUntracked(); s != nil && s.pointer && d.drag.Dragging() {
+		d.drag.reset()
+	}
 	d.session.Set(nil)
 	d.target.Set(dropState[K]{})
-	d.offset.Set(core.Point{})
 }
 
 func (d *DragDrop[K]) cancel(reason Reason) bool {
@@ -478,11 +485,7 @@ func (d *DragDrop[K]) key(e *dragEntry[K], ev core.KeyEvent) bool {
 		return false
 	}
 	if s.pointer {
-		if ev.Key == "escape" {
-			d.cancel(ReasonEscapeKey)
-			return true
-		}
-		return false
+		return ev.Key == "escape" && d.drag.Cancel(ReasonEscapeKey)
 	}
 	prev, next := "up", "down"
 	if d.opts.Axis == AxisHorizontal {
@@ -589,45 +592,18 @@ func (d *DragDrop[K]) keyTargets(from K) ([]DropTarget[K], int) {
 	return targets, start
 }
 
-func (d *DragDrop[K]) pan(key K, ev core.PanEvent) {
-	switch ev.Phase {
-	case core.GestureBegan:
-		e := d.entry(key)
-		if e == nil || d.blocked(e) {
-			return
-		}
-		if d.begin(key, ReasonDrag, true) == nil {
-			return
-		}
-		d.announce(DragPickedUp, key, dropState[K]{})
-		d.pointerAt(ev)
-	case core.GestureChanged, core.GestureEnded:
-		s := d.session.GetUntracked()
-		if s == nil || !s.pointer || s.key != key {
-			return
-		}
-		d.pointerAt(ev)
-		if ev.Phase == core.GestureEnded {
-			d.drop(ReasonDrag)
-		}
-	case core.GestureCancelled:
-		if s := d.session.GetUntracked(); s != nil && s.pointer && s.key == key {
-			d.cancel(ReasonDrag)
-		}
-	}
+func (d *DragDrop[K]) pointerAt(at core.Point) {
+	d.hover()
+	d.scroll.Follow(at)
 }
 
-func (d *DragDrop[K]) pointerAt(ev core.PanEvent) {
+// hover points the target at the item under the pointer.
+func (d *DragDrop[K]) hover() {
 	s := d.session.GetUntracked()
-	s.at = ev.PagePosition
-	d.offset.Set(ev.Translation)
-	d.hover(s)
-	d.autoScroll()
-}
-
-// hover points the target at the item under the session's pointer.
-func (d *DragDrop[K]) hover(s *dragSession[K]) {
-	t, ok := d.targetAt(s.key, s.at)
+	if s == nil || !s.pointer {
+		return
+	}
+	t, ok := d.targetAt(s.key, d.drag.at)
 	d.target.Set(dropState[K]{target: t, ok: ok})
 }
 
@@ -728,90 +704,4 @@ func (d *DragDrop[K]) normalize(from K, t DropTarget[K]) DropTarget[K] {
 		return DropTarget[K]{Key: from, Position: DropBefore}
 	}
 	return t
-}
-
-// edge returns -1 or 1 while a pointer drag is within Edge of Scroll's start
-// or end, else 0.
-func (d *DragDrop[K]) edge() int {
-	s := d.session.GetUntracked()
-	if s == nil || !s.pointer || d.opts.Scroll == nil {
-		return 0
-	}
-	b, ok := d.opts.Scroll.Bounds()
-	if !ok {
-		return 0
-	}
-	lo, size := d.span(b)
-	pos := s.at.Y
-	if d.horizontal() {
-		pos = s.at.X
-	}
-	switch {
-	case pos < lo+d.opts.Edge:
-		return -1
-	case pos > lo+size-d.opts.Edge:
-		return 1
-	}
-	return 0
-}
-
-func (d *DragDrop[K]) autoScroll() {
-	if d.edge() == 0 {
-		d.stopScroll()
-		return
-	}
-	if d.stopTick == nil {
-		d.stopTick = d.cx.AfterFunc(autoScrollInterval, d.tick)
-	}
-}
-
-func (d *DragDrop[K]) stopScroll() {
-	if d.stopTick != nil {
-		d.stopTick()
-		d.stopTick = nil
-	}
-}
-
-// tick scrolls Scroll by revealing the first item past the edge the pointer
-// is near, then aims the target again under the still pointer.
-func (d *DragDrop[K]) tick() {
-	d.stopTick = nil
-	dir := d.edge()
-	s := d.session.GetUntracked()
-	if dir == 0 || s == nil {
-		return
-	}
-	sb, _ := d.opts.Scroll.Bounds()
-	lo, size := d.span(sb)
-	items := d.sorted()
-	if dir < 0 {
-		slices.Reverse(items)
-	}
-	for _, e := range items {
-		b, ok := e.bounds()
-		if !ok {
-			continue
-		}
-		start, length := d.span(b)
-		if dir < 0 && start < lo-0.5 || dir > 0 && start+length > lo+size+0.5 {
-			box := b
-			if rb, ok := e.ref.Bounds(); ok {
-				box.Origin = core.Point{X: b.Origin.X - rb.Origin.X, Y: b.Origin.Y - rb.Origin.Y}
-			}
-			align := core.ScrollAlignStart
-			if dir > 0 {
-				align = core.ScrollAlignEnd
-			}
-			opts := core.RevealOptions{Vertical: core.ScrollAlignNearest, Horizontal: core.ScrollAlignNearest}
-			if d.horizontal() {
-				opts.Horizontal = align
-			} else {
-				opts.Vertical = align
-			}
-			e.ref.RevealBox(box, opts)
-			break
-		}
-	}
-	d.hover(s)
-	d.stopTick = d.cx.AfterFunc(autoScrollInterval, d.tick)
 }

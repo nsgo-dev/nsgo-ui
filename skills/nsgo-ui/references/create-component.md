@@ -34,7 +34,12 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Options with groups, filtering and a highlight; real or virtual focus | `behavior.NewListbox[K]` (`Item`, `Host` / `HostInput`, `Keys`), `behavior.ListRows` (see "Lists, virtualized rows and tree data" below) |
 | Long lists, logs that follow new lines, wheel pickers, text edited in place | `behavior.NewVirtualizer`, `NewStickToBottom`, `NewScrollPicker`, `NewInlineEdit` (below) |
 | Tree rows, levels and positions; checkboxes that cascade | `behavior.NewTreeCollection`, `TreeFromPaths`, `VisibleTreeRows`, `TreeCheckedStates` / `ToggleTreeChecked` (below) |
-| Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
+| Reorder a list, a row or a grid by pointer, touch and keyboard | `behavior.NewReorder[K]`: render from `r.Order()` keyed (`core.Each`), `Bind` each item last, add `r.Keys()`; `Layout` (`ReorderVertical`, `ReorderHorizontal`, `ReorderGrid`), `Value`/`Default` + `OnChange(ReorderChange{Order, Keys, From, To, Reason})`, `Selected` to move a group, `ReorderItem.Disabled` keeps an item in place, `r.Move(keys, to)` for agents; see "Drag and drop" below |
+| Move tree rows up, down and between levels | `behavior.NewTreeReorder[K]`: render the flattened `t.Rows()` (`TreeReorderRow{Key, Depth}`) indented by depth; `Indent`, `MaxDepth`, `CanDrop`; a row moves with the rows under it; `OnChange` reports `Parent` and `Index` |
+| Move items between lists (a board's columns) | `behavior.NewTransfer[K, L]`: `BindList` each list, `Bind` each item, render `tr.Items(list)`; `Accepts(item, list)`; Left/Right change the list; `tr.Target()` and the list's `drop-target` state during a pointer drag |
+| Mark a drop target and leave items in place until the drop (before / after / inside) | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`), as `tree` does |
+| Follow a pointer drag yourself; a copy under the pointer; scroll near the edges | `behavior.NewDrag` (`Bind(v, tag)`, `Keys`; 3-point threshold, `OnMove` once a frame, Escape cancels), `behavior.DragPreview{Drag, Content}` (hidden from screen readers), `behavior.NewAutoScroll` (`Follow(at)`, `Stop`) |
+| Show a value the app has not stored yet | `behavior.NewSettleDraft(cx, SettleDraftOptions{Value, Equal, Timeout})`: `Set(draft)`, `Get()` shows it until `Value` catches up |
 | Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`; `SwipeEvent.Projected` is where a release would coast) |
 | Panel that grows open and shrinks closed | `behavior.NewPanel` (`Bind` the panel view with a layout transition; `Height`/`Width` are 0 closed, measured while growing, auto open; `Settled(open)`, `Exited()`, `OnOpenChangeComplete`; `Trigger` gets the focus back); pair it with `DisclosureOptions.Shown: panel.Mounted` |
 | View that enters and exits with transitions | `behavior.NewPresence` (mount while `Mounted()`, `Bind` the view; `data-starting` / `data-ending` classes, `OnComplete`, `Done()` for spring-driven motion); no phases under reduced motion |
@@ -164,6 +169,43 @@ grid := behavior.NewGridFocus(cx, behavior.GridOptions{
 ```
 
 Render only the rows in view with `core.Each`, `grid.Bind` each cell with its `GridCell{Row, Col}`, and add `grid.Keys()`.
+
+## Drag and drop
+
+`Reorder`, `TreeReorder` and `Transfer` move the items as they are dragged, so render them from the draft they hold (`Order`, `Rows`, `Items`), keyed by their keys. A pointer drags past three points; on a focused item Space picks it up, the arrows move it, Space or Enter drops it, and Escape or Tab puts it back, each step announced. Drops report `ReasonDrag` or `ReasonMoveKey`, `Move` reports `ReasonImperative`. With a controlled `Value` the dropped order shows until the app stores it, at most `Settle` (a second). Wrap the item with `primitive.TrackInput` after `Bind` when a component emits the change, so it reports the device. When items sit in a `RovingFocus`, make the dragged one `Current`, so the Tab stop follows it into another list:
+
+```go
+// Tasks is a list whose order the app stores: a drag moves the rows as it
+// goes, and the dropped order shows until save stores it.
+func Tasks(cx *core.Scope, order func() []string, save func([]string)) core.Node {
+	r := behavior.NewReorder(cx, behavior.ReorderOptions[string]{
+		Value: order, // controlled; Default for uncontrolled
+		OnChange: func(c behavior.ReorderChange[string]) {
+			save(c.Order) // c.Reason: ReasonDrag, ReasonMoveKey or ReasonImperative
+		},
+	})
+	rf := behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisVertical})
+	return core.View{Label: "Tasks", Children: []core.Node{
+		// Render from Order, keyed, so a row keeps its view as it moves.
+		core.Each(r.Order, func(k string) string { return k }, func(cx *core.Scope, k func() string, _ func() int) core.Node {
+			key := k()
+			v := rf.Bind(cx, core.View{
+				Label: key, TestID: key, OnPress: func(core.PressEvent) {},
+				Style:    core.Style{Height: core.Pt(32)},
+				Children: []core.Node{core.Text{Content: key}},
+			}, behavior.RovingItem{Current: func() bool { return r.IsDragging(key) }})
+			// Bind last, so Space and the arrows reach the drag first.
+			return r.Bind(cx, v, key, behavior.ReorderItem{})
+		}),
+		rf.Keys(),
+		r.Keys(), // Escape cancels a pointer drag
+		behavior.DragPreview{Drag: r.Drag(), Content: func(cx *core.Scope) core.Node {
+			keys, _ := r.Dragging()
+			return core.Text{Content: keys[0]}
+		}},
+	}}
+}
+```
 
 ## A container agents can reveal
 
