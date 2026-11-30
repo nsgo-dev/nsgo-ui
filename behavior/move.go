@@ -19,11 +19,19 @@ type MoveOptions struct {
 	// Axis restricts movement to AxisHorizontal or AxisVertical; AxisBoth
 	// moves freely.
 	Axis Axis
-	// Step is how far an arrow key moves the handle; 10 points when zero.
+	// Step is how far an arrow key, or Alt with one, moves the handle; 10
+	// points when zero.
 	Step core.Points
 	// LargeStep is how far Shift with an arrow key moves it; ten Steps when
 	// zero.
 	LargeStep core.Points
+	// AltArrows leaves the plain arrow keys to the focus, as between the
+	// nodes of a canvas: only Alt with an arrow key moves the handle.
+	AltArrows bool
+	// Scale is how many points on screen a unit of the handle's space
+	// takes, as a canvas's zoom: pointer movement is divided by it, so
+	// events report units. 1 when nil or not positive.
+	Scale func() float64
 	// Threshold is how far a pointer moves before a move starts; the
 	// platform's pan slop (10 points) when zero.
 	Threshold core.Points
@@ -43,10 +51,11 @@ type MoveOptions struct {
 }
 
 // Move drags a handle, such as a splitter, a slider thumb or a node on a
-// canvas, by pointer deltas, with the arrow keys as its keyboard equivalent
-// while the handle has the focus. It reports movement only: the application
-// moves what the handle controls. Left, Right, Up and Down move the same way
-// in RTL layouts, as they are physical directions.
+// canvas, by pointer deltas, with the arrow keys (or Alt with them) as its
+// keyboard equivalent while the handle has the focus. It reports movement
+// only: the application moves what the handle controls. Left, Right, Up and
+// Down move the same way in RTL layouts, as they are physical directions.
+// MoveItems moves keyed items it holds the positions of.
 type Move struct {
 	cx     *core.Scope
 	opts   MoveOptions
@@ -182,9 +191,14 @@ func (m *Move) pan(ev core.PanEvent) {
 	}
 }
 
+// scaled divides a pointer translation by the Scale.
+func (m *Move) scaled(t core.Point) core.Point {
+	return scalePoint(t, scaleOf(m.cx, m.opts.Scale))
+}
+
 // step reports the pointer translated to t from where it started.
 func (m *Move) step(t core.Point) {
-	t = m.constrain(t)
+	t = m.constrain(m.scaled(t))
 	delta := core.Point{X: t.X - m.last.X, Y: t.Y - m.last.Y}
 	m.last = t
 	m.offset.Set(t)
@@ -202,7 +216,7 @@ func (m *Move) key(ev core.KeyEvent) bool {
 		return false
 	}
 	mods := ev.Modifiers
-	if mods.Control || mods.Alt || mods.Platform || m.disabled() {
+	if mods.Control || mods.Platform || m.opts.AltArrows && !mods.Alt || m.disabled() {
 		return false
 	}
 	step := m.opts.Step
