@@ -27,6 +27,17 @@ func TestPlaygroundPlatformAndCanvas(t *testing.T) {
 	}
 	text := func(id string) string { return app.Find(id).Text }
 
+	// The pickers are a segmented control and a radio group, mirrored
+	// right to left; they end on the defaults.
+	scheme := contract.PatternOptions{Selector: "id:scheme", Items: []string{"id:scheme-system", "id:scheme-light", "id:scheme-dark"}}
+	contract.CheckPattern(t, app, contract.PatternSegmented, scheme)
+	contract.CheckRTL(t, app, scheme)
+	density := contract.PatternOptions{Items: []string{"id:density-comfortable", "id:density-compact"}}
+	contract.CheckPattern(t, app, contract.PatternRadioGroup, density)
+	contract.CheckRTL(t, app, density)
+	app.Press("id:density-comfortable")
+	changes.All()
+
 	// Appearance: Dark forces the app dark and is kept.
 	app.Press("id:scheme-dark")
 	if got := text("id:scheme-resolved"); got != "Showing dark, chosen here" {
