@@ -31,6 +31,9 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
+| Options with groups, filtering and a highlight; real or virtual focus | `behavior.NewListbox[K]` (`Item`, `Host` / `HostInput`, `Keys`), `behavior.ListRows` (see "Lists, virtualized rows and tree data" below) |
+| Long lists, logs that follow new lines, wheel pickers, text edited in place | `behavior.NewVirtualizer`, `NewStickToBottom`, `NewScrollPicker`, `NewInlineEdit` (below) |
+| Tree rows, levels and positions; checkboxes that cascade | `behavior.NewTreeCollection`, `TreeFromPaths`, `VisibleTreeRows`, `TreeCheckedStates` / `ToggleTreeChecked` (below) |
 | Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
 | Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`) |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
@@ -376,6 +379,113 @@ func Highlight(query, label string) core.Node {
 	}
 	return core.Text{Spans: spans}
 }
+```
+
+## Lists, virtualized rows and tree data
+
+Listboxes, comboboxes, pickers, logs and trees share these `behavior` blocks. Each renders nothing: you bind your own views.
+
+- `behavior.NewListbox[K](cx, ListboxOptions[K]{Items, Query, Mode, Score, Focus, Loop, AutoHighlight, OnHighlight, OnSelect, OnEnd, Reveal, Visible, KeyHandler})` filters `[]ListItem[K]{Key, Label, Keywords, Disabled, Group, Separator}` case- and accent-insensitively (`FilterContains`, `FilterStartsWith`, `FilterFuzzy` or a `Score` of your own, best first). `lb.Rows()` returns the `ListRow`s to render: options, group headings and separators, each with its `Matches` for highlighting and an `ID()` to key it by. Bind each option with `lb.Item(cx, view, key)` and place `lb.Keys()`. `ListFocusReal` moves the focus to options (one Tab stop, typeahead); `ListFocusVirtual` keeps it on `lb.Host` / `lb.HostInput` and marks the highlighted option instead, as a combobox does. `OnHighlight(key, index)` gets the row index; `lb.Reason()` says why it moved, and `KeyHandler: primitive.KeyHandler` makes its keys report the keyboard as their source.
+- `behavior.NewVirtualizer(cx, VirtualizerOptions{Count, Key, Row, EstimatedSize, Keep, Overscan, OnEnd})` renders rows near the viewport through `v.List(core.List{...})`, measuring each after an estimate (`v.Size(i)`, `Measured`, `TotalSize`). `Keep` keeps rows rendered while scrolled away, such as the highlighted option (`lb.HighlightedIndex()`) or the real-focus stop (`lb.StopIndex()`). `v.ScrollToIndex(i, core.ScrollAlignNearest, animated)` brings a row into view. Pass it as the listbox's `Reveal`, and `v.Visible` as its `Visible`, so Tab enters a scrolled list where it shows.
+- `behavior.NewStickToBottom(cx, StickToBottomOptions{Threshold, Animated})` wraps a `core.List` (`stick.List`) or `core.Scroll` (`stick.Scroll`) that follows new content. `Following()`, `AtBottom()` and `Unseen()` drive a "new messages" button that calls `ScrollToBottom()`.
+- `behavior.NewScrollPicker(cx, ScrollPickerOptions{Count, Label, Disabled, Value, OnValueChange, ItemSize, Rows})` is a wheel column: bind `p.Root(view)`, `p.Scroll(scroll)` and `p.Option(view, i)`, and style options by `p.Offset(i)`, their distance from the middle.
+- `behavior.NewInlineEdit(cx, InlineEditOptions{Value, OnCommit, OnCancel, StartOnPress})` turns a preview into an input. `OnCommit` returning false keeps it open.
+- Tree data is plain: `behavior.NewTreeCollection(items)` answers `Parent`, `Level`, `Position`, `Children`, `Descendants`, `Ancestors` and `VisibleRows(expanded)`. `TreeFromPaths` builds items from paths, and `TreeCheckedStates` / `ToggleTreeChecked` check them with `TreeCheckLeaf`, `TreeCheckTrunk`, `TreeCheckBranch` or `TreeCheckIndependent`.
+
+```go
+// Picker filters thousands of options as you type: only the rows near the
+// viewport render, the keys keep the focus in the input and move a
+// highlight through every row, and Enter or a press picks one.
+func Picker(cx *core.Scope, items []behavior.ListItem[string], pick func(string)) core.Node {
+	query := core.NewSignal(cx, "")
+	var v *behavior.Virtualizer
+	lb := behavior.NewListbox(cx, behavior.ListboxOptions[string]{
+		Items:         func() []behavior.ListItem[string] { return items },
+		Query:         query.Get,
+		Mode:          behavior.FilterFuzzy,
+		Focus:         behavior.ListFocusVirtual,
+		AutoHighlight: true,
+		Reveal:        func(i int) { v.ScrollToIndex(i, core.ScrollAlignNearest, false) },
+		OnSelect:      func(key string, _ behavior.Reason) { pick(key) },
+	})
+	v = behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
+		Count:         func() int { return len(lb.Rows()) },
+		Key:           func(i int) any { return lb.Rows()[i].ID() },
+		EstimatedSize: 28,
+		Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
+			r := lb.Rows()[row.Index()]
+			if r.Kind != behavior.ListRowOption {
+				return core.Text{Content: r.Label}
+			}
+			return lb.Item(cx, core.View{
+				TestID: r.Key, Label: r.Label,
+				Children: []core.Node{core.Text{Content: r.Label}},
+			}, r.Key)
+		},
+	})
+	return core.View{Children: []core.Node{
+		lb.HostInput(cx, core.Input{TestID: "search", Label: "Search", Value: query.Get, OnChange: query.Set}),
+		v.List(core.List{Style: core.Style{Height: core.Pt(280)}}),
+		lb.Keys(),
+	}}
+}
+```
+
+```go
+// Chat follows new messages while at the bottom; scrolled up, it counts
+// them on a button that scrolls back down.
+func Chat(cx *core.Scope, messages *core.Signal[[]string]) core.Node {
+	stick := behavior.NewStickToBottom(cx, behavior.StickToBottomOptions{})
+	return core.View{Children: []core.Node{
+		stick.List(core.List{
+			TestID: "chat",
+			Style:  core.Style{Height: core.Pt(300)},
+			Count:  func() int { return len(messages.Get()) },
+			Key:    func(i int) any { return messages.Get()[i] },
+			Row: func(cx *core.Scope, row core.ListRow) core.Node {
+				return core.Text{ContentFunc: func() string { return messages.Get()[row.Index()] }}
+			},
+		}),
+		core.Show{
+			When: func() bool { return stick.Unseen() > 0 },
+			Then: func(*core.Scope) core.Node {
+				return core.View{
+					Role: core.RoleButton, TestID: "jump", OnPress: func(core.PressEvent) { stick.ScrollToBottom() },
+					Children: []core.Node{core.Text{ContentFunc: func() string { return fmt.Sprint(stick.Unseen(), " new") }}},
+				}
+			},
+		},
+	}}
+}
+```
+
+```go
+// EditableName shows a name that Enter, F2 or a double press turn into an input;
+// a blank name is refused and the input stays open.
+func EditableName(cx *core.Scope, name *core.Signal[string]) core.Node {
+	edit := behavior.NewInlineEdit(cx, behavior.InlineEditOptions{
+		Value: name.Get,
+		OnCommit: func(text string, _ behavior.Reason) bool {
+			if text == "" {
+				return false
+			}
+			name.Set(text)
+			return true
+		},
+	})
+	return edit.Node(
+		core.View{TestID: "name", Label: "Rename", Children: []core.Node{core.Text{ContentFunc: name.Get}}},
+		core.Input{TestID: "name-input", Label: "Name"},
+	)
+}
+```
+
+```go
+tree := behavior.NewTreeCollection(behavior.TreeFromPaths([]string{"src/a.go", "src/b.go", "go.mod"}, "/"))
+checked := behavior.ToggleTreeChecked(tree, nil, "src", behavior.TreeCheckLeaf) // [src/a.go src/b.go]
+checked = behavior.ToggleTreeChecked(tree, checked, "src/b.go", behavior.TreeCheckLeaf)
+states := behavior.TreeCheckedStates(tree, checked, behavior.TreeCheckLeaf) // src: indeterminate
+rows := tree.VisibleRows(func(key string) bool { return key == "src" })     // src, src/a.go, src/b.go, go.mod
 ```
 
 ## Multi-part components
