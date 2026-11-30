@@ -64,6 +64,7 @@ type Component struct {
 	actions map[string]agent.ActionFunc
 	reveals func(string) bool
 	field   *FieldContext
+	form    *FormControl
 }
 
 // New creates a Component owned by cx and registers it with the agent.Bridge
@@ -136,6 +137,15 @@ func (c *Component) ReadOnly() bool {
 	return c.spec.ReadOnly != nil && c.spec.ReadOnly() || c.field.IsReadOnly()
 }
 
+// FormControl returns the control RegisterState registered c's value as,
+// or nil.
+func (c *Component) FormControl() *FormControl { return c.form }
+
+// Invalid reports whether c shows itself invalid: its field is invalid, or
+// outside a field its form value failed validation after a submit attempt.
+// Pass it as the Invalid of parts that take the value, as Root does.
+func (c *Component) Invalid() bool { return c.field.IsInvalid() || c.form.Invalid() }
+
 // FocusableWhenDisabled reports Spec.FocusableWhenDisabled, for the parts
 // of c that take focus.
 func (c *Component) FocusableWhenDisabled() bool { return c.spec.FocusableWhenDisabled }
@@ -148,6 +158,7 @@ func (c *Component) Root(v core.View) core.View {
 		Role:                  c.spec.Role,
 		Disabled:              c.spec.Disabled,
 		ReadOnly:              c.spec.ReadOnly,
+		Invalid:               c.Invalid,
 		FocusableWhenDisabled: c.spec.FocusableWhenDisabled,
 	}
 	if c.spec.Label != "" || c.spec.LabelFunc != nil || c.field == nil {
@@ -220,7 +231,7 @@ func (c *Component) emit(key string, before, after any, d *Details, live bool) {
 }
 
 func (c *Component) state() map[string]any {
-	out := c.field.State(map[string]any{})
+	out := c.form.State(c.field.State(map[string]any{}))
 	if core.Untracked(c.cx, c.ReadOnly) {
 		out["readOnly"] = true
 	}

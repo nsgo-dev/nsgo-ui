@@ -5,6 +5,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 )
 
 type itemEntry struct {
@@ -86,5 +87,18 @@ func LabelOf(v core.View, fallback string) func() string {
 			return v.Label
 		}
 		return fallback
+	}
+}
+
+// FocusFirst focuses, through g, the item a form shows invalid: the
+// current one, or else the first enabled item in tree order.
+func (s *ItemSet) FocusFirst(g *behavior.RovingFocus) {
+	if ref := core.Untracked(s.cx, g.Current); ref != nil && g.Focus(ref) {
+		return
+	}
+	for _, e := range s.sorted() {
+		if g.Focus(e.ref) {
+			return
+		}
 	}
 }

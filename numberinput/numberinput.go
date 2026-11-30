@@ -71,6 +71,9 @@ type Root struct {
 	OnValueCommit func(value float64, details *primitive.Details)
 	// Controller, when set, reads and sets the value from outside.
 	Controller *primitive.StateController[float64]
+	// Name is what an enclosing form.Root submits the value under, nothing while it is empty,; empty
+	// takes the enclosing field.Root's Name.
+	Name string
 	// ReadOnly makes the input read-only, its text still selectable, and
 	// stops a person or an agent from changing the value; the steppers are
 	// disabled.
@@ -153,6 +156,11 @@ func (n Root) Render(cx *core.Scope) core.Node {
 		}, sameNumber),
 	}
 	n.Controller.Attach(cx, r.state)
+	primitive.RegisterState(comp, r.state, primitive.FormValue{
+		Name:  n.Name,
+		Flush: func() { r.commit(behavior.ReasonSubmit) },
+		Focus: func() { r.inputRef.Focus() },
+	})
 	if n.Step > 0 && !math.IsInf(n.Step, 0) {
 		r.stepSize = n.Step
 	}
@@ -428,7 +436,10 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	in = r.comp.Field().Control(p).BindInput(in)
 	in.Value = r.draft.Get
 	in.OnChange = primitive.Chain(r.typed, in.OnChange)
-	in.OnSubmit = primitive.Chain(func(string) { r.commit(behavior.ReasonKeyboard) }, in.OnSubmit)
+	in.OnSubmit = primitive.Chain(func(string) {
+		r.commit(behavior.ReasonKeyboard)
+		primitive.ImplicitSubmit(cx)
+	}, in.OnSubmit)
 	if in.KeyboardType == core.KeyboardDefault && in.KeyboardTypeFunc == nil {
 		in.KeyboardType = core.KeyboardDecimal
 	}

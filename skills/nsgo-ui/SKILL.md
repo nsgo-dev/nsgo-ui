@@ -1,6 +1,6 @@
 ---
 name: nsgo-ui
-description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, field, dialog, alertdialog, drawer, popover, menu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, numberinput, passwordinput, otpinput, tokeninput) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, numberinput, passwordinput, otpinput, tokeninput) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
 ---
 
 # Build with nsgo-ui
@@ -19,7 +19,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 ## Pick your path
 
-1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, feedback, the command palette and the tree.
+1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, forms, feedback, the command palette and the tree.
 2. **No shipped component fits** (a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
 3. **Make the app operable by agents** (bridge, safety, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
 4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
@@ -28,6 +28,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | --- | --- |
 | Button, text input, switch, checkbox, select, slider | `nsgoui.Button`, `nsgoui.Input`, ... (root package), never bare `ui.*` |
 | Label, help and error text for a control | `field` |
+| Submit, reset and validate a group of controls | `form` with `field` constraints |
 | Tabs, radio group, segmented control, toolbar | `tabs`, `radiogroup`, `segmented`, `toolbar` |
 | Toggle button, group of toggle buttons | `toggle` (`Root`, `Group` > `Item`) |
 | Show/hide one panel, or a stack of them | `collapsible`, `accordion` |
@@ -49,6 +50,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 - **Slow actions:** work that finishes later goes in an `OnAction primitive.AsyncAction` (`nsgoui.Button`, overlay `Close`, `alertdialog.Cancel`/`Action`, `toast.MessageAction`) that calls `done(err)` once; the part stays pending, busy and focusable until then, a failure keeps its overlay open in the error state, and agents wait with `bridge.ActAsync`.
 - **Common states:** `ReadOnly` keeps a value visible and submitted but unchangeable by people and agents (text fields become read-only inputs); `FocusableWhenDisabled` keeps disabled items reachable with the keyboard.
 - **Overlay Roots** (`dialog`, `alertdialog`, `popover`, `menu`) have no element. Put `Label` and `Children` on the Root itself, and place the `Trigger` before the `Content`. They share `Modal` (modal, trap focus or none), `Dismissible`/`OnDismissAttempt`, `InitialFocus`/`FinalFocus`, anchored `Content{Side, Align, ...}` with an `Arrow`, sheet `Presentation`, nesting and `data-starting`/`data-ending` motion: see "Popup options" in [references/build-interface.md](references/build-interface.md).
+- **Forms:** put controls in a `form.Root` and their constraints (`Name`, `Required`, `Type`, `Pattern`, `MinLength`/`MaxLength`, `Min`/`Max`/`Step`, `Validate`) on the `field.Root` around each. Errors show only after a submit attempt; a failed submit focuses the first invalid control. Leave `field.Root.Invalid` nil to follow validation.
 - **Name every control.** Agents and screen readers address it by `View.Label`, a `field.Root` label or the wrapper's `Label`. When labels repeat, wrap them in `agent.Section` so agents say `"Billing > Auto renew"`.
 - **Install the bridge first.** Call `agent.New` in the root component before it returns children. Without a bridge everything still works, and the agent side does nothing.
 - **Keep closed content mounted** (the default for tab panels, collapsible and accordion content, and overlays). Agents can then reveal and act on controls inside; `Lazy: true` opts out and hides them from agents.

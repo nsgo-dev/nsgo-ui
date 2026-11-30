@@ -30,6 +30,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
 | Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`) |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
+| Take part in a `form` (submit, reset, validity, focus) | `primitive.RegisterState(comp, state, primitive.FormValue{Name: r.Name, Focus: ...})` after `NewState`; `Check` adds the control's own `ValidityKey`s; `primitive.RegisterValue` for a value without a `State` |
 
 Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a block's options before using it.
 
@@ -39,7 +40,7 @@ Read `go doc -all github.com/oneo-me/nsgo-ui/behavior` (or `/primitive`) for a b
 2. In `Render`: `primitive.New` first, then `primitive.NewState` with `Disabled: comp.Disabled`, so a disabled component (or field) blocks user and agent changes.
 3. Expose state and add actions. Name each change by what made it: `ReasonItemPress` for a press on an item, `ReasonTriggerPress` for a toggle or a trigger, `ReasonListNavigation` for arrows selecting, `ReasonStepKey` for keys stepping a value, `ReasonClosePress` for a close button, and `ReasonImperative` for agent actions, reveals and controller calls. `ReasonProgrammatic`, and any call the app makes (`SourceProgrammatic`), bypasses `Disabled` and `ReadOnly`.
 4. Bind each part with `primitive.Part{Scope: cx, ...}.Bind`, or with a behavior's `Bind` and then `primitive.TrackInput(cx, v)`, onto a view copied from the caller, so every change reports its device. Return `comp.Root(v)`.
-5. Give the Root the common fields its kind needs: `OnValueCommit`, `Controller`, `ReadOnly`, `FocusableWhenDisabled`.
+5. Give the Root the common fields its kind needs: `OnValueCommit`, `Controller`, `ReadOnly`, `FocusableWhenDisabled`, and `Name` with `primitive.RegisterState` for a value a form submits.
 6. Write its contract test ([testing.md](testing.md)).
 
 ## A single-choice control

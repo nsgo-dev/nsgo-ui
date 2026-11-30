@@ -20,7 +20,8 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 
 | Package | Parts (nesting) | State fields | Agent state / actions |
 | --- | --- | --- | --- |
-| `field` | `Root` > `Label`, control, `Description`, `Error` | `Label`, `Description`, `Error` (or `…Func`), `Invalid`, `Required`, `Disabled` on Root | none of its own: the nested control is named by `Label` and gains `required`/`invalid` |
+| `form` | `Root` > fields and controls, `Submit`, `ResetButton` | `OnSubmit(values, details)`, `OnReset`, `Errors` (by name), `Controller` (`Submit`, `Reset`, `Values`, `Validate`) | `attempted` / `submit`, `reset`, `validate`; its controls add `invalid` and `validity` once shown |
+| `field` | `Root` > `Label`, control, `Description`, `Error{Match}`, `Group`, `Control`; `FieldSet` > `Legend`, fields | `Label`, `Description`, `Error` (or `…Func`), `Invalid` (nil follows validation), `Required`, `Disabled`, `ReadOnly`, `Name` and the constraints `Type`, `Pattern`, `MinLength`, `MaxLength`, `Min`, `Max`, `Step`, `Validate` on Root | none of its own: the nested control is named by `Label` and gains `required`/`invalid` |
 | `tabs` | `Root` > `List` > `Tab`; `Root` > `Panel` | `Value`/`DefaultValue string`, `Orientation`, `Manual` | `value`, tabs as items / `setValue` |
 | `radiogroup` | `Root` > `Item` | `Value`/`DefaultValue string` | `value`, items / `setValue` |
 | `segmented` | `Root` > `Item` | `Value`/`DefaultValue string`, `Orientation` | `value`, `orientation`, items / `setValue` (cannot clear) |
@@ -282,7 +283,9 @@ func Rename(cx *core.Scope, save func(done func(error)), sync func() error) core
 
 ## Traps
 
-- `field.Root` takes `Label`, `Disabled`, ... as its own fields, not on `View`: its element is not the control they name. Put `field.Label{}` before the control. Empty `Label`, `Description` and `Error` parts render Root's text.
+- `field.Root` takes `Label`, `Disabled`, ... as its own fields, not on `View`: its element is not the control they name. Put `field.Label{}` before the control. Empty `Label`, `Description` and `Error` parts render Root's text, an empty `Error` the `Validate` or server message.
+- `field.Root.Invalid` is tri-state: nil follows the form's validation, a func returning `false` forces the field valid. Inside a `form.Root` leave it nil.
+- The headless value Roots take their own `Name`; the `nsgoui` wrappers and `field.Control` submit under the field's `Name`. A form reset puts back `DefaultValue`, or the value a controlled control had as it mounted.
 - An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes; give a decision that finishes later as `Action.OnAction`.
 - `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open. Item and Group labels come from their `View`.
 - `listbox` and `combobox` values are `[]K` even for a single selection. Give `Format` when `fmt.Sprint(key)` is not a good name for agents.

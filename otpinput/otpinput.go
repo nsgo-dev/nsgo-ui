@@ -67,6 +67,10 @@ type Root struct {
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the code from outside.
 	Controller *primitive.StateController[string]
+	// Name is what an enclosing form.Root submits the value under; empty
+	// takes the enclosing field.Root's Name. A code with empty slots fails
+	// with primitive.TooShort.
+	Name string
 	// ReadOnly makes the slots read-only and stops a person or an agent from
 	// changing the code.
 	ReadOnly func() bool
@@ -145,6 +149,16 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		OnCommit: o.OnValueCommit,
 	})
 	o.Controller.Attach(cx, r.state)
+	primitive.RegisterState(comp, r.state, primitive.FormValue{
+		Name: o.Name,
+		Check: func() []primitive.ValidityKey {
+			if n := len(r.code()); n > 0 && n < r.length {
+				return []primitive.ValidityKey{primitive.TooShort}
+			}
+			return nil
+		},
+		Focus: func() { r.focus(min(len(r.peek()), r.length-1)) },
+	})
 	rootKey.Provide(cx, r)
 
 	primitive.Expose(comp, "value", r.state)

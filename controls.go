@@ -16,6 +16,33 @@ import (
 
 func is(fn func() bool) bool { return fn != nil && fn() }
 
+// formValue registers a wrapper's value with its form and field: value is
+// what it submits, and a reset asks for the value it had as it mounted
+// through apply, for behavior.ReasonReset, unless it already holds it.
+func formValue[T comparable](cx *core.Scope, ref *core.Ref, disabled func() bool, value func() T, apply func(T, behavior.Reason)) *primitive.FormControl {
+	initial := core.Untracked(cx, value)
+	return primitive.RegisterValue(cx, primitive.FormValue{
+		Value:    func() any { return value() },
+		Ref:      ref,
+		Disabled: disabled,
+		Reset: func() bool {
+			if core.Untracked(cx, value) == initial {
+				return false
+			}
+			apply(initial, behavior.ReasonReset)
+			return true
+		},
+	})
+}
+
+// invalid adds a form control's shown validity to a wrapper's Invalid.
+func invalid(fn func() bool, fc *primitive.FormControl) func() bool {
+	if fc == nil {
+		return fn
+	}
+	return primitive.Any(fn, fc.Invalid)
+}
+
 // Button wraps ui.Button, with the same fields, and registers a semantic
 // "button" entry with "press". OnAction gives it an action that finishes
 // later (primitive.AsyncAction): until it does the button is busy, ignores
@@ -148,8 +175,9 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	field := primitive.FieldOf(cx)
 	uiIn.Ref = field.ClaimRef(cx, uiIn.Ref)
 	own := core.NewSignal(cx, uiIn.DefaultValue)
+	controlled := uiIn.Value != nil
 	curVal := func() string {
-		if uiIn.Value != nil {
+		if controlled {
 			return core.Untracked(cx, uiIn.Value)
 		}
 		return own.GetUntracked()
@@ -181,7 +209,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	var refID string
 	apply := func(next string, reason behavior.Reason) {
 		prev := curVal()
-		if uiIn.Value == nil {
+		if !controlled {
 			own.Set(next)
 		}
 		if origOnChange != nil {
@@ -201,12 +229,22 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	uiIn.OnChange = func(v string) {
 		apply(v, behavior.ReasonInputChange)
 	}
-	if uiIn.Value == nil {
+	if !controlled {
 		uiIn.Value = own.Get
 	}
 	uiIn.LabelledBy = field.LabelledBy(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil)
 	uiIn.Disabled = field.AnyDisabled(uiIn.Disabled)
-	uiIn.Invalid = field.AnyInvalid(uiIn.Invalid)
+	fc := formValue(cx, uiIn.Ref, uiIn.Disabled, uiIn.Value, apply)
+	uiIn.Invalid = invalid(field.AnyInvalid(uiIn.Invalid), fc)
+	submit := uiIn.OnSubmit
+	if !uiIn.Multiline {
+		uiIn.OnSubmit = func(v string) {
+			if submit != nil {
+				submit(v)
+			}
+			primitive.ImplicitSubmit(cx)
+		}
+	}
 	refID = agent.Register(cx, agent.Entry{
 		Kind:   "input",
 		Ref:    uiIn.Ref,
@@ -220,7 +258,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 			if readonly() {
 				st["readonly"] = true
 			}
-			return field.State(st)
+			return fc.State(field.State(st))
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {
@@ -268,7 +306,6 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)
-	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next bool, reason behavior.Reason) {
@@ -288,13 +325,15 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 		})
 	}
 	us.OnChange = func(v bool) { apply(v, behavior.ReasonTriggerPress) }
+	fc := formValue(cx, us.Ref, us.Disabled, func() bool { return is(us.Checked) }, apply)
+	us.Invalid = invalid(field.AnyInvalid(us.Invalid), fc)
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "switch",
 		Ref:      us.Ref,
 		Label:    label,
 		Disabled: us.Disabled,
 		State: func() map[string]any {
-			return field.State(map[string]any{"checked": is(us.Checked)})
+			return fc.State(field.State(map[string]any{"checked": is(us.Checked)}))
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
@@ -344,7 +383,6 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 	}
 	uc.LabelledBy = field.LabelledBy(uc.LabelledBy, uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil)
 	uc.Disabled = field.AnyDisabled(uc.Disabled)
-	uc.Invalid = field.AnyInvalid(uc.Invalid)
 	origOnChange := uc.OnChange
 	var refID string
 	apply := func(next bool, reason behavior.Reason) {
@@ -364,13 +402,15 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 		})
 	}
 	uc.OnChange = func(v bool) { apply(v, behavior.ReasonTriggerPress) }
+	fc := formValue(cx, uc.Ref, uc.Disabled, func() bool { return is(uc.Checked) }, apply)
+	uc.Invalid = invalid(field.AnyInvalid(uc.Invalid), fc)
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "checkbox",
 		Ref:      uc.Ref,
 		Label:    label,
 		Disabled: uc.Disabled,
 		State: func() map[string]any {
-			return field.State(map[string]any{"checked": is(uc.Checked)})
+			return fc.State(field.State(map[string]any{"checked": is(uc.Checked)}))
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setChecked": func(args []any) (any, error) {
@@ -432,7 +472,6 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)
-	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next T, reason behavior.Reason) {
@@ -455,6 +494,11 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 		})
 	}
 	us.OnChange = func(v T) { apply(v, behavior.ReasonItemPress) }
+	var fc *primitive.FormControl
+	if us.Value != nil {
+		fc = formValue(cx, us.Ref, us.Disabled, us.Value, apply)
+	}
+	us.Invalid = invalid(field.AnyInvalid(us.Invalid), fc)
 	actions := map[string]agent.ActionFunc{
 		"setValue": func(args []any) (any, error) {
 			want, err := primitive.ArgString(args, "setValue")
@@ -493,7 +537,7 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 			if us.Value != nil {
 				st["value"] = fmt.Sprint(core.Untracked(cx, us.Value))
 			}
-			return field.State(st)
+			return fc.State(field.State(st))
 		},
 		Items: func() []agent.Item {
 			opts := options()
@@ -568,7 +612,6 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 	}
 	us.LabelledBy = field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)
 	us.Disabled = field.AnyDisabled(us.Disabled)
-	us.Invalid = field.AnyInvalid(us.Invalid)
 	origOnChange := us.OnChange
 	var refID string
 	apply := func(next float64, reason behavior.Reason) {
@@ -592,6 +635,11 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		})
 	}
 	us.OnChange = func(v float64) { apply(v, behavior.ReasonDrag) }
+	var fc *primitive.FormControl
+	if us.Value != nil {
+		fc = formValue(cx, us.ThumbRef, us.Disabled, us.Value, apply)
+	}
+	us.Invalid = invalid(field.AnyInvalid(us.Invalid), fc)
 	refID = agent.Register(cx, agent.Entry{
 		Kind:     "slider",
 		Ref:      us.ThumbRef,
@@ -603,7 +651,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 			if us.Value != nil {
 				cur = core.Untracked(cx, us.Value)
 			}
-			return field.State(map[string]any{"value": cur, "min": lo, "max": hi, "step": step})
+			return fc.State(field.State(map[string]any{"value": cur, "min": lo, "max": hi, "step": step}))
 		},
 		Actions: map[string]agent.ActionFunc{
 			"setValue": func(args []any) (any, error) {
