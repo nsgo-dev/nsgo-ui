@@ -8,7 +8,8 @@
 // touches; CellRange, rectangles of cells over a GridFocus, with CellsToText
 // and TextToCells for the clipboard), numeric ranges
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
-// with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
+// with one-open groups (HoverIntent, HoverGroup), the safe area toward a
+// submenu (SafeArea, InSafeArea), query filtering (Filter,
 // FilterItems), pagination ranges (PageRange), drag and drop (Drag,
 // DragPreview, AutoScroll; Reorder for lists, rows and grids, TreeReorder
 // for outlines, Transfer between lists, DragDrop for drop targets, and
