@@ -152,6 +152,11 @@ func TestMultipleSelectionToggleRangeAndCancel(t *testing.T) {
 	if !slices.Equal(got, []string{"apple", "apricot", "blueberry", "cherry"}) {
 		t.Fatalf("select all = %v", got)
 	}
+	app.Key("mod+a")
+	if len(got) != 0 {
+		t.Fatalf("mod+a again should clear: %v", got)
+	}
+	app.Key("mod+a")
 	app.Press("id:opt-apple")
 	if !slices.Equal(got, []string{"apricot", "blueberry", "cherry"}) {
 		t.Fatalf("press toggle off = %v", got)

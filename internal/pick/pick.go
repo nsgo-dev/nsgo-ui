@@ -172,6 +172,8 @@ type Agent[K comparable] struct {
 	Set    func(keys []K) error
 	Toggle func(k K) error
 	Clear  func() error
+	// State, when set, adds to the component's state.
+	State func() map[string]any
 }
 
 // Register exposes s as c's "value" with Items and the "setValue", "toggle"
@@ -189,7 +191,15 @@ func (s *Set[K]) Register(c *primitive.Component, a Agent[K]) {
 	}
 	primitive.ExposeAs(c, "value", s.State, func(v []K) any { return s.View(v) })
 	c.SetItems(func() []agent.Item { items, _ := a.Entries(); return items })
-	c.SetState(func() map[string]any { return map[string]any{"multiple": s.multiple} })
+	c.SetState(func() map[string]any {
+		st := map[string]any{"multiple": s.multiple}
+		if a.State != nil {
+			for k, v := range a.State() {
+				st[k] = v
+			}
+		}
+		return st
+	})
 	c.Action("setValue", func(args []any) (any, error) {
 		wants, err := primitive.ArgStrings(args, "setValue")
 		if err != nil {
