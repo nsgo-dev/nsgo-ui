@@ -31,6 +31,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
+| Color math for a picker or swatch, cropping an image | `value/color`, `value/image` (see "Colors and cropped images") |
 | Options with groups, filtering and a highlight; real or virtual focus | `behavior.NewListbox[K]` (`Item`, `Host` / `HostInput`, `Keys`), `behavior.ListRows` (see "Lists, virtualized rows and tree data" below) |
 | Long lists, logs that follow new lines, wheel pickers, text edited in place | `behavior.NewVirtualizer`, `NewStickToBottom`, `NewScrollPicker`, `NewInlineEdit` (below) |
 | Tree rows, levels and positions; checkboxes that cascade | `behavior.NewTreeCollection`, `TreeFromPaths`, `VisibleTreeRows`, `TreeCheckedStates` / `ToggleTreeChecked` (below) |
@@ -423,6 +424,45 @@ func Highlight(query, label string) core.Node {
 		spans = append(spans, span)
 	}
 	return core.Text{Spans: spans}
+}
+```
+
+## Colors and cropped images
+
+`value/color` and `value/image` are plain functions, with no scope and only the standard library, for color pickers, swatches and image croppers. Import `value/image` under another name, such as `crop`, since it shares the standard library's `image`.
+
+- `color.ParseColor(text)` reads CSS colors: hex, names, `transparent`, `rgb()` / `hsl()` (also the legacy comma syntax), `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `color()` in `srgb`, `srgb-linear`, `display-p3` and `xyz`. A `Color` is a `Space` and three channels in that space's units (`color.Channels(space)` gives names and picker ranges; sRGB runs 0 to 1, hues are degrees); a NaN channel is `none`. Build one with `color.New(space, c0, c1, c2)`, which is opaque.
+- `color.ConvertColor(c, space)` converts between `SRGB`, `SRGBLinear`, `DisplayP3`, `HSL`, `HWB`, `HSV`, `Lab`, `LCH`, `OKLab`, `OKLCH`, `XYZD65` and `XYZD50`. A gray converted to a space with a hue gets a missing hue: keep the hue a picker showed yourself.
+- `color.FormatColor(c, FormatOptions{Precision, Hex, Legacy})` writes CSS text in the color's space that `ParseColor` reads back; `Precision` is significant digits (default 5), and HSV is written as `color(--hsv h s v)`.
+- `color.IsInGamut(c, color.SRGB)` checks a display gamut, and `color.ToGamut(c, space)` maps a color into it by lowering its Oklch chroma, keeping lightness and hue. `Color` is an `image/color.Color` (mapped into sRGB), and `color.FromImageColor` reads one.
+- `color.MixColor(a, b, amount, MixOptions{Space, Hue})` mixes with premultiplied alpha in Oklab by default; `Hue` is `Shorter`, `Longer`, `Increasing` or `Decreasing`, and a missing channel takes the other color's. `color.ContrastRatio` is the WCAG 2 ratio (1 to 21) and `color.ColorDistance` the Oklab distance (about 0.02 is just noticeable).
+- A `crop.Region{X, Y, Width, Height, Rotation, FlipX, FlipY}` is a rectangle in pixels of the image as the cropper shows it: the source turned clockwise by `Rotation` (0, 90, 180 or 270), then mirrored. `crop.Fit(size, aspect, orient)` gives the largest centered region, and `Clamp`, `WithAspect`, `Rotate(quarterTurns, size)` and `Flip(horizontal, size)` keep the rectangle on the same pixels as the person moves, turns or mirrors the image. `ToSource` / `FromSource` map points and `SourceRect` the rectangle to source pixels; `crop.OrientedSize` is the shown image's size.
+- `crop.CropImage(source, region, CropOptions{Width, Height, Shape, Format, Quality, Background})` returns PNG or JPEG bytes (`WriteCrop` writes to an `io.Writer`, `Crop` returns the `*image.RGBA`). One of `Width` / `Height` follows the region's aspect; `crop.Circle` makes the corners transparent. JPEG has no transparency, so those corners, and any transparent source pixels, take `Background` (white by default): write round crops as PNG.
+
+```go
+// Shades returns n steps from a brand color toward white, mixed in Oklch
+// and mapped into sRGB, as hex for the app's palette.
+func Shades(brand string, n int) ([]string, error) {
+	c, err := color.ParseColor(brand)
+	if err != nil {
+		return nil, err
+	}
+	white := color.New(color.SRGB, 1, 1, 1)
+	var out []string
+	for i := range n {
+		mix := color.MixColor(c, white, float64(i)/float64(n), color.MixOptions{Space: color.OKLCH})
+		out = append(out, color.FormatColor(color.ToGamut(mix, color.SRGB), color.FormatOptions{Hex: true}))
+	}
+	return out, nil
+}
+```
+
+```go
+// Avatar crops the largest square from the middle of a photo the person
+// turned a quarter turn clockwise, and encodes it as a round 256-pixel PNG.
+func Avatar(photo image.Image) ([]byte, error) {
+	region := crop.Fit(photo.Bounds().Size(), 1, crop.Region{Rotation: 90})
+	return crop.CropImage(photo, region, crop.CropOptions{Width: 256, Shape: crop.Circle})
 }
 ```
 
