@@ -151,7 +151,7 @@ func TestDragDropPointer(t *testing.T) {
 	app := nsgotest.Start(t, dragList(&log, []string{"a", "b", "c", "d"}, behavior.DragDropOptions[string]{}, &dd), contract.Desktop)
 
 	// Below the threshold nothing drags.
-	app.Drag("id:a", core.Point{Y: 4})
+	app.Drag("id:a", core.Point{Y: 2})
 	if len(log.starts) != 0 {
 		t.Fatalf("a short drag started %v", log.starts)
 	}

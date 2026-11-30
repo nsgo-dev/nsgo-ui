@@ -6,8 +6,11 @@
 // shortcuts, 2D grid focus, input history and selection, numeric ranges
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
 // with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
-// FilterItems), pagination ranges (PageRange), drag-and-drop reordering
-// (DragDrop), direct manipulation (Move, Swipe), enter and exit motion
+// FilterItems), pagination ranges (PageRange), drag and drop (Drag,
+// DragPreview, AutoScroll; Reorder for lists, rows and grids, TreeReorder
+// for outlines, Transfer between lists, DragDrop for drop targets, and
+// SettleDraft to show a value until the app stores it), direct
+// manipulation (Move, Swipe), enter and exit motion
 // (Presence, Panel), gesture math (VelocityTracker, ProjectDistance,
 // SolveSpring, RubberBand, SectorOf), and lists: options with groups,
 // separators, filtering and real or virtual focus (Listbox, ListRows),
