@@ -244,10 +244,13 @@ func (h *Hold) Bind(v core.View) core.View {
 		if h.finger {
 			input = HoldTouch
 		}
-		h.finger = false
-		if !ev.Keyboard {
+		// Space and Enter hold through the keys unless NoKeys leaves them
+		// to the view. Keyboard marks the last input, so a finger after a
+		// key carries it too.
+		if h.finger || !ev.Keyboard || !h.opts.NoKeys {
 			h.begin(input, ev.PagePosition)
 		}
+		h.finger = false
 		if down != nil {
 			down(ev)
 		}

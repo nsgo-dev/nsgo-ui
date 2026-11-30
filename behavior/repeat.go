@@ -291,7 +291,7 @@ func (r *Repeat) Bind(v core.View) core.View {
 	}
 	prevDown := v.OnPressDown
 	v.OnPressDown = func(ev core.PressEvent) {
-		if !ev.Keyboard && !r.key {
+		if !r.key {
 			finger := r.finger
 			r.finger, r.tap = false, false
 			r.pointer = true
@@ -324,7 +324,8 @@ func (r *Repeat) Bind(v core.View) core.View {
 		case r.tap:
 			r.tap, r.pointer = false, false
 			r.once()
-		case r.pointer && !ev.Keyboard:
+		case r.pointer:
+			// The press down stepped already.
 			r.pointer = false
 		case !core.Untracked(r.cx, r.disabled):
 			r.step()
