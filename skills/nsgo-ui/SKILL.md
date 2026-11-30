@@ -39,6 +39,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Side panel, hover hint, hover preview, notifications | `drawer`, `tooltip`, `hovercard`, `toast` |
 | Task progress, measurement in a range, page navigation, divider | `progress`, `meter`, `pagination`, `separator` |
 | Number with steppers, password, one-time code, tags | `numberinput`, `passwordinput`, `otpinput`, `tokeninput` |
+| Step, snap and scale a number, write or read it in the app's language, rank and highlight matches | `value/number`, `value/text` ("Numbers and matched text" in [references/create-component.md](references/create-component.md)) |
 | Anything else | `behavior` + `primitive` (path 2) |
 
 ## Rules for every path

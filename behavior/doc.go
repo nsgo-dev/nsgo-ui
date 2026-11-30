@@ -8,8 +8,10 @@
 // (DragDrop) and direct manipulation (Move, Swipe).
 //
 // Every primitive binds its reactive effects, timers and cleanups to the
-// *core.Scope passed to its constructor and imports only core; NumberRange,
-// NumberFormat, FilterItems and PageRange are plain functions of their inputs.
+// *core.Scope passed to its constructor and imports only core and the value
+// packages; NumberRange, NumberFormat, FilterItems and PageRange are plain
+// functions of their inputs, the first three built on value/number and
+// value/text.
 package behavior
 
 // Axis is the direction along which a roving focus group or control moves.
