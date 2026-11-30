@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -19,7 +20,9 @@ type Meta struct {
 	// Description says more about the components of the subtree, as a
 	// tooltip does about its trigger; empty when nothing describes them.
 	Description func() string
-	shown       []func() bool
+	// shown holds, for each of Regions, whether that pane is shown now; nil
+	// for a pane always shown.
+	shown []func() bool
 }
 
 // Item is one selectable option exposed by a component.
@@ -65,6 +68,14 @@ type Entry struct {
 	Confirm string
 	// Hidden overrides inherited Meta.Hidden when true.
 	Hidden bool
+	// API is the component's API (a controller's, say) whose methods agents
+	// call when Actions is empty: methods named Set plus a capital letter
+	// become "set..." actions and those named for a default verb (Open,
+	// Close, Toggle, Select, Clear, Next, Previous, First, Last, Play, Pause,
+	// Show, Hide, Expand, Collapse, Increment, Decrement, Reset, Submit, Add,
+	// Remove, Insert) become that verb. Arguments are converted to the
+	// method's parameter types; a trailing error result fails the step.
+	API any
 }
 
 // ChangeEvent is passed to EmitChange when a registered component changes state.
@@ -91,11 +102,31 @@ type registry struct {
 	watchers  []*watcher
 	watchNext uint64
 	source    ChangeSource
+	// left remembers the components that unmounted, oldest first, so one
+	// coming back gets its ref again and Query still lists them.
+	left []*leftRecord
 }
+
+// maxLeft caps how many departed components a registry remembers.
+const maxLeft = 500
 
 type record struct {
 	entry Entry
 	meta  Meta
+	// identity is the kind, sections and label the component registered
+	// with, matched against departed components to give back their ref.
+	identity string
+	// last is how the component last looked to an agent.
+	last Component
+	// initial holds each state key's value before the first change the
+	// registry saw, for the inferred "reset" verb.
+	initial map[string]any
+}
+
+// leftRecord is a component that unmounted: its ref and how it last looked.
+type leftRecord struct {
+	identity string
+	last     Component
 }
 
 type watcher struct {
@@ -162,9 +193,11 @@ func ProvideDescription(cx *core.Scope, desc func() string) {
 func ProvideRegion(cx *core.Scope, token string, shown func() bool) {
 	m := MetaOf(cx)
 	m.Regions = append(slices.Clone(m.Regions), token)
+	var fn func() bool
 	if shown != nil {
-		m.shown = append(slices.Clone(m.shown), func() bool { return core.Untracked(cx, shown) })
+		fn = func() bool { return core.Untracked(cx, shown) }
 	}
+	m.shown = append(slices.Clone(m.shown), fn)
 	metaKey.Provide(cx, m)
 }
 
@@ -185,14 +218,13 @@ func InRegion(cx *core.Scope, id, token string) bool {
 
 // Register enrolls a live semantic component into cx's agent registry until cx
 // is cleaned up, returning its stable Ref ID (empty if no Bridge is active on cx).
+// A component given no ID that comes back after unmounting, with the same
+// kind, sections and label, gets the ref it had, so an agent's refs stay
+// valid across pages.
 func Register(cx *core.Scope, entry Entry) string {
 	r := registryKey.Use(cx)
 	if r == nil {
 		return ""
-	}
-	if entry.ID == "" {
-		r.nextID++
-		entry.ID = fmt.Sprintf("c%d", r.nextID)
 	}
 	meta := MetaOf(cx)
 	if entry.Confirm != "" {
@@ -204,42 +236,89 @@ func Register(cx *core.Scope, entry Entry) string {
 	if entry.Hidden {
 		meta.Hidden = true
 	}
-	rec := &record{entry: entry, meta: meta}
+	label := ""
+	if entry.Label != nil {
+		label = strings.TrimSpace(core.Untracked(cx, entry.Label))
+	}
+	identity := entry.Kind + "\x00" + strings.Join(meta.Sections, "\x00") + "\x00" + label
+	if entry.ID == "" {
+		if i := slices.IndexFunc(r.left, func(l *leftRecord) bool { return l.identity == identity }); i >= 0 {
+			entry.ID = r.left[i].last.Ref
+			r.left = slices.Delete(r.left, i, i+1)
+		} else {
+			r.nextID++
+			entry.ID = fmt.Sprintf("c%d", r.nextID)
+		}
+	} else {
+		r.left = slices.DeleteFunc(r.left, func(l *leftRecord) bool { return l.last.Ref == entry.ID })
+	}
+	rec := &record{entry: entry, meta: meta, identity: identity}
+	rec.last = Component{Ref: entry.ID, Component: entry.Kind, Label: label, Section: sectionOf(meta), Actions: []string{}}
 	r.entries = append(r.entries, rec)
 	cx.Cleanup(func() {
 		r.entries = slices.DeleteFunc(r.entries, func(item *record) bool { return item == rec })
+		if meta.Hidden {
+			return
+		}
+		last := rec.last
+		last.Actions, last.OffPage = []string{}, true
+		last.Pending, last.Error = false, ""
+		if meta.Secret || entry.Secret {
+			last.State = nil
+		}
+		r.left = append(r.left, &leftRecord{identity: identity, last: last})
+		if len(r.left) > maxLeft {
+			r.left = slices.Delete(r.left, 0, len(r.left)-maxLeft)
+		}
 	})
 	return entry.ID
 }
 
 // EmitChange publishes a semantic state transition to all Bridge.Observe
 // listeners, automatically redacting Secret values and skipping Hidden scopes.
+// A change of a component that is not shown at the time (inside a closed
+// pane, say) is not reported either, except for "open": popups opening and
+// closing always are.
 func EmitChange(cx *core.Scope, ev ChangeEvent) {
 	r := registryKey.Use(cx)
-	if r == nil || len(r.watchers) == 0 {
+	if r == nil {
 		return
 	}
 	var (
 		hidden bool
 		secret bool
-		found  bool
+		rec    *record
 	)
 	if ev.Ref != "" {
-		for _, rec := range r.entries {
-			if rec.entry.ID == ev.Ref {
-				found = true
-				hidden = rec.meta.Hidden
-				secret = rec.meta.Secret || rec.entry.Secret
+		for _, item := range r.entries {
+			if item.entry.ID == ev.Ref {
+				rec = item
+				hidden = item.meta.Hidden
+				secret = item.meta.Secret || item.entry.Secret
 				break
 			}
 		}
 	}
-	if !found {
+	if rec == nil {
 		meta := MetaOf(cx)
 		hidden = meta.Hidden
 		secret = meta.Secret
 	}
 	if hidden {
+		return
+	}
+	if rec != nil && !ev.Live {
+		if rec.initial == nil {
+			rec.initial = map[string]any{}
+		}
+		if _, ok := rec.initial[ev.Key]; !ok {
+			rec.initial[ev.Key] = ev.Before
+		}
+	}
+	if len(r.watchers) == 0 {
+		return
+	}
+	if rec != nil && ev.Key != "open" && !shownNow(rec) {
 		return
 	}
 	if secret {
@@ -259,6 +338,7 @@ func EmitChange(cx *core.Scope, ev ChangeEvent) {
 		After:     ev.After,
 		Reason:    ev.Reason,
 		Source:    src.String(),
+		Secret:    secret,
 		Live:      ev.Live,
 	}
 	for _, w := range slices.Clone(r.watchers) {
@@ -266,6 +346,17 @@ func EmitChange(cx *core.Scope, ev ChangeEvent) {
 			w.fn(ch)
 		}
 	}
+}
+
+// shownNow reports whether rec is shown by its panes and its own Visible,
+// leaving out the mounted-bounds check, which lags behind a change.
+func shownNow(rec *record) bool {
+	for _, shown := range rec.meta.shown {
+		if shown != nil && !shown() {
+			return false
+		}
+	}
+	return rec.entry.Visible == nil || rec.entry.Visible()
 }
 
 // Confirm wraps children so any agent action inside requires human approval
@@ -363,4 +454,22 @@ func (s Section) Render(cx *core.Scope) core.Node {
 		TestID:    s.TestID,
 		Children:  s.Children,
 	}
+}
+
+// leftRecords returns the departed components r remembers, oldest first.
+func (r *registry) leftRecords() []*leftRecord {
+	if r == nil {
+		return nil
+	}
+	return r.left
+}
+
+// leftByID returns the remembered departed component with ref id, or nil.
+func (r *registry) leftByID(id string) *leftRecord {
+	for _, l := range r.leftRecords() {
+		if l.last.Ref == id {
+			return l
+		}
+	}
+	return nil
 }

@@ -43,6 +43,11 @@ type Spec struct {
 	Secret bool
 	// Confirm requires human approval for agent actions when non-empty.
 	Confirm string
+	// API is the component's API, such as the value its Controller
+	// attaches: while the component adds no Action, agents call its methods
+	// named Set plus a capital letter or a default verb (Open, Close,
+	// Toggle, Select, Clear, Next, Increment, ...), as agent.Entry.API says.
+	API any
 }
 
 type exposed struct {
@@ -89,6 +94,7 @@ func New(cx *core.Scope, spec Spec) *Component {
 		Secret:   spec.Secret,
 		Closed:   spec.Closed,
 		Confirm:  spec.Confirm,
+		API:      spec.API,
 	})
 	return c
 }

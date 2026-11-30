@@ -52,7 +52,8 @@
 1. **组件内核**：`Details` 的完整来源（键盘、鼠标、触摸、触控笔、辅助技术、应用代码、Agent）与共享原因词表；交互结束时报告一次的提交（`OnValueCommit`），`agent.Observe` 默认只报告提交；动作型回调的 `Dispatch`；经 `Controller` 字段从组件外调用组件 API，弹层控制器支持带载荷打开与多个触发器共享一个弹层；组件的 `ReadOnly` 与 `FocusableWhenDisabled`。
 2. **异步动作**：统一的稍后完成动作 `primitive.AsyncAction`（处理函数拿到 `done(err)`）；完成前部件处于 pending：忽略按压、对辅助技术报 busy、仍可聚焦，约 1 秒后播报 `PendingAnnouncement`（默认 "Loading"）；失败进入 error 状态并由下次按压清除，关闭动作失败时弹层保持打开；先接入 `nsgoui.Button`、`dialog` / `alertdialog` / `drawer` 的关闭部件、`alertdialog` 的动作与通知动作；Agent 快照暴露 `pending` 与 `error`，`ActAsync` 等待完成并报告失败。
 3. **弹层内核**：`internal/overlay` 统一全部弹层组件的模态三档（模态、只困焦点、非模态）、`Dismissible` 与 `OnDismissAttempt`（显式关闭与控制器仍可关闭）、`InitialFocus` / `FinalFocus`（可不移动焦点，触摸打开时聚焦面板）、锚定定位（`Side` 含逻辑 start / end、`Align`、偏移、`CollisionPadding`、翻转，锚点可为 Ref、点或矩形）与 `Arrow`、`Presentation`（popover / sheet / auto，sheet 下滑关闭）、嵌套（父层知道子层打开、暴露层叠序号、连带关闭、Escape 只关最上层）、动作阶段与 `OnOpenChangeComplete`、触发器 `Shortcut`、`ReasonAnchorHidden` 与 `OnPayloadChange`。
-4. 在内核之上补齐表单与 Agent 历史等能力。
+4. **Agent 权限与历史**：`Options.Allow` 可等待人工审批（`ActAsync` 在自己的 goroutine 上询问），带超时（默认 5 分钟），拒绝时 `Act` 以 ok: false 结束，`Confirm` 的文字经 `Action.Confirm` 传给 `Allow`，没有 `Allow` 时报"需要人工确认"；`History` 记录每次变更（ref、标签、键、值、旧值、来源、原因，保密值脱敏），合并同一组件、键、来源与原因的连续变更，提供 `Entries`、`Position`、`Seek`、`UndoSource`、`Subscribe`、`Clear` 与 `DescribeEntry`；`StageChanges` 在真实控件上试写并返回只能执行一次的还原；`Act` 支持 `expect` 步骤，写入未生效与越界时报错，名称有歧义时返回候选 ref，支持 `A > B` 路径并最多穿透 24 个位置；快照最多 100 项、`Query` 每页 50 项，记住离开的组件 ref，条目带 pending / error / disabled / confirm；组件没声明动作时按默认动词推断；弹层开关总是上报给 `Observe`，隐藏组件不上报。
+5. 在内核之上补齐表单等能力。
 
 ## 明确不做的事
 
