@@ -161,7 +161,7 @@ func TestAlertDialogAgentNeedsConfirmation(t *testing.T) {
 	})
 	h.app.Post(func() {
 		res := h.bridge.Act(context.Background(), []agent.Step{{Ref: "Delete project", Action: "confirm"}})
-		if res.OK || res.Error.Code != "needs_confirmation" || !strings.Contains(res.Error.Message, "Deletes the project") {
+		if res.OK || res.Error.Code != "refused" || !strings.Contains(res.Error.Message, "Deletes the project") {
 			t.Fatalf("unapproved confirm: %+v", res)
 		}
 		approve = true

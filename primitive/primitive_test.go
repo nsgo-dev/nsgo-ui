@@ -206,7 +206,8 @@ func TestComponentAgentRegistrationProvenanceAndCleanup(t *testing.T) {
 				return comp.Root(core.View{TestID: "level", Style: core.Style{Height: core.Pt(20)}})
 			}},
 			core.Func(func(cx *core.Scope) core.Node {
-				primitive.New(cx, primitive.Spec{Kind: "panel", Label: "Inner", Visible: open.Get})
+				inner := primitive.New(cx, primitive.Spec{Kind: "panel", Label: "Inner", Visible: open.Get})
+				inner.Action("press", func([]any) (any, error) { return nil, nil })
 				return core.View{}
 			}),
 		}}
@@ -263,7 +264,7 @@ func TestComponentAgentRegistrationProvenanceAndCleanup(t *testing.T) {
 			t.Fatalf("reselecting the current item should succeed: %v", err)
 		}
 
-		res = bridge.Act(context.Background(), []agent.Step{{Ref: "Inner", Action: "expect", Args: []any{"x"}}})
+		res = bridge.Act(context.Background(), []agent.Step{{Ref: "Inner", Action: "press"}})
 		if !open.GetUntracked() {
 			t.Fatalf("expected OnReveal to open the hidden target: %+v", res)
 		}
@@ -287,8 +288,8 @@ func TestComponentAgentRegistrationProvenanceAndCleanup(t *testing.T) {
 	app.Settle()
 	app.Post(func() {
 		for _, c := range bridge.Query(agent.QueryParams{}).Components {
-			if c.Component == "level" {
-				t.Fatal("unmounted component still registered")
+			if c.Component == "level" && (!c.OffPage || len(c.Actions) != 0 || c.Ref != comp.ID()) {
+				t.Fatalf("unmounted component should be remembered off page without actions: %+v", c)
 			}
 		}
 	})
