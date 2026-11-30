@@ -80,16 +80,39 @@ type Root struct {
 	// Label names the drawer for agents.
 	Label     string
 	LabelFunc func() string
+	// Modal is behavior.ModalityModal by default: the page is inert and
+	// the focus stays in the drawer. ModalityTrapFocus keeps only the
+	// focus in it and ModalityNone neither, leaving the page usable.
+	Modal behavior.Modality
 	// NoCloseOnEscape and NoCloseOnBackdropPress keep the drawer open on
 	// those.
 	NoCloseOnEscape        bool
 	NoCloseOnBackdropPress bool
+	// CloseOnOutsidePress closes a drawer that is not modal on a press on
+	// the page around it.
+	CloseOnOutsidePress bool
 	// NoCloseOnSwipe keeps the drawer open when its panel is swiped toward
 	// its Side.
 	NoCloseOnSwipe bool
+	// Dismissible, when it returns false, keeps the drawer open on Escape,
+	// back, swipes and presses outside or on the Backdrop, reporting each
+	// to OnDismissAttempt; Close parts, triggers, the Controller and agents
+	// still close it.
+	Dismissible      func() bool
+	OnDismissAttempt func(reason behavior.Reason)
 	// InitialFocus returns the Ref focused as the drawer opens; the panel
-	// itself by default.
+	// itself by default, and nothing when it returns nil. Opened by touch,
+	// the drawer focuses its panel instead.
 	InitialFocus func() *core.Ref
+	// FinalFocus returns the Ref focused as the drawer closes in place of
+	// the trigger; a nil Ref leaves the focus where it is.
+	FinalFocus func() *core.Ref
+	// OnOpenChangeComplete runs once the drawer has opened or closed and
+	// its Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
 	// Controller, when set, opens and closes the drawer from outside.
 	Controller *Controller
 	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
@@ -107,6 +130,10 @@ type Result = primitive.OpenResult
 // NewController returns a Controller to pass in Root.Controller.
 func NewController() *Controller { return primitive.NewOpenController() }
 
+// StateOf returns the state of the drawer cx renders in, which its parts'
+// views read to style themselves. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
+
 // Render implements core.Node.
 func (d Root) Render(cx *core.Scope) core.Node {
 	r := &root{panel: new(core.Ref), noSwipe: d.NoCloseOnSwipe}
@@ -115,18 +142,24 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		initial = func() *core.Ref { return r.panel }
 	}
 	r.Root = overlay.New(cx, overlay.Options{
-		Kind:                  "drawer",
-		Label:                 d.Label,
-		LabelFunc:             d.LabelFunc,
-		Open:                  d.Open,
-		DefaultOpen:           d.DefaultOpen,
-		OnOpenChange:          d.OnOpenChange,
-		Modal:                 true,
-		NoCloseOnEscape:       d.NoCloseOnEscape,
-		NoCloseOnOutsidePress: d.NoCloseOnBackdropPress,
-		InitialFocus:          initial,
-		Controller:            d.Controller,
-		FocusableWhenDisabled: d.FocusableWhenDisabled,
+		Kind:                   "drawer",
+		Label:                  d.Label,
+		LabelFunc:              d.LabelFunc,
+		Open:                   d.Open,
+		DefaultOpen:            d.DefaultOpen,
+		OnOpenChange:           d.OnOpenChange,
+		Modality:               d.Modal.Or(behavior.ModalityModal),
+		NoCloseOnEscape:        d.NoCloseOnEscape,
+		NoCloseOnOutsidePress:  !d.CloseOnOutsidePress,
+		NoCloseOnBackdropPress: d.NoCloseOnBackdropPress,
+		Dismissible:            d.Dismissible,
+		OnDismissAttempt:       d.OnDismissAttempt,
+		InitialFocus:           initial,
+		FinalFocus:             d.FinalFocus,
+		OnOpenChangeComplete:   d.OnOpenChangeComplete,
+		OnPayloadChange:        d.OnPayloadChange,
+		Controller:             d.Controller,
+		FocusableWhenDisabled:  d.FocusableWhenDisabled,
 	})
 	rootKey.Provide(cx, r)
 	return core.Group(d.Children)
@@ -139,11 +172,14 @@ type Trigger struct {
 	View core.View
 	// Payload is what the drawer opens with; comparable values only.
 	Payload any
+	// Shortcut is a key chord that toggles the drawer as pressing the
+	// trigger does.
+	Shortcut string
 }
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	return use(cx).TriggerWith(cx, t.View, t.Payload)
+	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
 }
 
 // Backdrop covers the app behind the open drawer; pressing it closes the
@@ -151,12 +187,14 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 type Backdrop struct{ View core.View }
 
 // Render implements core.Node.
-func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(b.View) }
+func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(cx, b.View) }
 
 // Content is the drawer panel, laid against Side in a layer over the app
 // that lets presses around it through to the Backdrop. The panel spans the
 // side's length; its View sets how far it reaches in. It stays mounted,
-// hidden, while the drawer is closed.
+// hidden, while the drawer is closed, and shown while it closes until its
+// transition ends; it shows the "starting" and "ending" data states in
+// those motion phases.
 type Content struct {
 	View core.View
 	Side Side
@@ -188,9 +226,9 @@ func (c Content) Render(cx *core.Scope) core.Node {
 }
 
 // swipe closes the drawer with behavior.ReasonSwipe as its panel is swiped
-// toward side, which for start and end follows the layout direction.
+// toward side, which for start and end follows the layout direction,
+// unless the drawer is not dismissible.
 func swipe(cx *core.Scope, r *root, side Side) *behavior.Swipe {
-	env := cx.Env()
 	dirs := behavior.SwipeLeft | behavior.SwipeRight
 	switch side {
 	case SideTop:
@@ -198,15 +236,7 @@ func swipe(cx *core.Scope, r *root, side Side) *behavior.Swipe {
 	case SideBottom:
 		dirs = behavior.SwipeDown
 	}
-	return behavior.NewSwipe(cx, behavior.SwipeOptions{
-		Directions: dirs,
-		Disabled:   func() bool { return !r.Open() },
-		OnSwipe: func(e behavior.SwipeEvent) {
-			if e.Direction == swipeDirection(side, core.Untracked(cx, env.RTL)) {
-				r.SetOpen(false, behavior.ReasonSwipe)
-			}
-		},
-	})
+	return r.SwipeDismiss(cx, dirs, func(rtl bool) behavior.SwipeDirection { return swipeDirection(side, rtl) })
 }
 
 // swipeDirection is the physical direction that closes a drawer on side.
@@ -261,7 +291,8 @@ type Close struct {
 	View core.View
 	// ReturnValue is passed to Controller.Open's callback as the drawer
 	// closes.
-	ReturnValue any // OnAction, when set, runs before the drawer closes, which it does only
+	ReturnValue any
+	// OnAction, when set, runs before the drawer closes, which it does only
 	// once the action succeeds: until then the part is pending (busy,
 	// ignoring presses, still focusable) and the drawer stays open, and a
 	// failure leaves the part in the error state (data-error:) until its

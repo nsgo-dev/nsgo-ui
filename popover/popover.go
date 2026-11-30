@@ -46,13 +46,35 @@ type Root struct {
 	DefaultOpen  bool
 	OnOpenChange func(open bool, details *primitive.Details)
 	// Label names the popover for agents.
-	Label                 string
-	LabelFunc             func() string
+	Label     string
+	LabelFunc func() string
+	// Modal is behavior.ModalityNone by default: the page stays usable and
+	// the focus may leave. ModalityTrapFocus keeps Tab inside the popover,
+	// a press outside still closing it, and ModalityModal also makes the
+	// page inert. A popover presented as a sheet is modal.
+	Modal                 behavior.Modality
 	NoCloseOnEscape       bool
 	NoCloseOnOutsidePress bool
+	// Dismissible, when it returns false, keeps the popover open on Escape,
+	// back, presses outside and swipes, reporting each to
+	// OnDismissAttempt; Close parts, triggers, the Controller and agents
+	// still close it.
+	Dismissible      func() bool
+	OnDismissAttempt func(reason behavior.Reason)
 	// InitialFocus returns the Ref focused as the popover opens; the panel
-	// itself by default.
+	// itself by default, and nothing when it returns nil. Opened by touch,
+	// the popover focuses its panel instead, so no software keyboard comes
+	// up.
 	InitialFocus func() *core.Ref
+	// FinalFocus returns the Ref focused as the popover closes in place of
+	// the trigger; a nil Ref leaves the focus where it is.
+	FinalFocus func() *core.Ref
+	// OnOpenChangeComplete runs once the popover has opened or closed and
+	// its Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
 	// Controller, when set, opens and closes the popover from outside.
 	Controller *Controller
 	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
@@ -70,6 +92,11 @@ type Result = primitive.OpenResult
 // NewController returns a Controller to pass in Root.Controller.
 func NewController() *Controller { return primitive.NewOpenController() }
 
+// StateOf returns the state of the popover cx renders in, which its parts'
+// views read to style themselves: where the Content went, its motion phase
+// and whether it is a sheet. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
+
 // Render implements core.Node.
 func (p Root) Render(cx *core.Scope) core.Node {
 	r := &root{panel: new(core.Ref)}
@@ -78,17 +105,24 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		initial = func() *core.Ref { return r.panel }
 	}
 	r.Root = overlay.New(cx, overlay.Options{
-		Kind:                  "popover",
-		Label:                 p.Label,
-		LabelFunc:             p.LabelFunc,
-		Open:                  p.Open,
-		DefaultOpen:           p.DefaultOpen,
-		OnOpenChange:          p.OnOpenChange,
-		NoCloseOnEscape:       p.NoCloseOnEscape,
-		NoCloseOnOutsidePress: p.NoCloseOnOutsidePress,
-		InitialFocus:          initial,
-		Controller:            p.Controller,
-		FocusableWhenDisabled: p.FocusableWhenDisabled,
+		Kind:                   "popover",
+		Label:                  p.Label,
+		LabelFunc:              p.LabelFunc,
+		Open:                   p.Open,
+		DefaultOpen:            p.DefaultOpen,
+		OnOpenChange:           p.OnOpenChange,
+		Modality:               p.Modal,
+		NoCloseOnEscape:        p.NoCloseOnEscape,
+		NoCloseOnOutsidePress:  p.NoCloseOnOutsidePress,
+		NoCloseOnBackdropPress: p.NoCloseOnOutsidePress,
+		Dismissible:            p.Dismissible,
+		OnDismissAttempt:       p.OnDismissAttempt,
+		InitialFocus:           initial,
+		FinalFocus:             p.FinalFocus,
+		OnOpenChangeComplete:   p.OnOpenChangeComplete,
+		OnPayloadChange:        p.OnPayloadChange,
+		Controller:             p.Controller,
+		FocusableWhenDisabled:  p.FocusableWhenDisabled,
 	})
 	rootKey.Provide(cx, r)
 	return core.Group(p.Children)
@@ -102,21 +136,46 @@ type Trigger struct {
 	View core.View
 	// Payload is what the popover opens with; comparable values only.
 	Payload any
+	// Shortcut is a key chord that toggles the popover as pressing the
+	// trigger does.
+	Shortcut string
 }
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	return use(cx).TriggerWith(cx, t.View, t.Payload)
+	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
 }
 
-// Content is the popover panel, laid in an overlay beside the trigger. It
-// stays mounted, hidden, while the popover is closed.
+// Content is the popover panel, laid in an overlay beside its anchor, the
+// trigger that opened it by default, or in a sheet along the window's
+// bottom. It stays mounted, hidden, while the popover is closed, and shown
+// while it closes until its transition ends. It closes for
+// ReasonAnchorHidden once its anchor unmounts or leaves the window.
+//
+// It shows the "starting" and "ending" data states in those motion phases,
+// "side-*" and "align-*" for where it went, and "sheet"; StateOf's Position
+// gives the room it has, its anchor's size and its transform origin.
 type Content struct {
 	View core.View
-	// Placement, Align, Offset and Margin place the overlay against the
-	// trigger, as core.Overlay's do.
+	// Side is the side of the anchor the content goes on, below by default
+	// and flipped when there is no room; Align its alignment along it.
+	Side  behavior.Side
+	Align core.Align
+	// SideOffset is the gap to the anchor and AlignOffset a shift along
+	// its side; CollisionPadding keeps the content off the window's edges.
+	SideOffset, AlignOffset, CollisionPadding core.Points
+	// Anchor places the content against another element, a point or a
+	// rectangle instead of the trigger.
+	Anchor behavior.Anchor
+	// ArrowPadding keeps the Arrow part off the content's corners.
+	ArrowPadding core.Points
+	// Presentation is PresentPopover by default; PresentSheet lays the
+	// content along the window's bottom over an inert page, which a swipe
+	// down closes, and PresentAuto does so on small touch screens.
+	Presentation behavior.Presentation
+	// Placement, Offset and Margin are the former Side, SideOffset and
+	// CollisionPadding, used while those are zero.
 	Placement      core.Placement
-	Align          core.Align
 	Offset, Margin core.Points
 }
 
@@ -132,19 +191,22 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	if v.Focusable == nil {
 		v.Focusable = r.Open
 	}
-	// The content follows the trigger that opened it.
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		return r.Layer(core.Overlay{
-			Anchor:        r.AnchorRef(),
-			AnchorContent: true,
-			Placement:     c.Placement,
-			Align:         c.Align,
-			Offset:        c.Offset,
-			Margin:        c.Margin,
-			Children:      []core.Node{r.Panel(cx, v, core.RoleDialog)},
-		})
-	})
+	return r.Anchored(cx, overlay.Placement{
+		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
+		CollisionPadding: c.CollisionPadding, Anchor: c.Anchor, ArrowPadding: c.ArrowPadding,
+		Presentation: c.Presentation,
+	}.Or(c.Placement, c.Offset, c.Margin), v, core.RoleDialog)
 }
+
+// Arrow points from the Content at its anchor. Render it inside the
+// Content's View: it lies outside the edge facing the anchor, at
+// StateOf's Position.ArrowOffset along it, and shows the "side-*" data
+// states and "clamped" when it cannot point at the anchor's center. It is
+// hidden in a sheet.
+type Arrow struct{ View core.View }
+
+// Render implements core.Node.
+func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
 
 // Close is a button that closes the popover after its own OnPress, for
 // ReasonClosePress.

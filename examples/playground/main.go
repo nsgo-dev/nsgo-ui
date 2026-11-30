@@ -64,6 +64,7 @@ type state struct {
 	lastCommand *core.Signal[string]
 	files       *files
 	releases    *releases
+	popups      *popups
 }
 
 func newState(cx *core.Scope) *state {
@@ -119,6 +120,7 @@ func newState(cx *core.Scope) *state {
 		lastCommand: core.NewSignal(cx, ""),
 		files:       newFiles(cx),
 		releases:    newReleases(cx),
+		popups:      newPopups(cx),
 	}
 }
 
@@ -146,6 +148,7 @@ func Root(cx *core.Scope) core.Node {
 						selectionSection(t, s),
 					}},
 					overlaySection(t, s),
+					popupSection(t, s),
 					controlsSection(t, s),
 					inputsSection(t, s),
 					feedbackSection(t, s),

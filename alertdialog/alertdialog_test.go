@@ -57,12 +57,18 @@ func TestAlertDialogBlocksBackdropAndFocusesCancel(t *testing.T) {
 	app := h.app
 
 	app.Focus("id:trigger")
-	app.Press("id:trigger")
+	app.Key("enter")
 	if !h.shown() || app.Find("id:panel").Props.Role != core.RoleAlertDialog {
 		t.Fatal("alert dialog did not open")
 	}
 	if !app.Find("id:cancel").Focused {
 		t.Fatal("Cancel should take the focus as the dialog opens")
+	}
+	app.Key("escape")
+	// Opened by touch, the panel takes the focus instead.
+	app.Press("id:trigger")
+	if !app.Find("id:panel").Focused {
+		t.Fatal("a touch should focus the panel")
 	}
 	app.Press("id:backdrop")
 	if !h.shown() {
@@ -86,7 +92,7 @@ func TestAlertDialogBlocksBackdropAndFocusesCancel(t *testing.T) {
 		t.Fatal("Escape did not cancel the alert dialog")
 	}
 	want := []string{
-		"open:triggerPress:touch", "closed:closePress:touch",
+		"open:triggerPress:keyboard", "closed:escapeKey:keyboard", "open:triggerPress:touch", "closed:closePress:touch",
 		"open:triggerPress:touch", "closed:select:touch",
 		"open:triggerPress:touch", "closed:escapeKey:keyboard",
 	}

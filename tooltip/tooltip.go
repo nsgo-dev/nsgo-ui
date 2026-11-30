@@ -69,6 +69,9 @@ type Root struct {
 	// time after leaving before it closes, as behavior.HoverIntentOptions'.
 	OpenDelay  time.Duration
 	CloseDelay time.Duration
+	// OnOpenChangeComplete runs once the tooltip has opened or closed and
+	// its Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
 	// Disabled keeps the tooltip closed while it returns true.
 	Disabled func() bool
 	Children []core.Node
@@ -86,13 +89,15 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		return p.Label
 	}
 	r.Root = overlay.New(cx, overlay.Options{
-		Kind:         "tooltip",
-		LabelFunc:    r.label,
-		Open:         p.Open,
-		DefaultOpen:  p.DefaultOpen,
-		OnOpenChange: p.OnOpenChange,
-		OnDismiss:    func(behavior.Reason) { r.hover.Cancel() },
-		Visible:      func() bool { return r.Peek() },
+		Kind:                 "tooltip",
+		LabelFunc:            r.label,
+		Open:                 p.Open,
+		DefaultOpen:          p.DefaultOpen,
+		OnOpenChange:         p.OnOpenChange,
+		OnDismiss:            func(behavior.Reason) { r.hover.Cancel() },
+		Transient:            true,
+		OnOpenChangeComplete: p.OnOpenChangeComplete,
+		Visible:              func() bool { return r.Peek() },
 	})
 	r.hover = behavior.NewHoverIntent(cx, behavior.HoverIntentOptions{
 		Open:         r.Open,
@@ -118,15 +123,29 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 }
 
 // Content is the tooltip, laid in an overlay beside the trigger; above it
-// when Placement is 0. It stays mounted, hidden, while the tooltip is closed,
-// and is named by the tooltip text unless its View has a label.
+// unless Side says otherwise, flipped when there is no room. It stays
+// mounted, hidden, while the tooltip is closed, and shown while it closes
+// until its transition ends; it is named by the tooltip text unless its
+// View has a label. It shows the data states popover.Content does.
 type Content struct {
 	View core.View
-	// Placement, Align, Offset and Margin place the overlay against the
-	// trigger, as core.Overlay's do.
+	// Side, Align, SideOffset, AlignOffset, CollisionPadding and
+	// ArrowPadding are popover.Content's.
+	Side                                      behavior.Side
+	Align                                     core.Align
+	SideOffset, AlignOffset, CollisionPadding core.Points
+	ArrowPadding                              core.Points
+	// Placement, Offset and Margin are the former Side, SideOffset and
+	// CollisionPadding, used while those are zero.
 	Placement      core.Placement
-	Align          core.Align
 	Offset, Margin core.Points
+}
+
+func (c Content) placement() overlay.Placement {
+	return overlay.Placement{
+		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
+		CollisionPadding: c.CollisionPadding, ArrowPadding: c.ArrowPadding,
+	}.Or(c.Placement, c.Offset, c.Margin)
 }
 
 // Render implements core.Node.
@@ -137,20 +156,21 @@ func (c Content) Render(cx *core.Scope) core.Node {
 		v.LabelFunc = r.label
 	}
 	v.NoFocus = true
-	placement := c.Placement
-	if placement == core.PlaceDefault {
-		placement = core.PlaceTop
-	}
-	return r.Layer(core.Overlay{
-		Anchor:        r.TriggerRef(),
-		AnchorContent: true,
-		Placement:     placement,
-		Align:         c.Align,
-		Offset:        c.Offset,
-		Margin:        c.Margin,
-		Children:      []core.Node{r.hover.BindContent(r.Panel(cx, v, core.RoleNone))},
-	})
+	p := c.placement()
+	p.Wrap = r.hover.BindContent
+	p.Side = p.Side.Or(behavior.SideTop)
+	return r.Anchored(cx, p, v, core.RoleNone)
 }
+
+// Arrow points from the Content at the trigger, as popover.Arrow does.
+type Arrow struct{ View core.View }
+
+// Render implements core.Node.
+func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
+
+// StateOf returns the state of the tooltip cx renders in, which its parts'
+// views read to style themselves. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
 
 // Group shows the tooltips and hover cards inside it one at a time: opening
 // one closes the other, and while one is open or closed less than WarmFor ago
