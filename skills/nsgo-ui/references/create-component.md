@@ -27,6 +27,9 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`) |
 | Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` |
 | Type-to-jump, focus after delete, selection, shortcuts, input history | `Typeahead`, `FocusRecovery`, `Selection[K]`, `Shortcuts`, `InputHistory` |
+| Select items: one, toggled, ranges, all | `behavior.NewSelectionWith(cx, SelectionOptions[K]{Multiple, Selectable})`: `Set` for a press, `Toggle` for Mod+press, `SelectRange` for Shift, `AddRange` for Mod+Shift (adds to what was selected as the anchor was set), `ToggleAll` for Mod+A, `Anchor` / `SetAnchor` / `ClearAnchor`, `AllSelected` |
+| Select what a rectangle drawn on a surface touches | `behavior.NewLasso[K]`: `Surface(view)`, `Bind` each item, `Keys`, `LassoRect`; `Hit(key)` and the `lassoed` data state while drawn, one `OnChange(LassoChange{Keys, Added, Reason: ReasonLasso})` as it is let go (below) |
+| Select rectangles of cells; copy and paste them | `behavior.NewCellRange` over its own `GridFocus` (`Bind` each cell, `Keys`): `Area()`, `Bounds()`, `Selected(p)`, `Edges(p)` and the `range-top` / `range-bottom` / `range-start` / `range-end` data states, `Select`, `SelectRows`, `SelectColumns`, `SelectAll`, `Clear`, `Text(read)`; `behavior.CellsToText` / `TextToCells` (below) |
 | Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat`; for small steps, snap points, scrubbing, log scales and a language's digits, `value/number` (see below) |
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
@@ -170,6 +173,81 @@ grid := behavior.NewGridFocus(cx, behavior.GridOptions{
 ```
 
 Render only the rows in view with `core.Each`, `grid.Bind` each cell with its `GridCell{Row, Col}`, and add `grid.Keys()`.
+
+## Lassos, cell ranges and copying cells
+
+`Lasso` draws from a surface's empty space, not from an item: the items it touches are its `Preview` (`Hit`) while it is drawn, and the selection changes once, as it is let go, for `ReasonLasso`. Shift held as it starts adds to `Selected`; Escape lets it go with no change; `LassoMessage` announces the count. `Selectable` keeps items out, and `Scroll` scrolls near the edges:
+
+```go
+// Canvas holds items placed at points; a rectangle drawn from its empty
+// space selects what it touches, once, as it is let go.
+func Canvas(cx *core.Scope, at map[string]core.Point, selected *core.Signal[[]string]) core.Node {
+	lasso := behavior.NewLasso(cx, behavior.LassoOptions[string]{
+		Selected: selected.Get, // Shift adds to it
+		OnChange: func(c behavior.LassoChange[string]) {
+			selected.Set(c.Keys) // c.Reason is ReasonLasso; the count is announced
+		},
+	})
+	var items []core.Node
+	for key, p := range at {
+		items = append(items, lasso.Bind(cx, core.View{
+			TestID: key, Label: key, OnPress: func(core.PressEvent) {},
+			Selected: func() bool { return slices.Contains(selected.Get(), key) },
+			StyleFunc: func() core.Style {
+				s := core.Style{Position: core.Absolute, Left: core.Pt(p.X), Top: core.Pt(p.Y), Width: core.Pt(40), Height: core.Pt(40)}
+				if lasso.Hit(key) { // in the rectangle now: preview it
+					s.Opacity = core.Alpha(0.6)
+				}
+				return s
+			},
+		}, key))
+	}
+	items = append(items, lasso.Keys(), // Escape lets it go without a change
+		behavior.LassoRect[string]{Lasso: lasso, Style: core.Style{BorderWidth: 1}})
+	return lasso.Surface(core.View{TestID: "board", Style: core.Style{Width: core.Pt(240), Height: core.Pt(160)}, Children: items})
+}```
+
+`CellRange` makes its own `GridFocus` (pass its options in `Grid`); bind every cell with the range's `Bind`, which reports `Selected`. Shift with a key or a press extends from the anchor and the focus follows, a plain move drops the range, a drag selects from where it started; Shift+Space takes whole rows, Control+Space whole columns, Mod+A every cell and Escape drops the range. Key changes are announced (`CellRangeMessage`), and each change reports `ReasonListNavigation`, `ReasonKeyboard`, `ReasonItemPress`, `ReasonDrag`, `ReasonEscapeKey` or `ReasonImperative`. `Value` / `Default` make it controlled or not; `nil` is the active cell alone:
+
+```go
+// Cells selects ranges of cells: Shift with the arrows or a press, a drag
+// across cells, Shift+Space, Control+Space, Mod+A and Escape. Mod+C copies
+// the range as tab-separated text.
+func Cells(cx *core.Scope, cells [][]string) core.Node {
+	r := behavior.NewCellRange(cx, behavior.CellRangeOptions{
+		OnChange: func(c behavior.CellRangeChange) {}, // c.Area is nil when only the active cell is
+	})
+	read := func(p behavior.GridPosition) string { return cells[p.Row][p.Col] }
+	var rows []core.Node
+	for i, line := range cells {
+		var row []core.Node
+		for j, text := range line {
+			p := behavior.GridPosition{Row: i, Col: j}
+			row = append(row, r.Bind(cx, core.View{
+				Role: core.RoleCell, Label: text, TestID: text, OnPress: func(core.PressEvent) {},
+				StyleFunc: func() core.Style {
+					s := core.Style{Width: core.Pt(60), Height: core.Pt(24), BorderWidth: 1}
+					if r.Edges(p).Has(behavior.CellEdgeTop) { // or the "range-top" data state
+						s.BorderColors.Top = core.RGB(0x0078ff)
+					}
+					return s
+				},
+				Children: []core.Node{core.Text{Content: text}},
+			}, behavior.GridCell{Row: i, Col: j})) // Selected follows the range
+		}
+		rows = append(rows, core.View{Role: core.RoleRow, Style: core.Style{Direction: core.Row}, Children: row})
+	}
+	rows = append(rows, r.Keys(), core.Show{
+		When: func() bool { return r.Grid().Focused() != nil },
+		Then: func(cx *core.Scope) core.Node {
+			cx.OnKeyWith("mod+c", core.KeyOptions{When: core.KeyNotEditing}, func() { cx.SetClipboard(r.Text(read)) })
+			return nil
+		},
+	})
+	return core.View{Role: core.RoleGrid, Label: "Sheet", MultiSelectable: true, Children: rows}
+}```
+
+`r.Text(read)` writes the selected cells with `behavior.CellsToText` (tabs between cells, a line a row, quotes around a cell holding a tab, a line break or a quote); paste reads `behavior.TextToCells(text)` into rows and writes them from the range's top-left cell (`Bounds()`), leaving out what falls outside. Read the clipboard with `cx.ReadClipboard`, and emit the change with `ReasonPaste`.
 
 ## Drag and drop
 
