@@ -3,7 +3,10 @@
 // position (SpatialMove, NearestInDirection), focus kept through a rebuild
 // (KeepFocus), polite and assertive announcements (Announce), focus
 // recovery, typeahead, popup state, dismiss/layer stacks, disclosure, scoped keyboard
-// shortcuts, 2D grid focus, input history and selection, numeric ranges
+// shortcuts, 2D grid focus, input history, selection (Selection with ranges
+// added to it, ToggleAll and Selectable; Lasso, a rectangle selecting what it
+// touches; CellRange, rectangles of cells over a GridFocus, with CellsToText
+// and TextToCells for the clipboard), numeric ranges
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
 // with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
 // FilterItems), pagination ranges (PageRange), drag and drop (Drag,
