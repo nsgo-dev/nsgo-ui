@@ -88,6 +88,10 @@ const (
 	// one of its inputs, a controller's or an agent's call; the Source
 	// tells them apart.
 	ReasonSubmit
+	// ReasonMoveKey is a key moving a picked-up item to another place, as
+	// the arrows, Home and End do during a keyboard reorder, and the key
+	// that drops it there.
+	ReasonMoveKey
 
 	reasonShared
 )
@@ -110,7 +114,7 @@ var (
 		"paste", "blur", "incrementPress", "decrementPress", "timeout",
 		"itemPress", "closePress", "focusOut", "listNavigation", "stepKey",
 		"back", "reset", "restore", "imperative", "anchorHidden",
-		"submit",
+		"submit", "moveKey",
 	}
 )
 

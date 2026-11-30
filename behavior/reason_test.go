@@ -28,6 +28,7 @@ func TestReasonVocabulary(t *testing.T) {
 		behavior.ReasonTimeout:        "timeout",
 		behavior.ReasonAnchorHidden:   "anchorHidden",
 		behavior.ReasonSubmit:         "submit",
+		behavior.ReasonMoveKey:        "moveKey",
 	}
 	seen := map[string]bool{}
 	for r, want := range names {

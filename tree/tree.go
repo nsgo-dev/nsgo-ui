@@ -26,7 +26,8 @@
 // extends a range and mod+a selects every visible item. Disabled items are
 // skipped and cannot be selected.
 //
-// With OnMove set the items can be dragged: a pointer drops an item before,
+// With OnMove set the items can be dragged (behavior.DragDrop, on
+// behavior.Drag and AutoScroll): a pointer drops an item before,
 // after or inside the item under it, and on the focused item Space picks it
 // up (so a multiple selection toggles with Enter), Up and Down move it
 // through the places it can go, Space or Enter drops it and Escape or Tab
