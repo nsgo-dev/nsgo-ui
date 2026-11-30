@@ -36,7 +36,7 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `hovercard` | `Root` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
 | `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action`, `pending`, `error` / `act`, `dismiss` |
 | `popover` | `Root` > `Trigger{Payload, Shortcut}`, `Content{Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor, ArrowPadding, Presentation}` > `Arrow`, `Close` | `Open`/`DefaultOpen`, `Modal` (none by default), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay |
-| `menu` | `Root` > `Trigger{Payload, Shortcut}`, `Content{...as popover}` > `Arrow`, `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap`, `Modal`, `Dismissible`/`OnDismissAttempt`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay, items plus `activate` (value or label) |
+| `menu` | `Root` > `Trigger{Payload, Shortcut}` or `ContextTrigger{Payload}`, `Content{...as popover}` > `Arrow`, `Item{Value, OnSelect, OnAction, KeepOpen, Destructive, Shortcut}`, `CheckboxItem`, `RadioGroup` > `RadioItem`, `Separator`, `Group` > `GroupLabel`, `Sub` > `SubTrigger`, `SubContent`, `Entries`; inside items `ItemIndicator`, `ItemIcon`, `Shortcut` | `Open`/`DefaultOpen`, `OnSelect`, `Items []Entry`, `NoWrap`, `Modal`, `Dismissible`/`OnDismissAttempt`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange`; `CheckboxItem` `Checked`/`DefaultChecked`, `CloseOnSelect`; `RadioGroup` `Value`/`DefaultValue`; `Sub` `Open`, `OpenDelay` | overlay, items plus `activate` (value or label, submenu items too); each `Sub` a `menu`; `CheckboxItem` a `checkbox` (`checked` / `setChecked`, `toggle`); `RadioGroup` a `radiogroup` (`value` / `setValue`) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` (> `ItemIndicator`, `ItemIcon`), `Group` > `GroupLabel`, `VirtualList[K]{Row, Heading}` | `Value`/`DefaultValue []K`, `Multiple`, `Orientation`, `VirtualFocus`, `Deselectable`, `ReadOnly`, `PageSize`, `Items`, `OnLoadMore`, `Loop`, `Format` | `value`, `orientation`, items / `setValue`, `toggle`, `clear` |
 | `combobox` | `Root[K]{Items}` > `Label`, `Input`, `Trigger`, `Clear`, `Value[K]`, `Chips[K]` > `Chip[K]` > `ChipRemove`, `ChipsOverflow`, `Content{Presentation}` > `Status`, `Empty`, `SelectAll`, `Create`, `List[K]{Row, Heading}` or `VirtualList[K]` > `Option[K]` (> `ItemText`, `ItemIndicator`), `GroupLabel` | `Value []K`, `InputValue`, `Open`, `Multiple`, `MaxSelected`, `KeepQuery`, `AllowCustomValue`, `FilterMode`, `Score`, `Filter`, `NoFilter`, `Highlight`, `EmptyItems`, `OnCreate`, `Loading`, `Error`, `OnLoadMore` | `value`, `inputValue`, `open`, `loading`, `error`, items / `setValue`, `toggle`, `clear`, `selectAll`, `create` |
 | `tree` | `Root[K]` > `Item[K]{Value}` > `Toggle`, `Group` > `Item[K]` ... | `Value`/`DefaultValue []K`, `Multiple`, `Expanded`/`DefaultExpanded []K`, `OnMove`, `Scroll`, `Format` | `value`, `expanded`, items / `setValue`, `toggle`, `clear`, `expand`, `collapse`, `move` (with `OnMove`) |
@@ -257,9 +257,54 @@ func Editor(cx *core.Scope, dirty func() bool, attempts *[]string) core.Node {
 }
 ```
 
+## Menus
+
+- **Items:** `Item` runs `OnSelect` and closes the menu (`KeepOpen` keeps it); `CheckboxItem` and `RadioItem` (inside a `RadioGroup`) toggle and choose and keep it open unless `CloseOnSelect`. `ItemIndicator` shows inside them only while checked, `ItemIcon` is decorative, `Shortcut` shows the item's `Shortcut` as the platform writes it, and `Destructive` adds `data-destructive`. `GroupLabel` names its `Group` or `RadioGroup`.
+- **Submenus:** a `Sub` holds a `SubTrigger` item and its `SubContent`. Resting the pointer on the trigger for 100 ms (`Sub.OpenDelay`), a press, Enter, Space or Right (Left in RTL) opens it, the keys focusing its first item; Left (Right in RTL) and Escape close it alone. The pointer may cross the trigger's siblings diagonally toward the submenu without closing it (`behavior.SafeArea`). In a sheet the submenu takes its parent's place.
+- **Context menus:** a `ContextTrigger` area opens the menu at the pointer on a secondary click (`ReasonContextMenu`) or a long press (`ReasonLongPress`), and along the area on Shift+F10 while the focus is inside; presses inside the area stay its own.
+- **Data:** `Root.Items []menu.Entry` declares items, separators and submenus; an `Entries{Item, Separator, Sub}` part inside `Content` renders them. Their `Shortcut`s work while the menu is closed, and agents activate them even when nothing renders them.
+- **Slow items:** `Item.OnAction` keeps the menu open and the item pending until it succeeds; a failure leaves the menu open in the error state.
+
+```go
+// FileList is a row whose context menu has a submenu, a toggle, a choice
+// of sort order and a delete that finishes later.
+func FileList(cx *core.Scope, hidden *core.Signal[bool], sort *core.Signal[string], remove primitive.AsyncAction) core.Node {
+	row := func(id, label string, more ...core.Node) core.View {
+		return core.View{TestID: id, Label: label, Class: "flex-row gap-2 data-destructive:text-red-600",
+			Children: append([]core.Node{core.Text{Content: label}}, more...)}
+	}
+	check := menu.ItemIndicator{View: core.View{Children: text("✓")}}
+	return menu.Root{Label: "File actions", Children: []core.Node{
+		// A secondary click, a long press or Shift+F10 opens the menu.
+		menu.ContextTrigger{View: core.View{TestID: "file", Children: text("Report.pdf")}},
+		menu.Content{View: core.View{TestID: "file-menu", Children: []core.Node{
+			menu.Sub{Children: []core.Node{
+				menu.SubTrigger{View: row("open-with", "Open with")},
+				menu.SubContent{View: core.View{TestID: "apps", Children: []core.Node{
+					menu.Item{Value: "preview", View: row("preview", "Preview")},
+					menu.Item{Value: "browser", View: row("browser", "Browser")},
+				}}},
+			}},
+			menu.Separator{},
+			menu.CheckboxItem{Value: "hidden", Checked: hidden.Get, OnCheckedChange: func(v bool, _ *primitive.Details) { hidden.Set(v) },
+				View: row("show-hidden", "Show hidden files", check)},
+			menu.RadioGroup{Value: sort.Get, OnValueChange: func(v string, _ *primitive.Details) { sort.Set(v) }, View: core.View{Children: []core.Node{
+				menu.GroupLabel{View: core.View{Children: text("Sort by")}},
+				menu.RadioItem{Value: "name", View: row("by-name", "Name", check)},
+				menu.RadioItem{Value: "date", View: row("by-date", "Date", check)},
+			}}},
+			menu.Separator{},
+			// Pending until remove calls done; the menu then closes.
+			menu.Item{Value: "delete", Destructive: true, OnAction: remove, Shortcut: "mod+backspace",
+				View: row("delete", "Delete", menu.Shortcut{})},
+		}}},
+	}}
+}
+```
+
 ## Slow actions
 
-Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel` and `Action`, and `toast.MessageAction` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
+Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel` and `Action`, `menu.Item` and `toast.MessageAction` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
 
 ```go
 // Rename is a dialog whose Save closes it only once save succeeds, and a
@@ -288,7 +333,8 @@ func Rename(cx *core.Scope, save func(done func(error)), sync func() error) core
 - `field.Root.Invalid` is tri-state: nil follows the form's validation, a func returning `false` forces the field valid. Inside a `form.Root` leave it nil.
 - The headless value Roots take their own `Name`; the `nsgoui` wrappers and `field.Control` submit under the field's `Name`. A form reset puts back `DefaultValue`, or the value a controlled control had as it mounted.
 - An `alertdialog` should be approved by a person when an agent drives it. Set `Root.Confirm`, or wrap it in `agent.Confirm`. `Action.View.OnPress` runs the decision, and the dialog then closes; give a decision that finishes later as `Action.OnAction`.
-- `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open. Item and Group labels come from their `View`.
+- `menu.Item.OnSelect` runs before `menu.Root.OnSelect`, and cancelling it keeps the menu open and skips `OnAction`. Item and Group labels come from their `View`; a `RadioGroup` without `View.Label` is named for agents by its `GroupLabel`'s text.
+- `menu.Item.Shortcut` is a hint the `Shortcut` part shows; only `Root.Items` entries register their shortcuts. Place `Trigger` and `ContextTrigger` before `Content`, and items of a submenu inside its `SubContent`.
 - `listbox` and `combobox` values are `[]K` even for a single selection. Give `Format` when `fmt.Sprint(key)` is not a good name for agents.
 - `tree.OnMove` reports `Move{Key, Target, Parent, HasParent, Index}` and the app moves its data; the Index counts the new parent's other children. With `OnMove` set, Space on an item picks it up for a keyboard drag, so a multiple tree toggles with Enter. Give each `Item` a `View.Label`: its children are inside it.
 - `combobox.Content` is mounted only while open. `combobox.Input`'s `Value` belongs to the Root: use `InputValue`/`OnInputValueChange`.

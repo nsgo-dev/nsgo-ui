@@ -60,6 +60,8 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternCommand` | `Trigger` (the input), `Content` (the list), `Items`, `Disabled`; the palette must be shown |
 | `PatternTree` | `Selector` (the tree), `Items` (top-level items, the first a collapsed branch), `Disabled`, `Reorder` to drag with the keyboard |
 | `PatternNestedMenu` | `PatternMenu`'s options and `Parent`, the open overlay's content holding the menu; Escape must close the menu alone |
+| `PatternSubmenu` | `Trigger`, `Content`, `Items` (the menu's, the `SubTrigger` among them), `SubTrigger`, `SubContent`, `SubItems`; Right opens the submenu at its first item, Left and Escape close it alone |
+| `PatternMenuCheckItems` | `Trigger`, `Content`, `Checkboxes`, `Radios` (one group); presses and Enter toggle and choose while the menu stays open |
 | `PatternSheetMenu` | `PatternMenu`'s options for a menu presented as a sheet (`Presentation: behavior.PresentSheet`); also checks it is marked modal, keeps Tab and closes on a swipe down |
 | `PatternFormControl` | `Selector` (a control inside a `form.Root` whose value starts invalid, as an empty required field), `Trigger` (the `form.Submit`), `Text` (a valid value for an input) or `Items` (the part to press for a valid value) |
 
