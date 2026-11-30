@@ -3,9 +3,9 @@ package behavior
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/value/text"
 )
 
 // FilterMode is how a query matches an item's text.
@@ -103,16 +103,15 @@ func FilterItems(query string, count int, label func(int) string, keywords func(
 }
 
 func matchesAll(words []string, i int, label func(int) string, keywords func(int) []string, mode FilterMode) bool {
-	texts := []string{FoldText(label(i))}
+	texts := []string{label(i)}
 	if keywords != nil {
-		for _, k := range keywords(i) {
-			texts = append(texts, FoldText(k))
-		}
+		texts = append(texts, keywords(i)...)
 	}
+	m := textMode(mode)
 	for _, w := range words {
 		found := false
 		for _, t := range texts {
-			if matchWord(t, w, mode) {
+			if text.Match(w, t, m) {
 				found = true
 				break
 			}
@@ -124,99 +123,17 @@ func matchesAll(words []string, i int, label func(int) string, keywords func(int
 	return true
 }
 
-func matchWord(text, word string, mode FilterMode) bool {
-	if mode != FilterStartsWith {
-		return strings.Contains(text, word)
-	}
-	for at := 0; at <= len(text); {
-		i := strings.Index(text[at:], word)
-		if i < 0 {
-			return false
-		}
-		i += at
-		if i == 0 || !isWordRune(lastRune(text[:i])) {
-			return true
-		}
-		at = i + 1
-	}
-	return false
-}
-
 // MatchText reports whether every word of query matches text as FilterItems
-// matches a label.
-func MatchText(query, text string, mode FilterMode) bool {
-	words := strings.Fields(FoldText(query))
-	if len(words) == 0 {
-		return true
+// matches a label; it is value/text's Match.
+func MatchText(query, s string, mode FilterMode) bool { return text.Match(query, s, textMode(mode)) }
+
+func textMode(mode FilterMode) text.Mode {
+	if mode == FilterStartsWith {
+		return text.StartsWith
 	}
-	return matchesAll(words, 0, func(int) string { return text }, nil, mode)
+	return text.Contains
 }
 
 // FoldText returns s lowercased with diacritics removed ("Crème Brûlée" is
-// "creme brulee"), the form Filter compares: precomposed Latin letters fold
-// to their base letters, ligatures such as "ß" and "æ" spell out, and
-// combining marks are dropped.
-func FoldText(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if unicode.Is(unicode.Mn, r) {
-			continue
-		}
-		r = unicode.ToLower(r)
-		if f, ok := foldRunes[r]; ok {
-			b.WriteString(f)
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func isWordRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r)
-}
-
-func lastRune(s string) rune {
-	var last rune
-	for _, r := range s {
-		last = r
-	}
-	return last
-}
-
-// foldRunes maps lowercase precomposed letters to their base letters.
-var foldRunes = func() map[rune]string {
-	groups := map[string]string{
-		"a":  "àáâãäåāăąǎǟǡǻȁȃȧ",
-		"c":  "çćĉċč",
-		"d":  "ďđð",
-		"e":  "èéêëēĕėęěȅȇȩ",
-		"g":  "ĝğġģǧǵ",
-		"h":  "ĥħȟ",
-		"i":  "ìíîïĩīĭįıǐȉȋ",
-		"j":  "ĵǰ",
-		"k":  "ķǩ",
-		"l":  "ĺļľŀł",
-		"n":  "ñńņňŉǹ",
-		"o":  "òóôõöøōŏőơǒǫǭǿȍȏȫȭȯȱ",
-		"r":  "ŕŗřȑȓ",
-		"s":  "śŝşšș",
-		"t":  "ţťŧț",
-		"u":  "ùúûüũūŭůűųưǔǖǘǚǜȕȗ",
-		"w":  "ŵ",
-		"y":  "ýÿŷȳ",
-		"z":  "źżž",
-		"ae": "æǣǽ",
-		"oe": "œ",
-		"ss": "ß",
-		"th": "þ",
-	}
-	m := make(map[rune]string)
-	for base, runes := range groups {
-		for _, r := range runes {
-			m[r] = base
-		}
-	}
-	return m
-}()
+// "creme brulee"), the form Filter compares; it is value/text's Fold.
+func FoldText(s string) string { return text.Fold(s) }

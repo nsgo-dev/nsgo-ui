@@ -23,10 +23,10 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`) |
 | Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` |
 | Type-to-jump, focus after delete, selection, shortcuts, input history | `Typeahead`, `FocusRecovery`, `Selection[K]`, `Shortcuts`, `InputHistory` |
-| Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat` |
+| Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat`; for small steps, snap points, scrubbing, log scales and a language's digits, `value/number` (see below) |
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
-| Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange` |
+| Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
 | Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
 | Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`) |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
@@ -286,6 +286,63 @@ func (u Upload) Render(cx *core.Scope) core.Node {
 	return act.Bind(primitive.Part{Scope: cx, OnPress: func(core.PressEvent) {
 		act.Start(behavior.ReasonTriggerPress, nil)
 	}}.Bind(comp.Root(u.View)))
+}
+```
+
+## Numbers and matched text
+
+`value/number` and `value/text` are plain functions, with no scope, for the value math and matching of numeric and filtering controls; `behavior.NumberRange` and `Filter` are built on them.
+
+- `number.Range{Min, Max, Step, LargeStep, SmallStep, Snap}` is a control's value shape. Step 0 is no grid; LargeStep defaults to 10 steps and SmallStep to 1; `Snap{Points, Threshold}` pulls values near a mark onto it.
+- `number.StepFromKey(ev, KeyOptions{Arrows, RTL, Composing})` maps a key to a `Move`: arrows, Shift for the large step, Alt for the small one, PageUp/PageDown, Home/End as a `Bound`. It takes no key with Control or the platform key held, or while an input method composes. `number.StepBy(v, move, shape, StepOptions{})` applies it: an off-grid value lands on the grid ahead, and a step stops at the first snap point on its way. Use `StepValue` for whole steps.
+- `number.ScrubTo(v, shape, ScrubOptions{NoSnap, Ease})` places a dragged or typed value on the grid or onto a snap point. With `Ease: number.EaseLinear` (or a curve of your own) the value moves toward the point instead of jumping. Show `Value` while dragging, and commit `Committed()` on release.
+- `number.FractionOf` / `ValueAt` map a value to a track position and back, with `number.Scale{}` (linear), `number.Log` or a `Scale{To, From}` of your own. `Clamp`, `RoundTo`, `Wrap` (hues, angles) and `DecimalsOf` round out the math.
+- `number.FormatNumber(v, i18n.Language(cx), FormatOptions{Decimals, Percent, NoGrouping, Func})` writes a value the way the app's language does. `FormatRange` writes a range, and `FormatParts` splits a value into typed parts you can style. `ParseNumber` reads typed text back and `IsPartialNumber` accepts text still being typed, such as a lone "-". Language "" means ASCII digits with no grouping.
+- `text.Match(query, label, mode)` filters in `text.Contains`, `StartsWith` or `Fuzzy` mode. Rank fuzzy matches by `text.FuzzyScore`. `text.MatchRanges` returns byte ranges of the original label, accents included, and `text.MatchSegments` splits the label at them for highlighting.
+
+```go
+// Volume is a slider the keys step, snapping to its middle mark and saying
+// its value in the app's language.
+func Volume(cx *core.Scope) core.Node {
+	shape := number.Range{Min: 0, Max: 100, Step: 1, SmallStep: 0.1,
+		Snap: number.Snap{Points: []float64{50}, Threshold: 2}}
+	value := core.NewSignal(cx, 40.0)
+	env := cx.Env()
+	say := func() string {
+		return number.FormatNumber(value.Get()/100, i18n.Language(cx), number.FormatOptions{Percent: true, Decimals: -1})
+	}
+	return core.View{
+		TestID:    "volume",
+		Role:      core.RoleAdjustable,
+		Label:     "Volume",
+		Focusable: func() bool { return true },
+		AccessibilityValue: func() core.AccessibilityValue {
+			return core.AccessibilityValue{Max: 100, Now: float32(value.Get()), Text: say()}
+		},
+		OnKeyDown: func(ev core.KeyEvent) bool {
+			move, ok := number.StepFromKey(ev, number.KeyOptions{Arrows: number.ArrowsHorizontal, RTL: env.RTL()})
+			if ok {
+				value.Set(number.StepBy(value.Get(), move, shape, number.StepOptions{}))
+			}
+			return ok
+		},
+		Children: []core.Node{core.Text{ContentFunc: say}},
+	}
+}
+```
+
+```go
+// Highlight shows label with the parts query matches in bold.
+func Highlight(query, label string) core.Node {
+	var spans []core.Span
+	for _, seg := range text.MatchSegments(label, text.MatchRanges(query, label, text.Contains)) {
+		span := core.Span{Content: seg.Text}
+		if seg.Match {
+			span.Style.FontWeight = core.FontWeightBold
+		}
+		spans = append(spans, span)
+	}
+	return core.Text{Spans: spans}
 }
 ```
 

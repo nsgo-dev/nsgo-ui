@@ -19,12 +19,14 @@ flowchart TD
         Components["无头复合组件 (Tabs / Dialog / Menu / ...)"]
         Primitive["primitive (统一状态、部件与语义组装内核)"]
         Behavior["behavior (作用域交互行为原语)"]
+        Value["value/number、value/text (纯函数值工具)"]
         Agent["agent (进程内语义 Bridge、安全边界、MCP)"]
         Contract["contract (WAI-ARIA / RTL / Agent 契约测试)"]
     end
 
     subgraph NSGo["NSGo 公开 API"]
         Core["nsgo/core (Scope / Signal / Focus / RTL)"]
+        I18n["nsgo/i18n"]
         UI["nsgo/ui"]
         Auto["nsgo/automation"]
         Test["nsgo/nsgotest"]
@@ -34,6 +36,7 @@ flowchart TD
     App --> Components
     App --> Primitive
     App --> Behavior
+    App --> Value
     App --> Agent
     Play --> NSGoUI
     Skill -.指导使用.-> NSGoUI
@@ -48,6 +51,9 @@ flowchart TD
     Primitive --> Agent
     Primitive --> Core
     Behavior --> Core
+    Behavior --> Value
+    Value --> Core
+    Value --> I18n
     Agent --> Core
     Agent --> Auto
     Contract --> Agent
@@ -58,7 +64,8 @@ flowchart TD
 
 | 模块 | 路径 | 职责与依赖边界 |
 | --- | --- | --- |
-| 交互行为原语 | `behavior/` | 单一职责的交互控制器（焦点漫游、焦点恢复、前缀输入定位、弹层状态与关闭、二维网格、输入历史、单/多选、折叠披露、快捷键，以及数值范围与格式化、按住连发、悬停意图与互斥分组、查询过滤和分页页码、拖拽排序 `DragDrop`、直接操作 `Move` 与滑动 `Swipe` 等）。另定义各组件共用的变更原因词表 `behavior.Reason`（`ReasonTriggerPress`、`ReasonItemPress`、`ReasonClosePress`、`ReasonOutsidePress`、`ReasonEscapeKey`、`ReasonFocusOut`、`ReasonListNavigation`、`ReasonStepKey`、`ReasonDrag`、`ReasonSwipe`、`ReasonBack`、`ReasonReset`、`ReasonRestore`、`ReasonImperative` 等，`NewReason` 注册组件自己的原因，`IsDismissal` 判断关闭类原因）。全部绑定 `*core.Scope` 生命周期，**仅依赖 `nsgo/core`**。 |
+| 交互行为原语 | `behavior/` | 单一职责的交互控制器（焦点漫游、焦点恢复、前缀输入定位、弹层状态与关闭、二维网格、输入历史、单/多选、折叠披露、快捷键，以及数值范围与格式化、按住连发、悬停意图与互斥分组、查询过滤和分页页码、拖拽排序 `DragDrop`、直接操作 `Move` 与滑动 `Swipe` 等）。另定义各组件共用的变更原因词表 `behavior.Reason`（`ReasonTriggerPress`、`ReasonItemPress`、`ReasonClosePress`、`ReasonOutsidePress`、`ReasonEscapeKey`、`ReasonFocusOut`、`ReasonListNavigation`、`ReasonStepKey`、`ReasonDrag`、`ReasonSwipe`、`ReasonBack`、`ReasonReset`、`ReasonRestore`、`ReasonImperative` 等，`NewReason` 注册组件自己的原因，`IsDismissal` 判断关闭类原因）。全部绑定 `*core.Scope` 生命周期，只依赖 `nsgo/core` 与下面的值工具；`NumberRange` / `NumberFormat` 与 `FoldText` / `MatchText` 建在值工具之上。 |
+| 值工具 | `value/number`、`value/text` | 不绑定 Scope 的纯函数，只依赖 `nsgo/core` 与 `nsgo/i18n`。`number`：区间形状 `Range`（`Step`、`LargeStep`、`SmallStep`、吸附点 `Snap`，网格从有限的 `Min` 开始，按步长与 `Min` 的小数位舍入以免浮点漂移，`MaxOnGrid`），`StepFromKey` 把按键映射为 `Move`（方向键、Shift 大步、Alt 小步、Page、Home / End，`Arrows` 限定方向，RTL 镜像左右，输入法组字时不接管），`StepBy` / `StepValue`（离网格的值先落到前方网格点，步进停在途经的第一个吸附点），`ScrubTo`（吸附阈值含边界，`Ease` 让值在阈值内逐渐靠近吸附点，`Committed` 给出松手时提交的值），`Clamp`、`RoundTo`、`Wrap`、`DecimalsOf`，`FractionOf` / `ValueAt` 支持线性、`Log` 与自定义 `Scale`；`FormatNumber`、`FormatRange`、`FormatParts`、`ParseNumber`、`IsPartialNumber` 按语言书写与读取数字（数字字符、分组与小数分隔符、负号和百分号位置都从 `i18n.FormatNumber` / `FormatInteger` / `FormatPercent` 的输出推导并缓存，语言为空时是 ASCII、无分组的中性格式）。`text`：`Fold`（小写并去除变音符号），`Match`（逐词包含、逐词词首或模糊），`FuzzyScore`（0 到 1：完全相同、前缀、词首、包含、按序子序列依次递减，同档内短文本靠前），`MatchRanges`（返回原文的字节区间，折叠前后的偏移已换算）与 `MatchSegments`（按区间切成交替的匹配与未匹配分段用于高亮）。 |
 | 组件组装内核 | `primitive/` | `State[T]`（受控/非受控，`OnChange(value, *Details)` 可 `Cancel`，`Details` 带 `behavior.Reason` 与 `agent.ChangeSource`；`OnCommit` 在交互结束时报告一次最终值且不可取消，`Begin` / `Commit` 把按住连发、拖动等期间的变更标为中间值；`Disabled` 与 `ReadOnly` 拦截人与 Agent 的变更，应用代码的调用照常通过）、`NewDetails` 的来源推导（`Part.Scope` / `TrackInput` 让部件的按压与按键在其输入设备下运行：按键为键盘，按住鼠标键按下为鼠标，未按鼠标键的指针视为触摸，既无指针按下也无按键的激活视为辅助技术；`KeyHandler` 包装 `cx.OnKeyWith`；`SourceOf`、`IsFocusFromKeyboard` 读取窗口最近的输入；未记录设备时按原因推断）、`Dispatch`（非状态的动作回调同样带可取消的 `Details`）、`Action`（运行稍后完成的 `AsyncAction`：处理函数拿到 `done(err)`，可在任意 goroutine 调用一次，`Go` 把函数放到独立 goroutine；完成前部件处于 pending，`Bind` 让它对辅助技术报 busy、忽略按压但仍可聚焦，约 1 秒后播报 `PendingAnnouncement`，默认 "Loading"，`NoPendingAnnouncement` 静音；失败进入 error 状态，带 `data-pending` / `data-error` 样式状态，下次按压清除；`State` 向 Agent 暴露 `pending` 与 `error`，`Agent` 返回 `agent.Pending`）、`Controller[API]` 与 `StateController[T]` / `OpenController`（组件经 `Controller` 字段把 API 交给外部代码，挂载前读为零值、写返回 `ErrNotMounted`，调用走变更回调与受控规则；弹层控制器支持 `Open(payload, func(OpenResult))`）、`Part.Bind` / `Part.BindInput`（把部件的 Ref、角色、标签、状态与事件合并进 `core.View` 或 `core.Input`，不覆盖调用方回调）、`Component`（`agent.Register` 自动注册，`Expose` / `ExposeAs` 暴露状态并经 `agent.EmitChange` 派发变更，无 Bridge 时为空操作）、`Choice`（字符串值 + 封闭选项 + `setValue` 动作）与 `ItemSet`（按树序收集条目部件作为选项）、`Component.Region` / `Contains`（标记面板区域：区域未显示时其中控件对 Agent 不可见，`OnReveal` 据此找到目标所在面板）`Orientation`（横向/纵向到 `behavior.Axis` 的映射）`FieldContext`（`ProvideField` / `FieldOf`，沿 Scope 向下传递表单字段的标签、描述、错误、名称、约束（`Constraints`）及无效/必填/禁用/只读状态，`New` 与根包包装控件自动应用；`Set` 标记字段组的上下文，只向下传递禁用与只读）以及 `FormContext`（`NewForm` / `ProvideForm` / `FormOf`：控件经 `RegisterState` 或 `RegisterValue` 以名称登记值，表单按树序收集 `FormValues`（多值控件每个值一项，禁用控件不提交），以 `State.Reset` 和 `ReasonReset` 重置（只读与禁用不拦截，值未变不上报），并按控件自身检查与字段约束给出 `Validity`（`valueMissing`、`typeMismatch`、`patternMismatch`、`tooShort`、`tooLong`、`rangeUnderflow`、`rangeOverflow`、`stepMismatch`、`customError`）；提交尝试之后字段才显示无效，提交失败时聚焦首个无效控件；`ImplicitSubmit` 供单行输入的 Enter 提交，`BindEnterSubmit` 在 Enter 提交后失焦的平台上把焦点交还给被拦下的首个无效控件），统一内置组件与自定义组件的编写形状。 |
 | 语义运行时 | `agent/` | 基于 `core.NewKey` 在 Scope 树上挂载每图独立的 `Bridge`，提供 `Snapshot`、`Query`、`Act`、`ActAsync`、`Observe`、`Tools`、`CallTool` 与 `RegisterMCP`；提供 `Section`、`Confirm`、`Secret`、`Hidden` 声明式包装，自绘根视图的容器用 `ProvideSection` / `ProvideRegion` 推入分区与区域（`InRegion` 查询），`ProvideDescription` 为子树组件提供 Agent 可读的 `description`（如工具提示文本），以及变更来源：`ChangeSource` 分为 `SourceKeyboard`、`SourceMouse`、`SourceTouch`、`SourcePen`、`SourceVirtual`、`SourceAgent`、`SourceProgrammatic`（设备未知时为 `SourceUser`），`WithSource` 按窗口保存当前来源（无 Bridge 也生效），`KeepSource` 把来源带进定时器与 `cx.Post` 等延后工作；`Observe` 默认只报告提交后的值，`ObserveWith(ObserveOptions{Live: true})` 另报告交互中的中间值（`Change.Live`）；动作返回 `Pending` 表示稍后完成：`ActAsync` 等它完成再执行下一步并把失败报告为 `failed`，`Act` 在图 goroutine 上无法等待，遇到仍在运行的步骤以 `pending` 停止；`Act` 遇到不可见目标时由外向内打开目标所在的关闭位置（区域令牌是容器 ref、NUL 字节与面板键），一步最多 24 个，找不到位置时再让所有容器依次尝试 `Reveals`。权限：`Options.Allow` 在步骤改动任何东西前被询问（`expect` 除外），途中打开的每个位置作为 `reveal` 动作单独询问，`Action.Confirm` 带确认文字；拒绝以 `refused` 结束批次，没有 `Allow` 时确认内的步骤报 `needs_confirmation`（"needs a person"）；`Act` 与 MCP 在图 goroutine 上询问，`ActAsync` 在自己的 goroutine 上询问，因而可以等待人在应用里审批，多个批次按调用顺序排队；`AllowTimeout`（默认 5 分钟）到期报 `timeout`。`Act` 先整体校验批次，写入后再校验：设置未生效报 `not_applied`，越过 `min` / `max` 报 `out_of_range`，`increment` / `next` / `toggle` 等没能移动报 `no_change`；`expect` 只读，可指定键并按条目标签匹配；引用支持 `A > B > C` 路径（位置是分区，或持有目标的容器的标签与种类），歧义时 `Matches` 给出候选 ref；卸载的组件按种类、分区与标签记住 ref（最多 500 个），回来时复用，`Query` 以 `offPage` 列出，对它的步骤报 `gone`。快照最多 100 项并以 ref 为 `more` 的条目收尾，条目带 `pending`、`error`、`disabled` 与 `confirm`；`Query` 每页 50 项，用 `From` 翻页。组件没声明动作时按 `Entry.API`（`primitive.Spec.API`）中 `Set*` 与默认动词命名的方法推断动作，参数按方法签名转换；`open`、`close`、`toggle`、`select`、`clear`、`next`、`increment`、`reset` 等动词经对应的 `set*` 动作执行，不列在动作里。`Observe` 不报告关闭位置内组件的变更，弹层开关总是报告，`Change.Secret` 标记脱敏的变更。`History`（`NewHistory`）记录 `value`、`checked`、`pressed`（或 `Keys`）的提交变更，合并同一组件、键、来源与原因的连续变更（`itemPress` 与 `imperative` 除外），保密值脱敏且不还原；提供 `Entries`、`Position`、`Seek`（经 `set<Key>` 动作以 `SourceProgrammatic` 还原，还原本身不被记录）、`UndoSource`（每个键回到其他来源最后留下的值或初始值，条目标记 `Reverted`）、`Subscribe`、`Clear` 与 `DescribeEntry`；`StageChanges` 以 `Act` 步骤在真实控件上试写，`Staged.Revert` 只执行一次、由新到旧还原。 |
 | 基础控件包装 | 根包 `nsgoui`（`controls.go` 等） | 为 `nsgo/ui` 常用视觉控件（`Button`、`Input`、`Switch`、`Checkbox`、`Select[T]`、`Slider`）提供零入侵的 Agent 语义包装，并继承所在 `field` 的标签与状态，以字段名称参与所在 `form`（单行 `Input` 的 Enter 提交表单）。 |

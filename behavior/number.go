@@ -2,18 +2,13 @@ package behavior
 
 import (
 	"math"
-	"strconv"
-	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/value/number"
 )
 
-// maxDecimals caps the precision NumberRange keeps, past which a float64 has
-// no decimal digits left to keep.
-const maxDecimals = 15
-
 // NumberRange is the value math of numeric inputs, sliders, progress bars and
-// meters: clamping to Min and Max, snapping to the Step grid without
+// meters, built on value/number: clamping to Min and Max, snapping to the Step grid without
 // floating-point drift, small and large steps from keys, and the value as a
 // fraction of the range.
 //
@@ -30,72 +25,36 @@ type NumberRange struct {
 	LargeStep float64
 }
 
+// shape returns r as a value/number range, with its default steps.
+func (r NumberRange) shape() number.Range {
+	step := 1.0
+	if r.Step > 0 && !math.IsInf(r.Step, 0) {
+		step = r.Step
+	}
+	return number.Range{Min: r.Min, Max: r.Max, Step: step, LargeStep: r.LargeStep}
+}
+
 // Bounds returns the effective minimum and maximum: NaN bounds open, and a
 // Max below Min raised to Min.
-func (r NumberRange) Bounds() (lo, hi float64) {
-	lo, hi = r.Min, r.Max
-	if math.IsNaN(lo) {
-		lo = math.Inf(-1)
-	}
-	if math.IsNaN(hi) {
-		hi = math.Inf(1)
-	}
-	if hi < lo {
-		hi = lo
-	}
-	return lo, hi
-}
-
-func (r NumberRange) step() float64 {
-	if r.Step > 0 && !math.IsInf(r.Step, 0) {
-		return r.Step
-	}
-	return 1
-}
-
-func (r NumberRange) largeStep() float64 {
-	step := r.step()
-	if r.LargeStep > 0 && !math.IsInf(r.LargeStep, 0) {
-		return math.Max(step, r.LargeStep)
-	}
-	return 10 * step
-}
-
-func (r NumberRange) base() float64 {
-	lo, _ := r.Bounds()
-	if math.IsInf(lo, 0) {
-		return 0
-	}
-	return lo
-}
+func (r NumberRange) Bounds() (lo, hi float64) { return r.shape().Bounds() }
 
 // Precision returns the decimal places results are rounded to: the most of
 // Step's, LargeStep's and Min's.
-func (r NumberRange) Precision() int {
-	p := max(decimalsOf(r.step()), decimalsOf(r.base()))
-	if r.LargeStep > 0 {
-		p = max(p, decimalsOf(r.LargeStep))
-	}
-	return p
-}
+func (r NumberRange) Precision() int { return r.shape().Precision() }
 
 // Clamp limits v to the bounds; NaN becomes the nearest finite value to 0.
 func (r NumberRange) Clamp(v float64) float64 {
-	lo, hi := r.Bounds()
 	if math.IsNaN(v) {
 		v = 0
 	}
-	return math.Min(math.Max(v, lo), hi)
+	lo, hi := r.Bounds()
+	return number.Clamp(v, lo, hi)
 }
 
 // Snap rounds v to the nearest value on the Step grid and clamps it, keeping
 // to the highest grid value when Max itself is off the grid.
 func (r NumberRange) Snap(v float64) float64 {
-	v = r.Clamp(v)
-	if math.IsInf(v, 0) {
-		return v
-	}
-	return r.onGrid(math.Round(r.stepsFromBase(v)))
+	return number.ScrubTo(r.Clamp(v), r.shape(), number.ScrubOptions{NoSnap: true}).Value
 }
 
 // StepBy moves v by steps grid steps (negative moves down) and clamps the
@@ -103,64 +62,19 @@ func (r NumberRange) Snap(v float64) float64 {
 // so stepping up from 1.25 by 0.5 gives 1.5. A NaN v gives Snap(0): an empty
 // input's first step lands inside the range.
 func (r NumberRange) StepBy(v float64, steps int) float64 {
-	return r.move(v, float64(steps), r.step())
+	return number.StepValue(v, steps, r.shape())
 }
 
 // LargeStepBy is StepBy with LargeStep.
 func (r NumberRange) LargeStepBy(v float64, steps int) float64 {
-	return r.move(v, float64(steps), r.largeStep())
-}
-
-func (r NumberRange) move(v, steps, by float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return r.Snap(0)
-	}
-	if steps == 0 {
-		return r.Snap(v)
-	}
-	step := r.step()
-	q := r.stepsFromBase(v)
-	n := by / step
-	var k float64
-	switch {
-	case q == math.Trunc(q):
-		k = q + steps*n
-	case steps > 0:
-		k = math.Ceil(q) + (steps*n - 1)
-	default:
-		k = math.Floor(q) + (steps*n + 1)
-	}
-	return r.Snap(r.onGrid(math.Round(k)))
-}
-
-// stepsFromBase counts the steps from the grid's base to v, rounded to 15
-// significant digits so 0.3/0.1 counts 3.
-func (r NumberRange) stepsFromBase(v float64) float64 {
-	q := (v - r.base()) / r.step()
-	q, _ = strconv.ParseFloat(strconv.FormatFloat(q, 'g', 15, 64), 64)
-	return q
-}
-
-// onGrid returns the value k steps above the base, inside the bounds.
-func (r NumberRange) onGrid(k float64) float64 {
-	lo, hi := r.Bounds()
-	if !math.IsInf(hi, 0) {
-		k = math.Min(k, math.Floor(r.stepsFromBase(hi)))
-	}
-	if !math.IsInf(lo, 0) {
-		k = math.Max(k, 0)
-	}
-	return roundTo(r.base()+k*r.step(), r.Precision())
+	return number.StepBy(v, number.Move{Steps: steps, Size: number.SizeLarge}, r.shape(), number.StepOptions{})
 }
 
 // Fraction returns where v sits in the bounds from 0 to 1, as Progress, Meter
 // and slider thumbs place themselves; it is 0 for an empty or unbounded range.
 func (r NumberRange) Fraction(v float64) float64 {
 	lo, hi := r.Bounds()
-	if math.IsInf(lo, 0) || math.IsInf(hi, 0) || hi <= lo {
-		return 0
-	}
-	return (r.Clamp(v) - lo) / (hi - lo)
+	return number.FractionOf(r.Clamp(v), lo, hi, number.Scale{})
 }
 
 // Percent is Fraction scaled to 0 through 100.
@@ -173,11 +87,7 @@ func (r NumberRange) FromFraction(f float64) float64 {
 	if math.IsInf(lo, 0) || math.IsInf(hi, 0) {
 		return r.Snap(0)
 	}
-	if math.IsNaN(f) {
-		f = 0
-	}
-	f = math.Min(math.Max(f, 0), 1)
-	return r.Snap(lo + f*(hi-lo))
+	return r.Snap(number.ValueAt(f, lo, hi, number.Scale{}))
 }
 
 // Key returns the value a key press moves v to, and whether the key is one a
@@ -185,56 +95,34 @@ func (r NumberRange) FromFraction(f float64) float64 {
 // Left) steps down, Shift with them or PageUp/PageDown takes a large step,
 // and Home/End go to finite Min/Max. axis limits the arrows to one direction;
 // a key held with Control, Alt or the platform key is not taken.
+// number.StepFromKey also takes Alt for a small step and an input method's
+// composition into account.
 func (r NumberRange) Key(ev core.KeyEvent, v float64, axis Axis, rtl bool) (float64, bool) {
-	m := ev.Modifiers
-	if m.Control || m.Alt || m.Platform {
+	if ev.Modifiers.Alt {
 		return v, false
 	}
-	stepBy := r.StepBy
-	if m.Shift {
-		stepBy = r.LargeStepBy
+	arrows := number.ArrowsBoth
+	switch axis {
+	case AxisHorizontal:
+		arrows = number.ArrowsHorizontal
+	case AxisVertical:
+		arrows = number.ArrowsVertical
 	}
-	horizontal := axis == AxisBoth || axis == AxisHorizontal
-	vertical := axis == AxisBoth || axis == AxisVertical
-	right := 1
-	if rtl {
-		right = -1
+	m, ok := number.StepFromKey(ev, number.KeyOptions{Arrows: arrows, RTL: rtl})
+	if !ok {
+		return v, false
 	}
-	switch ev.Key {
-	case "up":
-		if vertical {
-			return stepBy(v, 1), true
-		}
-	case "down":
-		if vertical {
-			return stepBy(v, -1), true
-		}
-	case "right":
-		if horizontal {
-			return stepBy(v, right), true
-		}
-	case "left":
-		if horizontal {
-			return stepBy(v, -right), true
-		}
-	case "pageup":
-		return r.LargeStepBy(v, 1), true
-	case "pagedown":
-		return r.LargeStepBy(v, -1), true
-	case "home":
-		if lo, _ := r.Bounds(); !math.IsInf(lo, 0) {
-			return lo, true
-		}
-	case "end":
-		if _, hi := r.Bounds(); !math.IsInf(hi, 0) {
-			return r.Snap(hi), true
-		}
+	lo, hi := r.Bounds()
+	if m.Bound == number.BoundMin && math.IsInf(lo, 0) || m.Bound == number.BoundMax && math.IsInf(hi, 0) {
+		return v, false
 	}
-	return v, false
+	return number.StepBy(v, m, r.shape(), number.StepOptions{}), true
 }
 
 // NumberFormat formats and parses numbers locale-neutrally: an ASCII "." as
-// the decimal point, no grouping, and "-" (or U+2212) for negatives.
+// the decimal point, no grouping, and "-" (or U+2212) for negatives. For a
+// language's digits and separators, use value/number's FormatNumber and
+// ParseNumber with the language.
 type NumberFormat struct {
 	// Decimals fixes the digits after the point; a negative Decimals shows
 	// the shortest form that reads back as the same value.
@@ -244,111 +132,22 @@ type NumberFormat struct {
 	Percent bool
 }
 
-// Format returns v as text; NaN and infinities are "".
-func (f NumberFormat) Format(v float64) string {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return ""
-	}
-	if f.Percent {
-		v *= 100
-	}
-	var s string
-	if f.Decimals < 0 {
-		s = strconv.FormatFloat(roundTo(v, maxDecimals), 'f', -1, 64)
-	} else {
-		s = strconv.FormatFloat(v, 'f', min(f.Decimals, maxDecimals), 64)
-	}
-	if strings.Trim(s, "-0.") == "" {
-		s = strings.TrimPrefix(s, "-")
-	}
-	if f.Percent {
-		s += "%"
-	}
-	return s
+func (f NumberFormat) options() number.FormatOptions {
+	return number.FormatOptions{Decimals: f.Decimals, Percent: f.Percent}
 }
+
+// Format returns v as text; NaN and infinities are "".
+func (f NumberFormat) Format(v float64) string { return number.FormatNumber(v, "", f.options()) }
 
 // Parse reads text as Format writes it, around spaces and with an optional
 // leading "+"; it reports false for anything else, an exponent, "Inf" or an
 // empty text included.
 func (f NumberFormat) Parse(text string) (float64, bool) {
-	s, ok := f.number(text)
-	if !ok || !hasDigit(s) {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0, false
-	}
-	if f.Percent {
-		v = roundTo(v/100, maxDecimals)
-	}
-	return v, true
+	return number.ParseNumber(text, "", f.options())
 }
 
 // Partial reports whether text could become a number as the user types on:
 // "", "-", "." and "1." are partial, "1-" and "a" are not.
 func (f NumberFormat) Partial(text string) bool {
-	_, ok := f.number(text)
-	return ok
-}
-
-// number normalizes text to strconv's syntax, reporting whether it is a
-// number or the start of one.
-func (f NumberFormat) number(text string) (string, bool) {
-	s := strings.TrimSpace(text)
-	if f.Percent {
-		s = strings.TrimSpace(strings.TrimSuffix(s, "%"))
-	}
-	s = strings.Replace(s, "−", "-", 1)
-	body := strings.TrimLeft(s, "+-")
-	if len(s)-len(body) > 1 {
-		return "", false
-	}
-	dot := false
-	for _, c := range body {
-		switch {
-		case c >= '0' && c <= '9':
-		case c == '.' && !dot:
-			dot = true
-		default:
-			return "", false
-		}
-	}
-	return strings.TrimPrefix(s, "+"), true
-}
-
-func hasDigit(s string) bool {
-	return strings.ContainsAny(s, "0123456789")
-}
-
-// decimalsOf returns the decimal places of v's shortest form, up to
-// maxDecimals.
-func decimalsOf(v float64) int {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v == math.Trunc(v) {
-		return 0
-	}
-	s := strconv.FormatFloat(math.Abs(v), 'e', -1, 64)
-	mant, exp, _ := strings.Cut(s, "e")
-	e, _ := strconv.Atoi(exp)
-	frac := 0
-	if _, after, ok := strings.Cut(mant, "."); ok {
-		frac = len(after)
-	}
-	return min(max(frac-e, 0), maxDecimals)
-}
-
-// roundTo rounds v to decimals places through its decimal text, which keeps
-// clear of the overflow and drift of scaling by a power of ten.
-func roundTo(v float64, decimals int) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return v
-	}
-	out, err := strconv.ParseFloat(strconv.FormatFloat(v, 'f', decimals, 64), 64)
-	if err != nil {
-		return v
-	}
-	if out == 0 {
-		return 0
-	}
-	return out
+	return number.IsPartialNumber(text, "", f.options())
 }
