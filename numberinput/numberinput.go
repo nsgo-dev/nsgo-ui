@@ -436,9 +436,10 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	in = r.comp.Field().Control(p).BindInput(in)
 	in.Value = r.draft.Get
 	in.OnChange = primitive.Chain(r.typed, in.OnChange)
+	in, enter := primitive.BindEnterSubmit(cx, in)
 	in.OnSubmit = primitive.Chain(func(string) {
 		r.commit(behavior.ReasonKeyboard)
-		primitive.ImplicitSubmit(cx)
+		enter.Submit()
 	}, in.OnSubmit)
 	if in.KeyboardType == core.KeyboardDefault && in.KeyboardTypeFunc == nil {
 		in.KeyboardType = core.KeyboardDecimal

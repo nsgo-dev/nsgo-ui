@@ -238,11 +238,13 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	uiIn.Invalid = invalid(field.AnyInvalid(uiIn.Invalid), fc)
 	submit := uiIn.OnSubmit
 	if !uiIn.Multiline {
+		bound, enter := primitive.BindEnterSubmit(cx, core.Input(uiIn))
+		uiIn = ui.Input(bound)
 		uiIn.OnSubmit = func(v string) {
 			if submit != nil {
 				submit(v)
 			}
-			primitive.ImplicitSubmit(cx)
+			enter.Submit()
 		}
 	}
 	refID = agent.Register(cx, agent.Entry{

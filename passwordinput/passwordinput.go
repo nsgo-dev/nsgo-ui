@@ -181,7 +181,9 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	in.Value = r.value.Get
 	in.OnChange = primitive.Chain(func(text string) { r.value.Set(text, behavior.ReasonInputChange) }, in.OnChange)
 	if !in.Multiline {
-		in.OnSubmit = primitive.Chain(func(string) { primitive.ImplicitSubmit(cx) }, in.OnSubmit)
+		var enter *primitive.EnterSubmit
+		in, enter = primitive.BindEnterSubmit(cx, in)
+		in.OnSubmit = primitive.Chain(func(string) { enter.Submit() }, in.OnSubmit)
 	}
 	if in.AutoComplete == core.AutoCompleteDefault {
 		in.AutoComplete = core.AutoCompletePassword
