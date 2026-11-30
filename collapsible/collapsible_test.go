@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -192,5 +193,86 @@ func TestDisabledRejectsAgent(t *testing.T) {
 	app.Settle()
 	if app.Find("id:locked").Props.Expanded {
 		t.Fatal("disabled collapsible opened through reveal")
+	}
+}
+
+func TestContentAnimatesAndReturnsFocus(t *testing.T) {
+	var (
+		complete []bool
+		seen     []string
+		mounted  int
+	)
+	grow := core.Style{Transition: core.Transition{Duration: 200 * time.Millisecond, Properties: core.TransitionLayout}}
+	ctl := primitive.NewStateController[bool]()
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return collapsible.Root{
+			Controller: ctl,
+			OnOpenChange: func(open bool, d *primitive.Details) {
+				seen = append(seen, d.Reason.String()+":"+d.Source.String())
+			},
+			OnOpenChangeComplete: func(open bool) { complete = append(complete, open) },
+			View: core.View{Style: core.Style{Width: core.Pt(300)}, Children: []core.Node{
+				collapsible.Trigger{View: core.View{TestID: "trigger", Label: "Details", Children: text("Details")}},
+				collapsible.Content{Lazy: true, View: core.View{TestID: "content", Style: grow, Children: []core.Node{
+					core.Func(func(cx *core.Scope) core.Node {
+						mounted++
+						return core.View{TestID: "field", Label: "Name", Focusable: func() bool { return true }, OnPress: func(core.PressEvent) {},
+							Style: core.Style{Height: core.Pt(60)}}
+					}),
+				}}},
+			}},
+		}
+	}, contract.Desktop, nsgotest.Offscreen())
+
+	app.Focus("id:trigger")
+	// A step waits for the transitions it starts: the content has grown
+	// to its height and stopped clipping.
+	app.Key("Enter")
+	if c := app.Find("id:content"); c.Style.Clip || c.Frame.Size.Height != 60 || !slices.Equal(complete, []bool{true}) {
+		t.Fatalf("opened: clip=%v frame=%v complete=%v", c.Style.Clip, c.Frame, complete)
+	}
+
+	// Closing outside a step keeps the lazy content mounted until the
+	// exit ends.
+	app.Post(func() { _ = ctl.SetValue(false) })
+	app.Settle()
+	if !app.Exists("id:content") || len(complete) != 1 {
+		t.Fatalf("closing: mounted=%v complete=%v", app.Exists("id:content"), complete)
+	}
+	if !app.Find("id:content").Props.ElementsHidden {
+		t.Fatal("closing content is not hidden from assistive technology")
+	}
+	app.Advance(300 * time.Millisecond)
+	if app.Exists("id:content") || mounted != 1 || !slices.Equal(complete, []bool{true, false}) {
+		t.Fatalf("closed: mounted=%v renders=%d complete=%v", app.Exists("id:content"), mounted, complete)
+	}
+	// The press opens it again, and the step waits for the enter.
+	app.Press("id:trigger")
+	if !slices.Equal(complete, []bool{true, false, true}) || mounted != 2 {
+		t.Fatalf("reopened: complete=%v renders=%d", complete, mounted)
+	}
+	if want := []string{"triggerPress:keyboard", "imperative:programmatic", "triggerPress:touch"}; !slices.Equal(seen, want) {
+		t.Fatalf("changes = %v, want %v", seen, want)
+	}
+}
+
+func TestClosingWithFocusInsideFocusesTrigger(t *testing.T) {
+	ctl := primitive.NewStateController[bool]()
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return collapsible.Root{Controller: ctl, DefaultOpen: true, View: core.View{Children: []core.Node{
+			collapsible.Trigger{View: core.View{TestID: "trigger", Label: "Details", Children: text("Details")}},
+			collapsible.Content{View: core.View{TestID: "content", Style: core.Style{Transition: core.Transition{Duration: 200 * time.Millisecond, Properties: core.TransitionLayout}}, Children: []core.Node{
+				core.View{TestID: "field", Label: "Name", Focusable: func() bool { return true }, OnPress: func(core.PressEvent) {}, Children: text("Name")},
+			}}},
+		}}}
+	}, contract.Desktop)
+	app.Focus("id:field")
+	app.Post(func() { _ = ctl.SetValue(false) })
+	app.Settle()
+	if app.Exists("id:content") {
+		t.Fatal("content without a transition stayed shown")
+	}
+	if !app.Find("id:trigger").Focused {
+		t.Fatal("closing with the focus inside did not focus the trigger")
 	}
 }

@@ -16,6 +16,12 @@
 // "open", "close", "toggle" and "setValue" actions. Closed Content stays
 // mounted but hidden, so an agent acting on a control inside it opens its
 // item first through Reveals; set Content.Lazy to unmount it instead.
+//
+// Content is a behavior.Panel: give its View a layout transition and it
+// grows open from zero height and shrinks closed, staying shown until its
+// transition ends, with the "starting" and "ending" data states in those
+// phases. Closing an item with the focus inside its Content sends the focus
+// to its Trigger.
 package accordion
 
 import (
@@ -44,6 +50,7 @@ type itemCtx struct {
 	value      string
 	label      func() string
 	disclosure *behavior.Disclosure
+	panel      *behavior.Panel
 }
 
 var (
@@ -238,7 +245,17 @@ func (i Item) Render(cx *core.Scope) core.Node {
 	it.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:         it.open,
 		Disabled:     primitive.Any(r.comp.Disabled, i.View.Disabled),
+		Shown:        func() bool { return it.panel.Mounted() },
 		OnOpenChange: func(open bool, reason behavior.Reason) { r.request(it.value, open, reason) },
+	})
+	it.panel = behavior.NewPanel(cx, behavior.PanelOptions{
+		Open:    it.open,
+		Trigger: it.disclosure.TriggerRef,
+		FocusTrigger: func(ref *core.Ref) {
+			if !r.roving.Focus(ref) {
+				ref.Focus()
+			}
+		},
 	})
 	r.byValue[i.Value] = it
 	cx.Cleanup(func() {
@@ -278,13 +295,14 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	return v
 }
 
-// Content shows its View while its item is open. It defaults to RoleRegion
-// labelled by the item's Trigger and stays mounted but hidden while closed
-// unless Lazy is set.
+// Content shows its View while its item is open, and through its exit
+// transition after it closes. It defaults to RoleRegion labelled by the
+// item's Trigger and stays mounted but hidden while closed unless Lazy is
+// set.
 type Content struct {
 	View core.View
-	// Lazy mounts the content only while its item is open. Agents cannot
-	// reveal controls inside unmounted content.
+	// Lazy mounts the content only while its item is open or closing.
+	// Agents cannot reveal controls inside unmounted content.
 	Lazy bool
 }
 
@@ -293,10 +311,10 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	it := use(cx, "Content")
 	render := func(cx *core.Scope) core.Node {
 		it.r.comp.Region(cx, it.value, it.disclosure.Open)
-		return it.disclosure.BindPanel(c.View)
+		return it.panel.Bind(cx, it.disclosure.BindPanel(c.View))
 	}
 	if c.Lazy {
-		return core.Show{When: it.disclosure.Open, Then: render}
+		return core.Show{When: it.panel.Mounted, Then: render}
 	}
 	return render(cx)
 }
