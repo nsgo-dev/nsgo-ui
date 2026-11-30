@@ -47,6 +47,7 @@ type State[T any] struct {
 	committed   []func(before, after T, d *Details)
 	interacting bool
 	start       T
+	initial     T
 }
 
 // NewState creates a State of a comparable value owned by cx.
@@ -71,6 +72,7 @@ func NewStateFunc[T any](cx *core.Scope, opts StateOptions[T], equal func(a, b T
 		s.own = core.NewSignalFunc(cx, opts.Default, equal)
 		s.value = s.own.Get
 	}
+	s.initial = s.Peek()
 	return s
 }
 
@@ -117,8 +119,12 @@ func (s *State[T]) blocked(d *Details) bool {
 // cancels it, or a controlled owner did not store it. An applied change
 // outside an interaction is also committed (OnCommit).
 func (s *State[T]) Set(next T, reason behavior.Reason) bool {
+	return s.set(next, reason, false)
+}
+
+func (s *State[T]) set(next T, reason behavior.Reason, force bool) bool {
 	d := NewDetails(s.cx, reason)
-	if s.blocked(d) {
+	if !force && s.blocked(d) {
 		return false
 	}
 	before := s.Peek()
@@ -148,6 +154,16 @@ func (s *State[T]) Set(next T, reason behavior.Reason) bool {
 	}
 	return true
 }
+
+// Default returns the value a form reset puts back: Default for an
+// uncontrolled state, the value a controlled one had when it was created.
+func (s *State[T]) Default() T { return s.initial }
+
+// Reset requests Default for ReasonReset, as a form reset does, and reports
+// whether the value changed. It passes while the state is disabled or
+// read-only, as those stop a person's edits but not a reset; OnChange can
+// still cancel it, and a value already at its default reports nothing.
+func (s *State[T]) Reset() bool { return s.set(s.initial, behavior.ReasonReset, true) }
 
 // Update requests fn(current) for reason, as Set does.
 func (s *State[T]) Update(fn func(T) T, reason behavior.Reason) bool {

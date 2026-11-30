@@ -235,6 +235,14 @@ func (c *console) scenarios() []scenario {
 				c.status.Set("Rotate secret: written; reading it back refused — " + read.Error.Message)
 			}
 		}},
+		{"scenario-invite", "Invite member", ui.ButtonOutline, func() {
+			c.act("Invite member", []agent.Step{
+				{Ref: "Member email", Action: "setValue", Args: []any{"grace@example.com"}},
+				{Ref: "Seats", Action: "setValue", Args: []any{3}},
+				{Ref: "Member role", Action: "setValue", Args: []any{"Editor"}},
+				{Ref: "Invite member", Action: "submit"},
+			})
+		}},
 		{"scenario-channel", "Switch channel", ui.ButtonOutline, func() {
 			c.act("Switch channel", []agent.Step{{Ref: "Release channel", Action: "setValue", Args: []any{"Nightly"}}})
 		}},

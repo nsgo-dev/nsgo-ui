@@ -25,21 +25,42 @@ type FieldContext struct {
 	Description func() string
 	// Error returns the message shown while the field is invalid.
 	Error func() string
-	// Invalid, Required and Disabled report the field's states.
-	Invalid  func() bool
+	// Invalid forces the field invalid while it returns true and valid
+	// while it returns false; nil follows its control's validation, shown
+	// once its form had a submit attempt (FormControl.ShowsInvalid).
+	Invalid func() bool
+	// Required and Disabled report the field's states; a required field
+	// whose control is empty fails with ValueMissing.
 	Required func() bool
 	Disabled func() bool
 	// ReadOnly reports a field whose controls can be focused and read but
 	// not changed.
 	ReadOnly func() bool
+	// Name is what the field's control submits its value under when it has
+	// no name of its own.
+	Name string
+	// Constraints are the checks on the control's value.
+	Constraints Constraints
+	// Set marks the context of a group of fields, as field.FieldSet's: it
+	// passes its disabled and read-only states down but has no label or
+	// control of its own.
+	Set bool
 
 	claimed bool
+	control *core.Signal[*FormControl]
+	focused *core.Signal[bool]
 }
 
 var fieldKey = core.NewKey[*FieldContext]("nsgo-ui/primitive.field", nil)
 
 // ProvideField makes f the FieldContext of cx and its descendants.
-func ProvideField(cx *core.Scope, f *FieldContext) { fieldKey.Provide(cx, f) }
+func ProvideField(cx *core.Scope, f *FieldContext) {
+	if f.control == nil {
+		f.control = core.NewSignal[*FormControl](cx, nil)
+		f.focused = core.NewSignal(cx, false)
+	}
+	fieldKey.Provide(cx, f)
+}
 
 // FieldOf returns the FieldContext active at cx, or nil outside a field.
 func FieldOf(cx *core.Scope) *FieldContext {
@@ -66,12 +87,79 @@ func (f *FieldContext) LabelText() string {
 	return text(f.Label)
 }
 
-// ErrorText returns the field's error message while it is invalid.
+// ErrorText returns the field's error message while it is invalid: its
+// Error, or else its control's validation message.
 func (f *FieldContext) ErrorText() string {
 	if !f.IsInvalid() {
 		return ""
 	}
-	return text(f.Error)
+	if s := text(f.Error); s != "" {
+		return s
+	}
+	return f.Validity().Message
+}
+
+// FormControl returns the field's control registered with RegisterValue,
+// tracked inside reactive computations, or nil.
+func (f *FieldContext) FormControl() *FormControl {
+	if f == nil || f.control == nil {
+		return nil
+	}
+	return f.control.Get()
+}
+
+// Validity returns what the field's control fails, tracked inside reactive
+// computations.
+func (f *FieldContext) Validity() Validity { return f.FormControl().Validity() }
+
+// IsValid reports whether the field shows itself valid: Invalid returns
+// false, or it follows validation and its form had a submit attempt its
+// control passes.
+func (f *FieldContext) IsValid() bool {
+	switch {
+	case f == nil || f.Set:
+		return false
+	case f.Invalid != nil:
+		return !f.Invalid()
+	}
+	c := f.FormControl()
+	return c.Form().Attempted() && c.Validity().Valid()
+}
+
+// IsFilled reports whether the field's control holds a value.
+func (f *FieldContext) IsFilled() bool {
+	c := f.FormControl()
+	return c != nil && !c.Empty()
+}
+
+// IsFocused reports whether the keyboard focus is inside the field, as
+// SetFocused records it.
+func (f *FieldContext) IsFocused() bool { return f != nil && f.focused != nil && f.focused.Get() }
+
+// SetFocused records whether the keyboard focus is inside the field.
+func (f *FieldContext) SetFocused(focused bool) {
+	if f != nil && f.focused != nil {
+		f.focused.Set(focused)
+	}
+}
+
+// PartStates returns the styling states of the field's parts: Disabled,
+// Invalid and Focused, and the data states "valid", "filled", "required"
+// and "readonly".
+func (f *FieldContext) PartStates() core.PartStates {
+	if f == nil {
+		return core.PartStates{}
+	}
+	ps := core.PartStates{Disabled: f.IsDisabled(), Invalid: f.IsInvalid(), Focused: f.IsFocused()}
+	for _, s := range []struct {
+		on   bool
+		name string
+	}{{f.IsValid(), "valid"}, {f.IsFilled(), "filled"}, {f.IsRequired(), "required"}, {f.IsReadOnly(), "readonly"}} {
+		if s.on {
+			ps.Data = append(ps.Data, s.name)
+		}
+	}
+	return ps
 }
 
 // DescriptionText returns what assistive technology reads after a nested
@@ -90,8 +178,17 @@ func (f *FieldContext) DescriptionText() string {
 	return strings.Join(parts, "\n")
 }
 
-// IsInvalid reports whether the field is invalid.
-func (f *FieldContext) IsInvalid() bool { return f != nil && call(f.Invalid) }
+// IsInvalid reports whether the field is invalid: as Invalid forces it, or
+// else as its control shows its validation.
+func (f *FieldContext) IsInvalid() bool {
+	switch {
+	case f == nil || f.Set:
+		return false
+	case f.Invalid != nil:
+		return f.Invalid()
+	}
+	return f.FormControl().ShowsInvalid()
+}
 
 // IsRequired reports whether the field is required.
 func (f *FieldContext) IsRequired() bool { return f != nil && call(f.Required) }
@@ -113,10 +210,10 @@ func (f *FieldContext) AnyDisabled(fn func() bool) func() bool {
 
 // AnyInvalid returns fn combined with the field's Invalid.
 func (f *FieldContext) AnyInvalid(fn func() bool) func() bool {
-	if f == nil {
+	if f == nil || f.Set {
 		return fn
 	}
-	return Any(fn, f.Invalid)
+	return Any(fn, f.IsInvalid)
 }
 
 // LabelledBy returns own, or the field's label when the control has neither

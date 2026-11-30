@@ -84,6 +84,10 @@ const (
 	// ReasonAnchorHidden is a popup closing because the element it is
 	// placed against was removed, hidden or scrolled out of the window.
 	ReasonAnchorHidden
+	// ReasonSubmit is a form submitted: its submit button pressed, Enter in
+	// one of its inputs, a controller's or an agent's call; the Source
+	// tells them apart.
+	ReasonSubmit
 
 	reasonShared
 )
@@ -106,6 +110,7 @@ var (
 		"paste", "blur", "incrementPress", "decrementPress", "timeout",
 		"itemPress", "closePress", "focusOut", "listNavigation", "stepKey",
 		"back", "reset", "restore", "imperative", "anchorHidden",
+		"submit",
 	}
 )
 

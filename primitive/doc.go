@@ -44,6 +44,12 @@
 //     invalid, required and disabled states down the scope (ProvideField,
 //     FieldOf). New and the nsgoui wrappers apply it, so nested controls are
 //     named by the field's label and inherit its states.
+//   - FormContext is a form (NewForm, ProvideForm, FormOf): RegisterState
+//     and RegisterValue enroll a control's value under a name, so the form
+//     submits it as FormValues, resets it (State.Reset, for ReasonReset)
+//     and validates it against the control's own checks and its field's
+//     Constraints, reporting ValidityKeys. A field shows its control
+//     invalid once the form had a submit attempt (FormControl.ShowsInvalid).
 //
 // Everything is owned by the *core.Scope passed to its constructor and is
 // cleaned up with it.
@@ -72,8 +78,8 @@
 //     trigger's Ref.
 //   - Change callbacks take (value, *Details) so callers can Cancel a change
 //     and read its Reason and Source. A value Root also takes OnValueCommit,
-//     Controller and ReadOnly, and one with focusable items
-//     FocusableWhenDisabled.
+//     Controller, ReadOnly and a Name it registers with RegisterState, and
+//     one with focusable items FocusableWhenDisabled.
 //   - A package that only provides context to the controls inside it, such
 //     as field, registers no Component of its own.
 //   - A family generic over its key type (listbox, combobox) provides a

@@ -77,6 +77,10 @@ type Root[K comparable] struct {
 	OnValueCommit func(value []K, details *primitive.Details)
 	// Controller, when set, reads and sets the selection from outside.
 	Controller *primitive.StateController[[]K]
+	// Name is what an enclosing form.Root submits each selected key under;
+	// empty takes the enclosing field.Root's Name. A form reset puts the
+	// input text back with the selection.
+	Name string
 	// ReadOnly makes the input read-only, its text still selectable, and
 	// stops a person or an agent from changing the selection.
 	ReadOnly func() bool
@@ -207,6 +211,14 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		}),
 	}
 	r.Controller.Attach(cx, s.set.State)
+	primitive.RegisterState(comp, s.set.State, primitive.FormValue{
+		Name: r.Name,
+		Reset: func() bool {
+			changed := s.set.State.Reset()
+			return b.input.Reset() || changed
+		},
+		Focus: func() { b.inputRef.Focus() },
+	})
 	b.typedKey = s
 	b.popup = behavior.NewPopup(cx, behavior.PopupOptions{
 		Open:         b.open.Get,

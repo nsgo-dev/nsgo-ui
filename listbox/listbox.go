@@ -51,6 +51,9 @@ type Root[K comparable] struct {
 	OnValueCommit func(value []K, details *primitive.Details)
 	// Controller, when set, reads and sets the selection from outside.
 	Controller *primitive.StateController[[]K]
+	// Name is what an enclosing form.Root submits each selected key under;
+	// empty takes the enclosing field.Root's Name.
+	Name string
 	// ReadOnly keeps the options focusable but stops a person or an agent
 	// from changing the selection.
 	ReadOnly func() bool
@@ -122,6 +125,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		}),
 	}
 	r.Controller.Attach(cx, s.set.State)
+	primitive.RegisterState(comp, s.set.State, primitive.FormValue{Name: r.Name, Focus: s.focusFirst})
 	s.comp = comp
 	rootKey.Provide(cx, s)
 	s.set.Register(comp, pick.Agent[K]{Entries: s.agentEntries})
@@ -158,6 +162,23 @@ func (s *state[K]) rangeKeys() core.Node {
 			})
 			return nil
 		},
+	}
+}
+
+// focusFirst focuses the first selected option, or else the first enabled
+// one, as a form showing the listbox invalid does.
+func (s *state[K]) focusFirst() {
+	sel := s.set.State.Peek()
+	sorted := s.sorted()
+	for _, e := range sorted {
+		if slices.Contains(sel, e.key) && s.roving.Focus(e.ref) {
+			return
+		}
+	}
+	for _, e := range sorted {
+		if s.roving.Focus(e.ref) {
+			return
+		}
 	}
 }
 

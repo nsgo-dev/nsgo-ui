@@ -51,6 +51,9 @@ type Root struct {
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the value from outside.
 	Controller *primitive.StateController[string]
+	// Name is what an enclosing form.Root submits the value under; empty
+	// takes the enclosing field.Root's Name.
+	Name string
 	// ReadOnly keeps the control focusable but stops a person or an agent
 	// from changing its value.
 	ReadOnly func() bool
@@ -114,6 +117,11 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		}
 		return it.Value, nil
 	})
+	primitive.RegisterState(comp, state, primitive.FormValue{
+		Name:    s.Name,
+		Entries: func() []any { return choiceEntries(state.Get()) },
+		Focus:   func() { items.FocusFirst(r.roving) },
+	})
 	rootKey.Provide(cx, r)
 	v = comp.Root(v)
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
@@ -154,4 +162,12 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
 	return v
+}
+
+// choiceEntries submits the chosen value, nothing while none is.
+func choiceEntries(v string) []any {
+	if v == "" {
+		return nil
+	}
+	return []any{v}
 }

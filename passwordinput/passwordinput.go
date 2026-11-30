@@ -51,6 +51,9 @@ type Root struct {
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the password from outside.
 	Controller *primitive.StateController[string]
+	// Name is what an enclosing form.Root submits the value under; empty
+	// takes the enclosing field.Root's Name.
+	Name string
 	// ReadOnly makes the field read-only and stops a person or an agent from
 	// changing the password; showing it still works.
 	ReadOnly func() bool
@@ -113,6 +116,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		}),
 	}
 	p.Controller.Attach(cx, r.value)
+	primitive.RegisterState(comp, r.value, primitive.FormValue{Name: p.Name, Focus: func() { r.inputRef.Focus() }})
 	rootKey.Provide(cx, r)
 	primitive.Expose(comp, "value", r.value)
 	primitive.Expose(comp, "visible", r.visible)
@@ -176,6 +180,9 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	in = r.comp.Field().Control(p).BindInput(in)
 	in.Value = r.value.Get
 	in.OnChange = primitive.Chain(func(text string) { r.value.Set(text, behavior.ReasonInputChange) }, in.OnChange)
+	if !in.Multiline {
+		in.OnSubmit = primitive.Chain(func(string) { primitive.ImplicitSubmit(cx) }, in.OnSubmit)
+	}
 	if in.AutoComplete == core.AutoCompleteDefault {
 		in.AutoComplete = core.AutoCompletePassword
 	}
