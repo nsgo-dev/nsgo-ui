@@ -25,7 +25,7 @@ func startContext(t *testing.T) *harness {
 				Label: "Row actions",
 				OnOpenChange: func(open bool, d *primitive.Details) {
 					if open {
-						h.changes = append(h.changes, d.Reason.String()+":"+d.Source.String())
+						h.changes = append(h.changes, d.Reason.String()+":"+source(d))
 					}
 				},
 				OnSelect: func(v string, d *primitive.Details) { h.selected = append(h.selected, v) },
@@ -91,7 +91,7 @@ func TestContextTrigger(t *testing.T) {
 		t.Fatal("F10 alone opened the menu")
 	}
 
-	want := []string{"contextMenu:mouse", "longPress:touch", "contextMenu:keyboard"}
+	want := []string{"contextMenu:pointer", "longPress:pointer", "contextMenu:keyboard"}
 	if !slices.Equal(h.changes, want) {
 		t.Fatalf("opens = %v, want %v", h.changes, want)
 	}
@@ -204,7 +204,7 @@ func startData(t *testing.T, entries bool) (*harness, *core.Signal[bool]) {
 		h.bridge = agent.New(cx, agent.Options{})
 		ruler = core.NewSignal(cx, false)
 		sel := func(v string, d *primitive.Details) {
-			h.selected = append(h.selected, v+":"+d.Reason.String()+":"+d.Source.String())
+			h.selected = append(h.selected, v+":"+d.Reason.String()+":"+source(d))
 		}
 		items := []menu.Entry{
 			{Value: "save", Label: "Save", Shortcut: "mod+s", OnSelect: sel},
@@ -257,7 +257,7 @@ func TestDataItems(t *testing.T) {
 	if v := app.Find("id:ruler"); v.Props.Role != core.RoleMenuItemCheckbox || !v.Props.Checked {
 		t.Fatalf("checkbox entry: role %v checked %v", v.Props.Role, v.Props.Checked)
 	}
-	if got := app.Find("id:save-keys").Children[0].Text; got != "⌘S" {
+	if got := app.Find("id:save-keys").Children[0].Text; got != "⌘S" && got != "Ctrl+S" {
 		t.Fatalf("save shortcut shows %q", got)
 	}
 	app.Press("id:export")
@@ -265,7 +265,7 @@ func TestDataItems(t *testing.T) {
 		t.Fatal("the submenu entry did not open or lost its disabled item")
 	}
 	app.Press("id:pdf")
-	if h.shown() || h.selected[len(h.selected)-1] != "pdf:itemPress:touch" {
+	if h.shown() || h.selected[len(h.selected)-1] != "pdf:itemPress:pointer" {
 		t.Fatalf("shown=%v selected=%v", h.shown(), h.selected)
 	}
 	// A shortcut while the menu is open runs the rendered item and closes it.

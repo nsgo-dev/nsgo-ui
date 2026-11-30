@@ -156,19 +156,17 @@ func (lv *level) rested() {
 	cx.Run(func() { lv.stopOpen = cx.AfterFunc(lv.openDelay, open) })
 }
 
-// left is the pointer leaving the trigger at p: an open submenu holds
-// while the pointer crosses the safe area toward it.
-func (lv *level) left(p core.Point) {
+// left is the pointer leaving the trigger: an open submenu holds while
+// the pointer crosses the safe area toward it.
+func (lv *level) left() {
 	lv.cancelOpen()
-	lv.startSafe(&p)
+	lv.startSafe()
 }
 
-// startSafe starts the safe area toward the open submenu from at, or from
-// where the pointer was last on the trigger, once after it left.
-func (lv *level) startSafe(at *core.Point) {
-	if at == nil {
-		at = lv.exit
-	}
+// startSafe starts the safe area toward the open submenu from where the
+// pointer last moved on the trigger, once after it left.
+func (lv *level) startSafe() {
+	at := lv.exit
 	lv.exit = nil
 	if at == nil || !lv.Peek() || lv.onContent || lv.panel == nil || lv.safe.Active() {
 		return
@@ -221,8 +219,6 @@ func (t SubTrigger) Render(cx *core.Scope) core.Node {
 		if enter != nil {
 			enter(ev)
 		}
-		at := ev.PagePosition
-		lv.exit = &at
 		lv.rested()
 	}
 	v.OnMouseMove = primitive.Chain(v.OnMouseMove, func(ev core.MouseEvent) {
@@ -230,7 +226,7 @@ func (t SubTrigger) Render(cx *core.Scope) core.Node {
 		lv.exit = &at
 	})
 	v.OnMouseLeave = func(ev core.MouseEvent) {
-		lv.left(ev.PagePosition)
+		lv.left()
 		if leave != nil {
 			leave(ev)
 		}
