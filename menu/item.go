@@ -121,9 +121,10 @@ func (lv *level) bind(cx *core.Scope, it *item, v core.View, role core.Role, des
 	}.Bind(v)
 	v = hideWhen(it.act.Bind(v), lv.replaced)
 	enter, leave := v.OnMouseEnter, v.OnMouseLeave
+	// Where the pointer is comes from its moves: entering and leaving
+	// do not say on every platform.
 	v.OnMouseEnter = func(ev core.MouseEvent) {
 		lv.over = it
-		lv.hovered(it, ev.PagePosition)
 		if enter != nil {
 			enter(ev)
 		}

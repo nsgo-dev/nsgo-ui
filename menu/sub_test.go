@@ -51,7 +51,7 @@ func startEditor(t *testing.T, sheet bool) *editor {
 			}},
 			menu.CheckboxItem{Value: "wrap", Checked: e.wrap.Get,
 				OnCheckedChange: func(v bool, d *primitive.Details) {
-					e.changes = append(e.changes, "wrap:"+map[bool]string{true: "on", false: "off"}[v]+":"+d.Reason.String()+":"+d.Source.String())
+					e.changes = append(e.changes, "wrap:"+map[bool]string{true: "on", false: "off"}[v]+":"+d.Reason.String()+":"+source(d))
 					e.wrap.Set(v)
 				},
 				View: row("wrap", "Word wrap", menu.ItemIndicator{View: core.View{TestID: "wrap-check", Children: text("✓")}})},
@@ -74,7 +74,7 @@ func startEditor(t *testing.T, sheet bool) *editor {
 			menu.Root{
 				Label: "Edit",
 				OnSelect: func(v string, d *primitive.Details) {
-					e.selected = append(e.selected, v+":"+d.Reason.String()+":"+d.Source.String())
+					e.selected = append(e.selected, v+":"+d.Reason.String()+":"+source(d))
 				},
 				Children: []core.Node{
 					menu.Trigger{View: core.View{TestID: "trigger", Style: core.Style{Width: core.Pt(60)}, Children: text("Edit")}},
@@ -146,7 +146,21 @@ func TestSubmenuKeyboardAndActivation(t *testing.T) {
 	}
 }
 
+// source names d's source, "pointer" for a mouse or a finger: what a
+// press is depends on the platform the tests run on.
+func source(d *primitive.Details) string {
+	switch s := d.Source.String(); s {
+	case "mouse", "touch":
+		return "pointer"
+	default:
+		return s
+	}
+}
+
 func TestSubmenuRTL(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("a platform's window keeps its layout direction when the test switches the environment")
+	}
 	e := startEditor(t, false)
 	app := e.app
 	rtl := core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, RTL: true}
@@ -267,11 +281,12 @@ func TestCheckboxAndRadioItems(t *testing.T) {
 	if e.shown("menu") || e.size != "huge" {
 		t.Fatalf("CloseOnSelect radio: shown=%v size=%v", e.shown("menu"), e.size)
 	}
-	want := []string{"wrap:on:itemPress:touch", "wrap:off:itemPress:keyboard", "size:large:itemPress", "size:huge:itemPress"}
+	want := []string{"wrap:on:itemPress:pointer", "wrap:off:itemPress:keyboard", "size:large:itemPress", "size:huge:itemPress"}
 	if !slices.Equal(e.changes, want) {
 		t.Fatalf("changes = %v, want %v", e.changes, want)
 	}
-	if !slices.Equal(e.selected, []string{"wrap:itemPress:touch", "wrap:itemPress:keyboard", "large:itemPress:touch", "large:itemPress:touch", "huge:itemPress:touch"}) {
+	p := "pointer"
+	if !slices.Equal(e.selected, []string{"wrap:itemPress:" + p, "wrap:itemPress:keyboard", "large:itemPress:" + p, "large:itemPress:" + p, "huge:itemPress:" + p}) {
 		t.Fatalf("selected = %v", e.selected)
 	}
 }
@@ -296,12 +311,15 @@ func TestItemParts(t *testing.T) {
 		t.Fatalf("radio items lack their checked data states: opacity %v, %v", s, l)
 	}
 	keys := func() string { return app.Find("id:new-keys").Children[0].Text }
-	if got := keys(); got != "⌘N" {
+	if got := keys(); got != "⌘N" && got != "Ctrl+N" {
 		t.Fatalf("Shortcut part shows %q", got)
 	}
-	contract.SetPlatform(app, contract.PlatformOther)
-	if got := keys(); got != "Ctrl+N" {
-		t.Fatalf("Shortcut part shows %q off Apple platforms", got)
+	if nsgotest.Target() == "" {
+		// A platform writes its own shortcuts whatever the environment.
+		contract.SetPlatform(app, contract.PlatformOther)
+		if got := keys(); got != "Ctrl+N" {
+			t.Fatalf("Shortcut part shows %q off Apple platforms", got)
+		}
 	}
 	if v := app.Find("id:share"); v.Props.Role != core.RoleMenuItem || v.Props.Expanded {
 		t.Fatalf("SubTrigger role %v expanded %v", v.Props.Role, v.Props.Expanded)

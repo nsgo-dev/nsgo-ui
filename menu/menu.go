@@ -363,7 +363,7 @@ func (lv *level) hovered(it *item, p core.Point) {
 		if s.trigger != it {
 			// Off the trigger: the safe area starts where it left, whether
 			// or not the trigger heard the pointer leave yet.
-			s.startSafe(nil)
+			s.startSafe()
 		}
 	}
 	for _, s := range lv.subs {
