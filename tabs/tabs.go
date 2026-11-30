@@ -121,6 +121,8 @@ func (t Root) Render(cx *core.Scope) core.Node {
 			Axis:     t.Orientation.Axis(),
 			HomeKeys: true,
 			Manual:   t.Manual,
+
+			FocusableWhenDisabled: t.FocusableWhenDisabled,
 		}),
 		refs: map[string]*core.Ref{},
 	}
@@ -179,7 +181,7 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 	}.Bind(t.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
-		Disabled: v.Disabled,
+		Disabled: disabled,
 		Activate: func() { _, _ = r.choice.Select(t.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, t.Value, primitive.LabelOf(t.View, t.Value), disabled)

@@ -406,7 +406,7 @@ func (d *DragDrop[K]) announce(kind DragMessageKind, key K, t dropState[K]) {
 		m.TargetLabel = d.opts.Label(t.target.Key)
 	}
 	if text := d.opts.Message(m); text != "" {
-		d.cx.Announce(text)
+		Announce(d.cx, text, Assertive)
 	}
 }
 

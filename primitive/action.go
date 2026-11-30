@@ -176,7 +176,7 @@ func (a *Action) Start(reason behavior.Reason, then func(d *Details, err error))
 		a.cx.Run(func() {
 			a.stop = a.cx.AfterFunc(PendingAnnouncementDelay, func() {
 				if a.current == t {
-					a.cx.Announce(a.announce)
+					behavior.Announce(a.cx, a.announce, behavior.Polite)
 				}
 			})
 		})

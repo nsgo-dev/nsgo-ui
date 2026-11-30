@@ -63,9 +63,11 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	r := &rootCtx{
 		comp: comp,
 		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
-			Axis:         t.Orientation.Axis(),
-			HomeKeys:     true,
-			RememberLast: true,
+			Axis:     t.Orientation.Axis(),
+			HomeKeys: true,
+			Remember: true,
+
+			FocusableWhenDisabled: t.FocusableWhenDisabled,
 		}),
 	}
 	rootKey.Provide(cx, r)
@@ -94,7 +96,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 
 		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(it.View)
-	v = r.roving.Bind(cx, v, behavior.RovingItem{Disabled: v.Disabled})
+	v = r.roving.Bind(cx, v, behavior.RovingItem{Disabled: disabled})
 	if press := v.OnPress; press != nil {
 		c := primitive.New(cx, primitive.Spec{
 			Kind:      "button",
