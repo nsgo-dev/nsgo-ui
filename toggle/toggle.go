@@ -171,6 +171,8 @@ func (g Group) Render(cx *core.Scope) core.Node {
 		Axis:     g.Orientation.Axis(),
 		HomeKeys: true,
 		Manual:   true,
+
+		FocusableWhenDisabled: g.FocusableWhenDisabled,
 	})
 	primitive.Expose(r.comp, "value", r.state)
 	r.comp.SetItems(r.items.Items)
@@ -272,7 +274,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 
 		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
 	}.Bind(it.View)
-	v = r.roving.Bind(cx, v, behavior.RovingItem{Current: pressed, Disabled: v.Disabled})
+	v = r.roving.Bind(cx, v, behavior.RovingItem{Current: pressed, Disabled: disabled})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
 	return v
 }

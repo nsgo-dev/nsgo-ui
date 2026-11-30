@@ -97,6 +97,8 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
 			Axis:     s.Orientation.Axis(),
 			HomeKeys: true,
+
+			FocusableWhenDisabled: s.FocusableWhenDisabled,
 		}),
 	}
 	comp.SetState(func() map[string]any {
@@ -157,7 +159,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
-		Disabled: v.Disabled,
+		Disabled: disabled,
 		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
