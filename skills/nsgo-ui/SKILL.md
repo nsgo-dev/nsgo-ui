@@ -43,6 +43,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Select with Shift and Mod ranges, a rectangle drawn on a canvas, ranges of cells copied and pasted | `behavior.Selection`, `Lasso`, `CellRange`, `CellsToText` / `TextToCells` ("Lassos, cell ranges and copying cells" in [references/create-component.md](references/create-component.md)) |
 | Step, snap and scale a number, write or read it in the app's language, rank and highlight matches | `value/number`, `value/text` ("Numbers and matched text" in [references/create-component.md](references/create-component.md)) |
 | Parse, convert, format, gamut-map, mix and compare colors; crop, turn, mirror and encode an image | `value/color`, `value/image` ("Colors and cropped images" in [references/create-component.md](references/create-component.md)) |
+| Move or resize items on a canvas, swipe actions on rows, hold to confirm, a value on two axes, bookings on tracks, previews before choosing | `behavior.MoveItems`, `Resize`, `SwipeActions`, `Hold`, `Area`, `Spans`, `Preview` ("Direct manipulation" in [references/create-component.md](references/create-component.md)) |
 | Virtualized or filtered lists, a log that sticks to its end, a wheel picker, inline rename, tree data and checked states | `behavior.Listbox`, `Virtualizer`, `StickToBottom`, `ScrollPicker`, `InlineEdit`, `TreeCollection` ("Lists, virtualized rows and tree data" in [references/create-component.md](references/create-component.md)) |
 | Anything else | `behavior` + `primitive` (path 2) |
 
