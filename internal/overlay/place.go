@@ -79,7 +79,7 @@ func (r *Root) Anchored(cx *core.Scope, p Placement, v core.View, role core.Role
 	}
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		if r.sheet.Get() {
-			return r.sheetLayer(cx, wrap(cx, r.swipeDown(cx).Bind(v)))
+			return r.sheetLayer(cx, wrap(cx, r.swipeDown(cx).Bind(v)), role)
 		}
 		rtl := env.RTL()
 		anchor := p.Anchor.Ref
@@ -124,13 +124,19 @@ func (r *Root) Anchored(cx *core.Scope, p Placement, v core.View, role core.Role
 	})
 }
 
-// sheetLayer lays panel along the bottom of the window.
-func (r *Root) sheetLayer(cx *core.Scope, panel core.View) core.Node {
-	return r.Layer(core.Overlay{
+// sheetLayer lays panel, of role, along the bottom of the window. A sheet
+// is modal, so a panel without a dialog role, such as a menu, lies in a
+// RoleDialog named as the overlay is, which screen readers keep to.
+func (r *Root) sheetLayer(cx *core.Scope, panel core.View, role core.Role) core.Node {
+	o := core.Overlay{
 		Style:         sheet,
 		PointerEvents: core.PointerEventsBoxNone,
 		Children:      []core.Node{panel},
-	})
+	}
+	if role != core.RoleDialog && role != core.RoleAlertDialog {
+		o.Role, o.LabelFunc = core.RoleDialog, r.comp.Label
+	}
+	return r.Layer(o)
 }
 
 var sheet = Cover.Merge(core.Style{Direction: core.Column, JustifyContent: core.JustifyEnd, AlignItems: core.AlignStretch})

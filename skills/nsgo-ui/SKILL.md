@@ -61,7 +61,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 ## When you're done
 
 - [ ] `go tool nsgo check` and `go tool nsgo test ./...` pass.
-- [ ] Each new screen or component has a test with `contract.CheckPattern` for its WAI-ARIA pattern, `contract.CheckRTL` if it is horizontal, and `contract.CheckAgentReady` listing its labels, kinds, secrets, hidden controls and reveals.
+- [ ] Each new screen or component has a test with `contract.CheckPattern` for its WAI-ARIA pattern, `contract.CheckRTL` if it is horizontal, and `contract.CheckAgentReady` listing its labels, kinds, secrets, hidden controls and reveals; `contract.Changes` and `contract.Announced` assert its change reasons, sources and announcements.
 - [ ] Every interactive control has a label; repeated labels sit in distinct `agent.Section`s.
 - [ ] Anything destructive is inside `agent.Confirm` (or `alertdialog.Root.Confirm`), credentials are inside `agent.Secret` or `Masked`, and UI agents must not touch is inside `agent.Hidden`.
 - [ ] You checked the screen running (`go tool nsgo dev`; with `RegisterMCP`, `nsgo mcp` also offers `ui_snapshot`).

@@ -627,14 +627,17 @@ func normalizeKeyName(name string) string {
 }
 
 // FormatShortcut formats keys as a platform-appropriate keyboard hint (for
-// example "⌘K" on Apple platforms and "Ctrl+K" elsewhere).
+// example "⌘K" on Apple platforms and "Ctrl+K" elsewhere). It tracks cx's
+// environment, so a label rendered from it follows a change of platform or
+// keyboard.
 func FormatShortcut(cx *core.Scope, keys string) string {
 	norm := NormalizeShortcut(keys)
 	if norm == "" {
 		return ""
 	}
 	if cx != nil {
-		return cx.KeyLabel(norm)
+		env := cx.Env()
+		return core.KeyLabel(norm, env.OS(), env.AppleKeys())
 	}
 	return core.KeyLabel(norm, core.OSLinux, false)
 }

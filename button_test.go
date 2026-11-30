@@ -59,11 +59,13 @@ func TestButtonAsyncAction(t *testing.T) {
 	if st := state(); st["pending"] != true || st["busy"] != true {
 		t.Fatalf("pending button state = %v", st)
 	}
-	app.Press("id:save") // ignored while pending
+	contract.Announced(t, app) // said only once it has been pending a second
+	app.Press("id:save")       // ignored while pending
 	app.Advance(time.Second)
-	if presses != 1 || !slices.Equal(app.Announced, []string{"Saving"}) {
-		t.Fatalf("presses=%d announced=%v", presses, app.Announced)
+	if presses != 1 {
+		t.Fatalf("presses=%d", presses)
 	}
+	contract.Announced(t, app, "Saving")
 	finish(errors.New("offline"))
 	if st := state(); st["error"] != "offline" || st["busy"] != false {
 		t.Fatalf("failed button state = %v", st)

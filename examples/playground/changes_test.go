@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,9 +77,7 @@ func TestPlaygroundReleaseChangeModel(t *testing.T) {
 	if got := app.Find("id:restarted").Text; got != "Restarted every service" {
 		t.Fatalf("restarted = %q", got)
 	}
-	if !slices.Contains(app.Announced, "Restarting") {
-		t.Fatalf("announced = %v", app.Announced)
-	}
+	contract.Announced(t, app, "Restarting")
 
 	// web refuses its first restart: the dialog stays open in the error state.
 	app.Press("id:restart-web")

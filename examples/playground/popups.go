@@ -20,6 +20,7 @@ type popups struct {
 	saved    *core.Signal[string]
 	refused  *core.Signal[string]
 	shared   *core.Signal[string]
+	access   *core.Signal[string]
 	complete *core.Signal[string]
 }
 
@@ -29,6 +30,7 @@ func newPopups(cx *core.Scope) *popups {
 		saved:    core.NewSignal(cx, ""),
 		refused:  core.NewSignal(cx, ""),
 		shared:   core.NewSignal(cx, ""),
+		access:   core.NewSignal(cx, ""),
 		complete: core.NewSignal(cx, "closed"),
 	}
 }
@@ -50,11 +52,28 @@ func popupSection(t theme, s *state) core.Node {
 					Label: "Share link",
 					Modal: behavior.ModalityTrapFocus,
 					Children: []core.Node{
-						popover.Trigger{Shortcut: "mod+shift+l", View: core.View{TestID: "share-link", Style: t.control(), Children: text("Share link (⇧⌘L)")}},
+						popover.Trigger{Shortcut: "mod+shift+l", View: core.View{TestID: "share-link", Style: t.control(), Children: []core.Node{
+							// The hint reads as the platform writes it: ⇧⌘L or Ctrl+Shift+L.
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								return core.Text{ContentFunc: func() string { return "Share link (" + behavior.FormatShortcut(cx, "mod+shift+l") + ")" }}
+							}),
+						}}},
 						popover.Content{Side: behavior.SideEnd, Align: core.AlignStart, SideOffset: 10, CollisionPadding: 8, ArrowPadding: 8,
 							View: core.View{TestID: "share-panel", Class: fade, Style: t.panel().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{
 								popover.Arrow{View: arrow},
 								nsgoui.Input{TestID: "share-email", Label: "Invite by email"},
+								// A menu nested in the popover: Escape closes it alone.
+								menu.Root{
+									Label:    "Link access",
+									OnSelect: func(v string, _ *primitive.Details) { p.access.Set(v) },
+									Children: []core.Node{
+										menu.Trigger{View: core.View{TestID: "share-access", Style: t.control(), Children: text("Link access ▾")}},
+										menu.Content{SideOffset: 4, View: core.View{TestID: "share-access-menu", Class: fade, Style: t.list().Merge(core.Style{Width: core.Pt(180)}), Children: []core.Node{
+											menu.Item{Value: "anyone", View: core.View{TestID: "access-anyone", Label: "Anyone with the link", Style: t.row(), Children: text("Anyone with the link")}},
+											menu.Item{Value: "members", View: core.View{TestID: "access-members", Label: "Members only", Style: t.row(), Children: text("Members only")}},
+										}}},
+									},
+								},
 								popover.Close{View: core.View{TestID: "share-done", Style: t.control(), Children: text("Done")}},
 							}}},
 					},
@@ -110,6 +129,9 @@ func popupSection(t theme, s *state) core.Node {
 					}
 					if a := p.shared.Get(); a != "" {
 						out += " · sheet chose " + a
+					}
+					if a := p.access.Get(); a != "" {
+						out += " · access " + a
 					}
 					return out
 				},
