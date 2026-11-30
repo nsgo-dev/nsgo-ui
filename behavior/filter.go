@@ -17,6 +17,10 @@ const (
 	// FilterStartsWith matches each query word at the start of a word of
 	// the text.
 	FilterStartsWith
+	// FilterFuzzy matches the query's letters in order with gaps between
+	// them ("gp" in "Git push"), as value/text's FuzzyScore ranks them;
+	// Listbox sorts its matches by that score.
+	FilterFuzzy
 )
 
 // FilterOptions configures a Filter over an item collection.
@@ -30,7 +34,7 @@ type FilterOptions struct {
 	// Keywords optionally returns more words item i matches by, such as
 	// aliases of a command.
 	Keywords func(i int) []string
-	// Mode chooses contains (default) or word-start matching.
+	// Mode chooses contains (default), word-start or fuzzy matching.
 	Mode FilterMode
 }
 
@@ -128,8 +132,11 @@ func matchesAll(words []string, i int, label func(int) string, keywords func(int
 func MatchText(query, s string, mode FilterMode) bool { return text.Match(query, s, textMode(mode)) }
 
 func textMode(mode FilterMode) text.Mode {
-	if mode == FilterStartsWith {
+	switch mode {
+	case FilterStartsWith:
 		return text.StartsWith
+	case FilterFuzzy:
+		return text.Fuzzy
 	}
 	return text.Contains
 }
