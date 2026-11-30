@@ -111,6 +111,8 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 			HomeKeys: true,
 			NoWrap:   !r.Loop,
 			Manual:   r.Multiple,
+
+			FocusableWhenDisabled: r.FocusableWhenDisabled,
 		}),
 		set: pick.New(cx, pick.Options[K]{
 			Kind:     "listbox",
@@ -315,13 +317,9 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 			}
 		}
 	}
-	navigable := e.disabled
-	if s.comp.FocusableWhenDisabled() {
-		navigable = func() bool { return false }
-	}
 	return s.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
-		Disabled: navigable,
+		Disabled: e.disabled,
 		Activate: activate,
 	})
 }

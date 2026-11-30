@@ -123,3 +123,39 @@ func TestToolbarVerticalAndDisabled(t *testing.T) {
 		t.Fatal("disabled root must disable its items")
 	}
 }
+
+// With FocusableWhenDisabled a disabled first item stays reachable, and an
+// enabled item takes the Tab stop; the stop then stays on the item focused
+// last.
+func TestToolbarFocusableWhenDisabledStop(t *testing.T) {
+	var pressed []string
+	item := func(id string, disabled bool) core.Node {
+		return toolbar.Item{View: core.View{TestID: id, Label: id,
+			Disabled: func() bool { return disabled },
+			OnPress:  func(core.PressEvent) { pressed = append(pressed, id) },
+			Children: []core.Node{core.Text{Content: id}}}}
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{Children: []core.Node{
+			core.View{TestID: "before", Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: []core.Node{core.Text{Content: "before"}}},
+			toolbar.Root{FocusableWhenDisabled: true, View: core.View{Label: "Edit", Children: []core.Node{
+				item("cut", true), item("copy", false), item("paste", false),
+			}}},
+		}}
+	}, contract.Desktop)
+	app.Focus("id:before")
+	app.Key("tab")
+	contract.CheckFocus(t, app, "id:copy")
+	app.Key("left")
+	contract.CheckFocus(t, app, "id:cut")
+	app.Key("enter")
+	if len(pressed) != 0 {
+		t.Fatalf("a disabled item acted: %v", pressed)
+	}
+	app.Key("right")
+	app.Key("right")
+	contract.CheckFocus(t, app, "id:paste")
+	app.Focus("id:before")
+	app.Key("tab")
+	contract.CheckFocus(t, app, "id:paste")
+}

@@ -105,6 +105,8 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		Axis:     behavior.AxisVertical,
 		HomeKeys: true,
 		Manual:   true,
+
+		FocusableWhenDisabled: a.FocusableWhenDisabled,
 	})
 	primitive.Expose(r.comp, "value", r.state)
 	r.comp.SetItems(r.items.Items)
@@ -270,12 +272,8 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 		it.label = primitive.LabelOf(t.View, it.value)
 	}
 	v := it.disclosure.BindTrigger(t.View)
-	navigable := it.disclosure.Disabled
-	if it.r.comp.FocusableWhenDisabled() {
-		navigable = nil
-	}
 	v = primitive.Part{Scope: cx, FocusableWhenDisabled: it.r.comp.FocusableWhenDisabled()}.Bind(v)
-	v = it.r.roving.Bind(cx, v, behavior.RovingItem{Current: it.open, Disabled: navigable})
+	v = it.r.roving.Bind(cx, v, behavior.RovingItem{Current: it.open, Disabled: it.disclosure.Disabled})
 	it.r.items.Add(cx, v.Ref, it.value, func() string { return it.label() }, it.disclosure.Disabled)
 	return v
 }

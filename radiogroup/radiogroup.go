@@ -87,7 +87,7 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		comp:   comp,
 		choice: primitive.NewChoice(comp, state, items.Items),
 		items:  items,
-		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{}),
+		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{FocusableWhenDisabled: g.FocusableWhenDisabled}),
 	}
 	primitive.RegisterState(comp, state, primitive.FormValue{
 		Name:    g.Name,
@@ -128,7 +128,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  checked,
-		Disabled: v.Disabled,
+		Disabled: disabled,
 		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)

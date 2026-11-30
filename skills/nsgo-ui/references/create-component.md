@@ -19,7 +19,11 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | One value from a closed set (`setValue`) | `primitive.NewChoice(comp, state, items)` with `Spec.Closed: true`; `ItemSet` collects item parts mounted by children |
 | Role, label, states and handlers on a caller's view | `primitive.Part{...}.Bind(view)` / `.BindInput(input)`; it merges with, and never replaces, the caller's handlers |
 | Pane whose controls agents must reveal | `comp.Region(cx, key, shown)` in the pane's scope, then `comp.OnReveal` with `comp.Contains(key, target)` |
-| One Tab stop and arrow keys / 2D arrows | `behavior.NewRovingFocus` (`Bind` each item, add `rf.Keys()`) / `behavior.NewGridFocus` |
+| One Tab stop and arrow keys | `behavior.NewRovingFocus` (`Bind` each item, add `rf.Keys()`): `Axis` (zero is all four arrows), `Remember` (the item focused last keeps the stop, as in a toolbar), `Preferred` / `Claims` or an item's `Current` for the first stop, `FocusableWhenDisabled` (disabled items reachable, enabled ones take the stop), `RovingItem.Skip`, a replaceable `Move`; `rf.Check()` after outside state those read changes, `rf.Remember(ref)`, `rf.Focus(ref)` |
+| 2D arrows, Page Up/Down, Mod+Home/End to corners, ranges | `behavior.NewGridFocus`: `PageSize`, `Rows`/`Cols` with `Reveal(cell)` for a virtualized grid, `OnMove(cell, GridMove{From, Reason, Shift})` for range selection, `grid.FocusCell(cell, shift)` |
+| Arrows by on-screen position (cards, free layouts) | `RovingOptions{Move: behavior.SpatialMove(behavior.SpatialOptions{})}`, Home/End by order; `behavior.NearestInDirection(from, rects, dir)` for your own |
+| Keep the focus through a change that rebuilds the focused view | `behavior.KeepFocus(cx, func() *core.Ref { return newRef })` as the change is made; it does nothing once the user moved the focus |
+| Tell screen-reader users what changed | `behavior.Announce(cx, text, behavior.Polite)` (after the event, the last of a burst) or `behavior.Assertive` (at once) |
 | Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`) |
 | Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` |
 | Type-to-jump, focus after delete, selection, shortcuts, input history | `Typeahead`, `FocusRecovery`, `Selection[K]`, `Shortcuts`, `InputHistory` |
@@ -126,6 +130,34 @@ func (r Rating) Render(cx *core.Scope) core.Node {
 	return comp.Root(v)
 }
 ```
+
+## A virtualized grid with ranges
+
+`GridFocus` with `Rows` and `Cols` moves through cells that are not rendered: `Reveal` scrolls a row in, and the focus lands as its cell binds. `OnMove` reports Shift, so a range grows from the cell the last plain move left:
+
+```go
+grid := behavior.NewGridFocus(cx, behavior.GridOptions{
+	Rows:     func() int { return rows },
+	Cols:     func() int { return cols },
+	PageSize: func() int { return visible },
+	// Scroll a row in before it takes the focus.
+	Reveal: func(p behavior.GridPosition) {
+		if f := first.GetUntracked(); p.Row < f {
+			first.Set(p.Row)
+		} else if p.Row >= f+visible {
+			first.Set(p.Row - visible + 1)
+		}
+	},
+	OnMove: func(cell behavior.GridPosition, d behavior.GridMove) {
+		if !d.Shift {
+			anchor.Set(cell)
+		}
+		active.Set(cell)
+	},
+})
+```
+
+Render only the rows in view with `core.Each`, `grid.Bind` each cell with its `GridCell{Row, Col}`, and add `grid.Keys()`.
 
 ## A container agents can reveal
 

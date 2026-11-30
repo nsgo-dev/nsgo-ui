@@ -1,6 +1,8 @@
 // Package behavior holds NSGo's composable, scope-owned interaction primitives
-// for building custom accessible controls: roving focus, focus recovery,
-// typeahead, popup state, dismiss/layer stacks, disclosure, scoped keyboard
+// for building custom accessible controls: roving focus, moves by on-screen
+// position (SpatialMove, NearestInDirection), focus kept through a rebuild
+// (KeepFocus), polite and assertive announcements (Announce), focus
+// recovery, typeahead, popup state, dismiss/layer stacks, disclosure, scoped keyboard
 // shortcuts, 2D grid focus, input history and selection, numeric ranges
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
 // with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
