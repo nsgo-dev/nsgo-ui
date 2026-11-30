@@ -19,7 +19,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 ## Pick your path
 
-1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, forms, feedback, the command palette and the tree.
+1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, forms, feedback, listbox and combobox options, the command palette and the tree.
 2. **No shipped component fits** (a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
 3. **Make the app operable by agents** (bridge, safety, approval prompts, history and undo, staged changes, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
 4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
@@ -33,7 +33,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Toggle button, group of toggle buttons | `toggle` (`Root`, `Group` > `Item`) |
 | Show/hide one panel, or a stack of them | `collapsible`, `accordion` |
 | Modal, confirm-or-cancel, anchored panel, action list | `dialog`, `alertdialog`, `popover`, `menu` |
-| Always-visible list, filtering input with options | `listbox`, `combobox` |
+| Always-visible list (rows or a row, virtual focus, virtualized), filtering input with options (chips, select all, create, custom values, options loaded from a server) | `listbox`, `combobox` ("Listbox and combobox" in [references/more-components.md](references/more-components.md)) |
 | Hierarchy of expandable items, optionally dragged to reorder and nest | `tree` |
 | Command palette, optionally in a Mod+K dialog | `command` |
 | Side panel, hover hint, hover preview, notifications | `drawer`, `tooltip`, `hovercard`, `toast` |
@@ -45,7 +45,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Parse, convert, format, gamut-map, mix and compare colors; crop, turn, mirror and encode an image | `value/color`, `value/image` ("Colors and cropped images" in [references/create-component.md](references/create-component.md)) |
 | Move or resize items on a canvas, swipe actions on rows, hold to confirm, a value on two axes, bookings on tracks, previews before choosing | `behavior.MoveItems`, `Resize`, `SwipeActions`, `Hold`, `Area`, `Spans`, `Preview` ("Direct manipulation" in [references/create-component.md](references/create-component.md)) |
 | A choice the app keeps and every window follows, light or dark mode, finger or mouse, the software keyboard, a canvas that pans, zooms, connects nodes and undoes | `primitive.Preference`, `ColorScheme`, `behavior.PointerKindOf`, `KeyboardInset`, `AvoidKeyboard`, `Viewport`, `Connect`, `UndoStack` ("Preferences, the platform and canvases" in [references/create-component.md](references/create-component.md)) |
-| Virtualized or filtered lists, a log that sticks to its end, a wheel picker, inline rename, tree data and checked states | `behavior.Listbox`, `Virtualizer`, `StickToBottom`, `ScrollPicker`, `InlineEdit`, `TreeCollection` ("Lists, virtualized rows and tree data" in [references/create-component.md](references/create-component.md)) |
+| Virtualized or filtered lists, options loaded as the text changes, a log that sticks to its end, a wheel picker, inline rename, tree data and checked states | `behavior.Listbox`, `Virtualizer`, `AsyncOptions`, `StickToBottom`, `ScrollPicker`, `InlineEdit`, `TreeCollection` ("Lists, virtualized rows and tree data" in [references/create-component.md](references/create-component.md)) |
 | Anything else | `behavior` + `primitive` (path 2) |
 
 ## Rules for every path

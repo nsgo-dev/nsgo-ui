@@ -1,4 +1,4 @@
-# Inputs, forms, feedback, command and tree
+# Inputs, forms, feedback, pickers, command and tree
 
 Snippets for the components with more parts than a field or a tab list. [build-interface.md](build-interface.md) lists every field and what agents see; this page shows them wired together.
 
@@ -121,6 +121,143 @@ func Feedback(cx *core.Scope) core.Node {
 }
 ```
 
+## Listbox and combobox
+
+`listbox.Root` lays its options along `Orientation` (`listbox.Horizontal` takes Left and Right, mirrored in RTL). `VirtualFocus` keeps the focus on the Root and marks the highlighted option; `Deselectable` lets a press clear a single selection. `ItemIndicator` renders inside an `Option` while it is selected (`KeepMounted` to style it instead), and `ItemIcon` is a decorative picture. Page Up and Page Down move `PageSize` options (10); a multiple listbox takes Shift ranges, mod+Shift+Home and End, and mod+A, which clears once everything is selected:
+
+```go
+// Sizes is a row of sizes keeping the focus on the row: Left and Right
+// move the selection, and a press on the selected size clears it.
+func Sizes(cx *core.Scope) core.Node {
+	var options []core.Node
+	for _, s := range []string{"S", "M", "L"} {
+		options = append(options, listbox.Option[string]{Value: s, View: core.View{TestID: "size-" + s, Label: s, Children: []core.Node{
+			listbox.ItemIndicator{View: core.View{Children: text("•")}},
+			core.Text{Content: s},
+		}}})
+	}
+	return listbox.Root[string]{
+		Orientation:  listbox.Horizontal,
+		VirtualFocus: true,
+		Deselectable: true,
+		DefaultValue: []string{"M"},
+		View:         core.View{TestID: "sizes", Label: "Size", Style: core.Style{Direction: core.Row}, Children: options},
+	}
+}
+```
+
+A long list gives its options as `Items` and renders them with a `VirtualList`: the keys still reach every option, the Tab stop stays rendered, and each option tells screen readers its place in the set. `Row` gets the row so a kept copy can take its own `TestID`, and `Heading` renders a group:
+
+```go
+// People renders a long multiple list near its viewport: each option says
+// its place ("12 of 400") and the keys reach every one.
+func People(cx *core.Scope, people []listbox.Item[string]) core.Node {
+	return listbox.Root[string]{
+		Multiple: true,
+		Items:    people,
+		View: core.View{Label: "People", Children: []core.Node{
+			listbox.VirtualList[string]{
+				View:          core.List{Style: core.Style{Height: core.Pt(240)}},
+				EstimatedSize: 28,
+				Heading: func(cx *core.Scope, team string) core.Node {
+					return listbox.GroupLabel{View: core.View{Children: text(team)}}
+				},
+				Row: func(cx *core.Scope, it listbox.Item[string], row behavior.VirtualRow) core.Node {
+					id := it.Value
+					if row.Kept {
+						id += "-kept"
+					}
+					return listbox.Option[string]{Value: it.Value, View: core.View{TestID: id, Children: text(it.Label)}}
+				},
+			},
+		}},
+	}
+}
+```
+
+A multiple `combobox` shows its selection as `Chips` (`Limit` with a `ChipsOverflow` while the focus is elsewhere): Backspace in the empty input removes the last chip, Left moves to the chips and Backspace or Delete removes the focused one. `SelectAll` selects what shows, or a `Group` of it inside a `List.Heading`; `MaxSelected` disables the rest once reached. `Create` shows for text that names no item (`MinLength`) and runs `OnCreate`, which may finish later. Picks clear the text unless `KeepQuery`. `ItemText` bolds what the text matched:
+
+```go
+// Labels picks labels as chips and creates the ones it does not have.
+func Labels(cx *core.Scope, items *core.Signal[[]combobox.Item[string]]) core.Node {
+	return combobox.Root[string]{
+		ItemsFunc:   items.Get,
+		Multiple:    true,
+		MaxSelected: 5,
+		OnCreate: func(text string, done func(string, error)) {
+			key := strings.ToLower(text)
+			items.Set(append(items.Get(), combobox.Item[string]{Value: key, Label: text}))
+			done(key, nil)
+		},
+		View: core.View{Label: "Labels", Style: core.Style{Direction: core.Row, Wrap: core.Wrap}, Children: []core.Node{
+			combobox.Chips[string]{Limit: 3, Chip: func(cx *core.Scope, item func() combobox.Item[string]) core.Node {
+				it := item()
+				return combobox.Chip[string]{Value: it.Value, View: core.View{TestID: "chip-" + it.Value, Children: []core.Node{
+					core.Text{Content: it.Label},
+					combobox.ChipRemove{View: core.View{Children: text("×")}},
+				}}}
+			}},
+			combobox.ChipsOverflow{},
+			combobox.Input{View: core.Input{TestID: "labels", Placeholder: "Add labels"}},
+			combobox.Content{View: core.Overlay{Placement: core.PlaceBottom, Children: []core.Node{
+				combobox.SelectAll{View: core.View{Children: text("Select all")}},
+				combobox.List[string]{
+					Heading: func(cx *core.Scope, group string) core.Node {
+						return combobox.SelectAll{Group: group, View: core.View{Children: []core.Node{
+							combobox.GroupLabel{View: core.View{Children: text(group)}},
+						}}}
+					},
+					Row: func(cx *core.Scope, item func() combobox.Item[string]) core.Node {
+						return combobox.Option[string]{Value: item().Value, View: core.View{TestID: "label-" + item().Value, Children: []core.Node{
+							combobox.ItemIndicator{View: core.View{Children: text("✓")}},
+							combobox.ItemText{},
+						}}}
+					},
+				},
+				combobox.Create{View: core.View{TestID: "create"}},
+			}}},
+		}},
+	}
+}
+```
+
+Options from a server come from `behavior.NewAsyncOptions` (debounced, `MinLength`, the load a newer query replaces canceled, `LoadMore` for pages): pass its `Items`, `Loading`, `Err` and `LoadMore`, and `NoFilter` since the server filtered. `Status` says loading or the error, the number of results is announced as it settles (`CountMessage`), and `Presentation: behavior.PresentAuto` lays the popup in a sheet on phones:
+
+```go
+// Cities loads its options from a server as the text changes.
+func Cities(cx *core.Scope, search behavior.AsyncLoad[combobox.Item[string]]) core.Node {
+	query := core.NewSignal(cx, "")
+	cities := behavior.NewAsyncOptions(cx, behavior.AsyncOptionsConfig[combobox.Item[string]]{
+		Query: query.Get, Load: search, MinLength: 2,
+	})
+	return combobox.Root[string]{
+		ItemsFunc:          cities.Items,
+		NoFilter:           true,
+		Highlight:          combobox.HighlightOnInput,
+		Loading:            cities.Loading,
+		Error:              cities.Err,
+		OnLoadMore:         cities.LoadMore,
+		InputValue:         query.Get,
+		OnInputValueChange: func(v string, _ *primitive.Details) { query.Set(v) },
+		View: core.View{Label: "City", Children: []core.Node{
+			combobox.Input{View: core.Input{TestID: "city"}},
+			combobox.Clear{View: core.View{Children: text("×")}},
+			combobox.Content{Presentation: behavior.PresentAuto, View: core.Overlay{Children: []core.Node{
+				combobox.Status{},
+				combobox.VirtualList[string]{
+					View:          core.List{Style: core.Style{MaxHeight: core.Pt(240)}},
+					EstimatedSize: 28,
+					Row: func(cx *core.Scope, it combobox.Item[string], _ behavior.VirtualRow) core.Node {
+						return combobox.Option[string]{Value: it.Value, View: core.View{Children: []core.Node{combobox.ItemText{}}}}
+					},
+				},
+				combobox.Empty{View: core.View{Children: text("No city")}},
+			}}},
+		}},
+	}
+}
+```
+
 ## Command palette and tree
 
 `command.Dialog` opens on Mod+K and agents `run` commands by label while it is closed. A tree with `OnMove` is reordered by pointer, keyboard (Space, arrows, Enter) and the agent `move` action; the app moves its data and renders again:
@@ -188,4 +325,7 @@ func Workspace(cx *core.Scope) core.Node {
 - `tooltip.Content` never takes focus: put actions in a `hovercard` instead. Both stay closed under the pointer after Escape until it leaves.
 - `tree.Move.Index` counts the new parent's other children; insert at it after removing the item. Disabled items take no drops inside them.
 - A field's parts style on `PartStates`: `Disabled`, `Invalid`, `Focused` and the data states `valid`, `filled`, `required`, `readonly` (`data-invalid:`, `data-filled:` classes).
+- A combobox puts the selection's label back in the input as the popup closes without a pick; `AllowCustomValue` keeps the text and clears a single selection it no longer names. A multiple combobox clears the text after a pick unless `KeepQuery`.
+- An `Input` inside `combobox.Content` is the sheet's field, not a second combobox: the focus moves to it as the sheet opens and back as it closes. Give the outer `Input` a `Ref` of its own only before a `Label`.
+- `listbox.Root.Items` and `combobox` items are what agents list, whatever renders; a `VirtualList` needs `Items` (a listbox without them collects the `Option`s it renders).
 - Check these with the matching patterns in [testing.md](testing.md): the palette must be open for `PatternCommand`, and `PatternOTP` needs empty slots.
