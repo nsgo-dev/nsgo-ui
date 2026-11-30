@@ -38,6 +38,13 @@
 //   - Component.Region marks a pane's subtree (a tab panel, an accordion
 //     item, ...) so agents treat its controls as hidden while the pane is,
 //     and an OnReveal handler finds the pane holding a target with Contains.
+//   - Preference is a choice among Values kept in the app's storage under
+//     Key: restored as it is made (ReasonRestore), followed as another
+//     window changes the entry (ReasonStorageSync), changed through a
+//     cancelable OnValueChange and bound to a control with Change.
+//     ColorScheme is the system, light or dark one, with the platform's
+//     appearance and the scheme to show (Resolved), and Apply to show the
+//     whole app in it.
 //   - Orientation maps a component's horizontal or vertical layout to the
 //     behavior.Axis its RovingFocus group moves along.
 //   - FieldContext carries a form field's label, description, error and

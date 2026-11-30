@@ -24,7 +24,10 @@
 // virtualized rows on core.List (Virtualizer), a view that follows its end
 // (StickToBottom), a wheel picker (ScrollPicker), text edited in place
 // (InlineEdit) and tree data (TreeCollection, TreeFromPaths,
-// VisibleTreeRows, TreeCheckedStates, ToggleTreeChecked).
+// VisibleTreeRows, TreeCheckedStates, ToggleTreeChecked); the platform
+// (PointerKindOf, KeyboardInset, AvoidKeyboard) and canvases: a frame
+// that pans and zooms (Viewport), ports connected by pointer or keyboard
+// (Connect) and snapshots undone and redone (UndoStack).
 //
 // Every primitive binds its reactive effects, timers and cleanups to the
 // *core.Scope passed to its constructor and imports only core and the value
