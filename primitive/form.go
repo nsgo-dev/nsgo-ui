@@ -189,6 +189,8 @@ type FormContext struct {
 	changed   *core.Signal[int]
 	attempted *core.Signal[bool]
 	cleared   *core.Signal[map[string]bool]
+	// blocked is the control the last failed submit focused.
+	blocked *FormControl
 }
 
 var formKey = core.NewKey[*FormContext]("nsgo-ui/primitive.form", nil)
@@ -292,9 +294,11 @@ func (f *FormContext) Submit() bool {
 		}
 	}
 	f.attempted.Set(true)
+	f.blocked = nil
 	if inv := core.Untracked(f.cx, f.Invalid); len(inv) > 0 {
-		// After the event: Enter in a single-line input blurs it once
-		// OnSubmit returns.
+		// After the event, as a press moves the focus first; EnterSubmit
+		// focuses again once Enter blurs the input.
+		f.blocked = inv[0]
 		f.cx.Post(inv[0].Focus)
 		return false
 	}
@@ -733,4 +737,57 @@ func ImplicitSubmit(cx *core.Scope) bool {
 	}
 	agent.WithSource(cx, agent.SourceKeyboard, func() { ok = f.Submit() })
 	return ok
+}
+
+// EnterSubmit is Enter in a text input submitting the form around it. On
+// platforms where Enter also blurs the input after submitting (every
+// SubmitBehavior but core.SubmitBehaviorSubmit, in a single line), a
+// blocked submit would leave the focus off the first invalid control when
+// that control is the input; EnterSubmit focuses it again as the input
+// blurs.
+//
+//	in, enter := primitive.BindEnterSubmit(cx, in)
+//	in.OnSubmit = primitive.Chain(func(string) { enter.Submit() }, in.OnSubmit)
+type EnterSubmit struct {
+	cx      *core.Scope
+	blurs   bool
+	refocus *FormControl
+}
+
+// BindEnterSubmit returns in with its OnBlur chained to give the focus
+// back after a blocked Submit, and the EnterSubmit its OnSubmit calls.
+func BindEnterSubmit(cx *core.Scope, in core.Input) (core.Input, *EnterSubmit) {
+	e := &EnterSubmit{cx: cx, blurs: blursOnSubmit(in)}
+	in.OnBlur = Chain0(e.blurred, in.OnBlur)
+	return in, e
+}
+
+// blursOnSubmit reports whether Return blurs in after submitting, as the
+// platforms resolve its SubmitBehavior.
+func blursOnSubmit(in core.Input) bool {
+	switch in.SubmitBehavior {
+	case core.SubmitBehaviorBlurAndSubmit:
+		return true
+	case core.SubmitBehaviorSubmit:
+		return false
+	}
+	return !in.Multiline
+}
+
+// Submit submits the form as ImplicitSubmit does and reports whether
+// OnSubmit got the values.
+func (e *EnterSubmit) Submit() bool {
+	e.refocus = nil
+	ok := ImplicitSubmit(e.cx)
+	if f := FormOf(e.cx); !ok && e.blurs && f != nil {
+		e.refocus = f.blocked
+	}
+	return ok
+}
+
+func (e *EnterSubmit) blurred() {
+	if c := e.refocus; c != nil {
+		e.refocus = nil
+		e.cx.Post(c.Focus)
+	}
 }

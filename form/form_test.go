@@ -436,3 +436,60 @@ func TestSubmitCommitsNumberDraft(t *testing.T) {
 		t.Fatalf("submits = %+v", h.submits)
 	}
 }
+
+// Enter in a single-line input blurs it after submitting; a blocked submit
+// whose first invalid control is that input focuses it again.
+func TestEnterSubmitRefocusesTheInputItBlurs(t *testing.T) {
+	h := account(t)
+	app := h.app
+	app.Focus("id:email")
+	app.Submit("id:email")
+	if len(h.submits) != 0 {
+		t.Fatal("an invalid form must not submit")
+	}
+	if !app.Find("id:email").Focused {
+		t.Fatal("a failed Enter submit focuses the input Enter blurred")
+	}
+	if !app.Exists("id:email-missing") {
+		t.Fatal("the email shows its error")
+	}
+
+	// A number input commits on Enter and blurs the same way.
+	app.Type("id:email", "someone@example.com")
+	app.Focus("id:seats")
+	app.Submit("id:seats")
+	if len(h.submits) != 0 || !app.Find("id:seats").Focused {
+		t.Fatal("a failed Enter submit focuses the number input Enter blurred")
+	}
+
+	// Typing on and tabbing away later keeps the focus where it goes.
+	app.Focus("id:username")
+	if app.Find("id:seats").Focused || !app.Find("id:username").Focused {
+		t.Fatal("the focus comes back only after the blur Enter caused")
+	}
+}
+
+// An input that keeps the focus on Enter keeps it after a blocked submit.
+func TestEnterSubmitKeepingFocus(t *testing.T) {
+	var submits int
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return form.Root{
+			OnSubmit: func(form.Values, *primitive.Details) { submits++ },
+			View: core.View{Label: "Search", Children: []core.Node{
+				field.Root{Name: "q", Label: "Query", Required: yes, View: core.View{Children: []core.Node{
+					nsgoui.Input{TestID: "q", SubmitBehavior: core.SubmitBehaviorSubmit},
+				}}},
+				nsgoui.Input{TestID: "other"},
+			}},
+		}
+	}, contract.Desktop)
+	app.Focus("id:q")
+	app.Submit("id:q")
+	if submits != 0 || !app.Find("id:q").Focused {
+		t.Fatal("the input that keeps the focus stays focused")
+	}
+	app.Focus("id:other")
+	if app.Find("id:q").Focused {
+		t.Fatal("a later blur is not undone")
+	}
+}
