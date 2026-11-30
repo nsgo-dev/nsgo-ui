@@ -25,6 +25,10 @@ type InlineEditOptions struct {
 	// StartOnPress starts editing on a single press instead of a double
 	// one.
 	StartOnPress bool
+	// KeyHandler, when set, wraps the handlers of Escape, Tab and
+	// Shift+Tab, as primitive.KeyHandler does so the changes they make
+	// report the keyboard as their source.
+	KeyHandler func(cx *core.Scope, fn func()) func()
 	// KeepSelection leaves the caret at the end instead of selecting the
 	// text as editing starts.
 	KeepSelection bool
@@ -266,10 +270,15 @@ func (e *InlineEdit) Keys() core.Node {
 	return core.Show{
 		When: func() bool { return e.editing.Get() && e.focused.Get() },
 		Then: func(cx *core.Scope) core.Node {
-			opts := core.KeyOptions{When: core.KeyAlways}
-			cx.OnKeyWith("escape", opts, func() { e.end(false, ReasonEscapeKey) })
-			cx.OnKeyWith("tab", opts, func() { e.move(false) })
-			cx.OnKeyWith("shift+tab", opts, func() { e.move(true) })
+			bind := func(key string, fn func()) {
+				if e.opts.KeyHandler != nil {
+					fn = e.opts.KeyHandler(cx, fn)
+				}
+				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways}, fn)
+			}
+			bind("escape", func() { e.end(false, ReasonEscapeKey) })
+			bind("tab", func() { e.move(false) })
+			bind("shift+tab", func() { e.move(true) })
 			return nil
 		},
 	}

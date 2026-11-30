@@ -7,13 +7,18 @@
 // (NumberRange, NumberFormat), press-and-hold repeat (Repeat), hover intent
 // with one-open groups (HoverIntent, HoverGroup), query filtering (Filter,
 // FilterItems), pagination ranges (PageRange), drag-and-drop reordering
-// (DragDrop) and direct manipulation (Move, Swipe).
+// (DragDrop), direct manipulation (Move, Swipe), and lists: options with
+// groups, separators, filtering and real or virtual focus (Listbox,
+// ListRows), virtualized rows on core.List (Virtualizer), a view that
+// follows its end (StickToBottom), a wheel picker (ScrollPicker), text
+// edited in place (InlineEdit) and tree data (TreeCollection,
+// TreeFromPaths, VisibleTreeRows, TreeCheckedStates, ToggleTreeChecked).
 //
 // Every primitive binds its reactive effects, timers and cleanups to the
 // *core.Scope passed to its constructor and imports only core and the value
-// packages; NumberRange, NumberFormat, FilterItems and PageRange are plain
-// functions of their inputs, the first three built on value/number and
-// value/text.
+// packages; NumberRange, NumberFormat, FilterItems, ListRows, PageRange and
+// the tree data are plain functions of their inputs, the first four built
+// on value/number and value/text.
 package behavior
 
 // Axis is the direction along which a roving focus group or control moves.
