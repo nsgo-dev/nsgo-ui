@@ -161,6 +161,20 @@ const (
 	// input or a press on the first of Items (the control itself when
 	// none), clears Invalid without another submit.
 	PatternFormControl
+	// PatternSubmenu verifies a menu's submenu: inside the menu the
+	// Trigger opens, Right on the SubTrigger, one of Items and a
+	// RoleMenuItem, opens the RoleMenu SubContent with the first of
+	// SubItems focused and marks the SubTrigger Expanded, Down moves
+	// through SubItems, Left closes the submenu alone and focuses the
+	// SubTrigger, Enter opens it again, and Escape closes it alone, then
+	// the menu.
+	PatternSubmenu
+	// PatternMenuCheckItems verifies a menu's checkbox and radio items:
+	// inside the menu the Trigger opens, pressing each of Checkboxes (a
+	// RoleMenuItemCheckbox) flips its Checked state and Enter flips it
+	// back, and pressing each of Radios (RoleMenuItemRadio items of one
+	// group) checks it alone; the menu stays open throughout.
+	PatternMenuCheckItems
 )
 
 // String returns the pattern's lower-case name.
@@ -204,6 +218,14 @@ type PatternOptions struct {
 	// Parent locates the open overlay Content holding the menu of
 	// PatternNestedMenu.
 	Parent string
+	// SubTrigger, SubContent and SubItems locate PatternSubmenu's
+	// submenu trigger, its content and the items in it.
+	SubTrigger string
+	SubContent string
+	SubItems   []string
+	// Checkboxes and Radios locate PatternMenuCheckItems' items.
+	Checkboxes []string
+	Radios     []string
 	// Reorder makes PatternTree verify keyboard drag reordering too.
 	Reorder bool
 	// LayoutOnly makes CheckRTL verify the mirrored layout without arrow
@@ -561,7 +583,7 @@ func checkMenuAs(t testing.TB, app *nsgotest.App, p Pattern, opts PatternOptions
 		t.Errorf("CheckPattern(%s): open trigger %q is not Expanded", p, opts.Trigger)
 	}
 	checkRoles(t, app, p, []string{opts.Content}, core.RoleMenu)
-	checkRoles(t, app, p, opts.Items, core.RoleMenuItem)
+	checkMenuItemRoles(t, app, p, opts.Items)
 	expectFocus(t, app, p, enabled[0], "opening")
 	checkLinear(t, app, p, opts, enabled, fwd, bwd)
 	app.Key("escape")

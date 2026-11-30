@@ -711,6 +711,47 @@ func (r *Root) ClosePart(cx *core.Scope, v core.View, reason behavior.Reason, va
 	return v, func() (any, error) { return run(core.PressEvent{}) }
 }
 
+// Session counts the times the overlay opened, so work that finishes
+// later can tell whether it is still the same opening.
+func (r *Root) Session() int { return r.session }
+
+// Track adds act to the actions whose pending and error states the
+// overlay's agent component reports, until cx is cleaned up; their errors
+// clear as the overlay opens again.
+func (r *Root) Track(cx *core.Scope, act *primitive.Action) {
+	if act == nil {
+		return
+	}
+	r.actions = append(r.actions, act)
+	cx.Cleanup(func() { r.actions = slices.DeleteFunc(r.actions, func(a *primitive.Action) bool { return a == act }) })
+}
+
+// Mount makes ref the element the overlay is placed against and the focus
+// returns to, as a context menu's area, while no trigger part is mounted;
+// it reports whether it did.
+func (r *Root) Mount(ref *core.Ref) bool {
+	if r.triggers > 0 {
+		return false
+	}
+	r.cx.Untrack(func() { r.setMounted(ref) })
+	return true
+}
+
+// OpenFrom opens the overlay for reason from ref, which its content is
+// then placed against and the focus returns to, with payload unless it is
+// nil; an open overlay moves to ref. It returns primitive.ErrCanceled
+// when OnPayloadChange or OnOpenChange canceled it.
+func (r *Root) OpenFrom(ref *core.Ref, payload any, reason behavior.Reason) error {
+	if payload != nil && !r.setPayload(payload, reason) {
+		return primitive.ErrCanceled
+	}
+	r.setMounted(ref)
+	if r.state.Peek() {
+		return nil
+	}
+	return r.SetOpen(true, reason)
+}
+
 // Title binds v as the heading that labels the panel.
 func (r *Root) Title(v core.View) core.View {
 	return primitive.Part{Ref: r.title, Role: core.RoleHeader}.Bind(v)
