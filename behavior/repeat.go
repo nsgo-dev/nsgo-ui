@@ -32,6 +32,12 @@ type RepeatOptions struct {
 // Repeat steps once on press and keeps stepping while the press is held:
 // after Delay, every Interval, until release, blur, Disabled, OnStep returning
 // false or the owning scope's cleanup. Stepper buttons bind it with Bind.
+//
+// A mouse steps as it goes down, a finger as it lifts or once held for
+// Delay, so a scroll that starts on the button never steps. While a held
+// mouse is off the button the steps pause, and they go on as it comes
+// back, as a scroll bar's arrows do. Space and Enter step once and, held,
+// repeat at the same pace whatever the system's key repeat.
 type Repeat struct {
 	cx       *core.Scope
 	delay    time.Duration
@@ -49,6 +55,15 @@ type Repeat struct {
 	// pointer marks a press that started from OnPressDown, so the OnPress
 	// that ends it does not step a second time.
 	pointer bool
+	// finger is a touch that went down on the view, for the press down it
+	// brings; waiting is that press before it is held, and tap a finger
+	// lifted before the hold, which steps on the press that follows.
+	finger, waiting, tap bool
+	// key is a press held with Space or Enter.
+	key bool
+	// paused is a held press whose mouse left the view.
+	paused bool
+	wait   func() bool
 }
 
 // NewRepeat creates a Repeat owned by cx: its timers stop when cx is cleaned up.
@@ -78,6 +93,11 @@ func NewRepeat(cx *core.Scope, opts RepeatOptions) *Repeat {
 		}
 	})
 	cx.Cleanup(r.halt)
+	// Have the platform report the mouse buttons held, which tell a mouse
+	// leaving with its button down from one only passing over.
+	if cx.HasTree() {
+		cx.Untrack(func() { core.MouseButtonsDown(cx) })
+	}
 	return r
 }
 
@@ -87,8 +107,10 @@ func (r *Repeat) Active() bool { return r.active.Get() }
 
 // Start steps once and begins repeating; it reports false when disabled, when
 // already active, or when the first step stops it.
-func (r *Repeat) Start() bool {
-	if r.cx.Disposed() || r.stop != nil || core.Untracked(r.cx, r.disabled) {
+func (r *Repeat) Start() bool { return r.start(r.delay) }
+
+func (r *Repeat) start(first time.Duration) bool {
+	if r.cx.Disposed() || r.stop != nil || r.active.GetUntracked() || core.Untracked(r.cx, r.disabled) {
 		return false
 	}
 	r.run++
@@ -102,7 +124,7 @@ func (r *Repeat) Start() bool {
 	}
 	if r.stop == nil && r.active.GetUntracked() {
 		r.due = r.cx.Now()
-		r.schedule(r.run, r.delay)
+		r.schedule(r.run, first)
 	}
 	return true
 }
@@ -110,6 +132,8 @@ func (r *Repeat) Start() bool {
 // Stop ends a held press; calling it while idle does nothing.
 func (r *Repeat) Stop() {
 	r.halt()
+	r.unwait()
+	r.paused, r.key = false, false
 	if !r.cx.Disposed() && r.active.GetUntracked() {
 		r.active.Set(false)
 		if r.onStop != nil {
@@ -122,6 +146,7 @@ func (r *Repeat) Stop() {
 // cleanup must not write.
 func (r *Repeat) halt() {
 	r.run++
+	r.unwait()
 	if r.stop != nil {
 		stop := r.stop
 		r.stop = nil
@@ -140,7 +165,7 @@ func (r *Repeat) schedule(run int, d time.Duration) {
 	r.cx.Run(func() {
 		r.stop = r.cx.AfterFunc(wait, func() {
 			r.stop = nil
-			if run != r.run || r.cx.Disposed() {
+			if run != r.run || r.cx.Disposed() || r.paused {
 				return
 			}
 			if core.Untracked(r.cx, r.disabled) || !r.step() {
@@ -163,10 +188,83 @@ func (r *Repeat) step() bool {
 	return ok
 }
 
-// Bind wires v as a stepper button: pressing down starts the repeat, and
-// releasing, losing focus or leaving the view stops it. A press without a
-// press down, from Return, Space or an accessibility action, steps once.
-// Bind keeps v's own handlers, and its Disabled joins Repeat's.
+// hold waits for a finger's press to be held for Delay, then steps and
+// repeats every Interval.
+func (r *Repeat) hold() {
+	r.unwait()
+	if r.cx.Disposed() || r.active.GetUntracked() || core.Untracked(r.cx, r.disabled) {
+		return
+	}
+	r.waiting = true
+	r.cx.Run(func() {
+		r.wait = r.cx.AfterFunc(r.delay, func() {
+			r.wait = nil
+			if !r.waiting || r.cx.Disposed() {
+				return
+			}
+			r.waiting = false
+			r.start(r.interval)
+		})
+	})
+}
+
+// once steps one time as a press of its own: OnStart, the step, OnStop.
+func (r *Repeat) once() {
+	if r.cx.Disposed() || r.active.GetUntracked() || core.Untracked(r.cx, r.disabled) {
+		return
+	}
+	r.active.Set(true)
+	if r.onStart != nil {
+		r.onStart()
+	}
+	r.step()
+	r.Stop()
+}
+
+// unwait stops waiting for a finger's hold.
+func (r *Repeat) unwait() {
+	r.waiting = false
+	if r.wait != nil {
+		stop := r.wait
+		r.wait = nil
+		stop()
+	}
+}
+
+// pause stops the steps of a held mouse while it is off the view.
+func (r *Repeat) pause() {
+	if !r.active.GetUntracked() || r.key || r.paused {
+		return
+	}
+	r.paused = true
+	r.run++
+	if r.stop != nil {
+		stop := r.stop
+		r.stop = nil
+		stop()
+	}
+}
+
+// resume goes on stepping a paused press as its mouse comes back.
+func (r *Repeat) resume() {
+	if !r.paused {
+		return
+	}
+	r.paused = false
+	if !r.active.GetUntracked() {
+		return
+	}
+	r.run++
+	r.due = r.cx.Now()
+	r.schedule(r.run, r.interval)
+}
+
+// Bind wires v as a stepper button: a mouse going down starts the repeat,
+// a finger steps as it lifts or once held, and releasing or losing focus
+// stops it; a held mouse off the view pauses it. Space and Enter step
+// once, and held repeat until they come up or Escape. A press without a
+// press down, from an accessibility action, steps once. Bind keeps v's own
+// handlers, and its Disabled joins Repeat's.
 func (r *Repeat) Bind(v core.View) core.View {
 	prevDisabled := v.Disabled
 	if prevDisabled == nil {
@@ -174,35 +272,86 @@ func (r *Repeat) Bind(v core.View) core.View {
 	} else {
 		v.Disabled = func() bool { return r.disabled() || prevDisabled() }
 	}
+	prevTouch := v.OnTouch
+	v.OnTouch = func(ev core.TouchEvent) {
+		switch ev.Phase {
+		case core.TouchStart:
+			r.finger = true
+		case core.TouchCancel:
+			// A scroll view took the finger: it never steps.
+			r.finger, r.tap = false, false
+			r.unwait()
+			if !r.key {
+				r.Stop()
+			}
+		}
+		if prevTouch != nil {
+			prevTouch(ev)
+		}
+	}
 	prevDown := v.OnPressDown
 	v.OnPressDown = func(ev core.PressEvent) {
-		r.pointer = true
-		r.Start()
+		if !ev.Keyboard && !r.key {
+			finger := r.finger
+			r.finger, r.tap = false, false
+			r.pointer = true
+			if finger {
+				r.hold()
+			} else {
+				r.Start()
+			}
+		}
 		if prevDown != nil {
 			prevDown(ev)
 		}
 	}
 	prevUp := v.OnPressUp
 	v.OnPressUp = func(ev core.PressEvent) {
-		r.Stop()
+		if r.waiting {
+			// Lifted before the hold: the press that follows steps.
+			r.unwait()
+			r.tap = true
+		} else if !r.key {
+			r.Stop()
+		}
 		if prevUp != nil {
 			prevUp(ev)
 		}
 	}
 	prevPress := v.OnPress
 	v.OnPress = func(ev core.PressEvent) {
-		if r.pointer && !ev.Keyboard {
+		switch {
+		case r.tap:
+			r.tap, r.pointer = false, false
+			r.once()
+		case r.pointer && !ev.Keyboard:
 			r.pointer = false
-		} else if !core.Untracked(r.cx, r.disabled) {
+		case !core.Untracked(r.cx, r.disabled):
 			r.step()
 		}
 		if prevPress != nil {
 			prevPress(ev)
 		}
 	}
+	prevKey := v.OnKeyDown
+	v.OnKeyDown = func(ev core.KeyEvent) bool {
+		if r.keyDown(ev) {
+			return true
+		}
+		return prevKey != nil && prevKey(ev)
+	}
+	prevKeyUp := v.OnKeyUp
+	v.OnKeyUp = func(ev core.KeyEvent) {
+		if r.key && (ev.Key == "space" || ev.Key == "enter") {
+			r.Stop()
+		}
+		if prevKeyUp != nil {
+			prevKeyUp(ev)
+		}
+	}
 	prevBlur := v.OnBlur
 	v.OnBlur = func() {
-		r.pointer = false
+		r.pointer, r.tap = false, false
 		r.Stop()
 		if prevBlur != nil {
 			prevBlur()
@@ -210,10 +359,62 @@ func (r *Repeat) Bind(v core.View) core.View {
 	}
 	prevLeave := v.OnMouseLeave
 	v.OnMouseLeave = func(ev core.MouseEvent) {
-		r.Stop()
+		if r.mouseHeld(ev) {
+			r.pause()
+		} else if !r.key {
+			r.Stop()
+		}
 		if prevLeave != nil {
 			prevLeave(ev)
 		}
 	}
-	return v
+	prevEnter := v.OnMouseEnter
+	v.OnMouseEnter = func(ev core.MouseEvent) {
+		if r.mouseHeld(ev) {
+			r.resume()
+		} else if r.paused {
+			r.Stop()
+		}
+		if prevEnter != nil {
+			prevEnter(ev)
+		}
+	}
+	return holdStates(v, r.active.Get, func() bool { return false })
+}
+
+// mouseHeld reports whether a mouse button is down as ev happens.
+func (r *Repeat) mouseHeld(ev core.MouseEvent) bool {
+	if ev.PressedButton != core.MouseButtonNone {
+		return true
+	}
+	held := false
+	r.cx.Untrack(func() { held = len(core.MouseButtonsDown(r.cx)) > 0 })
+	return held
+}
+
+// keyDown steps for Space or Enter and holds the repeat while the key is
+// down; Escape ends it.
+func (r *Repeat) keyDown(ev core.KeyEvent) bool {
+	if r.key && ev.Key == "escape" {
+		r.Stop()
+		return true
+	}
+	if ev.Key != "space" && ev.Key != "enter" {
+		return false
+	}
+	m := ev.Modifiers
+	if m.Shift || m.Control || m.Alt || m.Platform {
+		return false
+	}
+	if ev.Repeat || r.key {
+		return r.key
+	}
+	if r.active.GetUntracked() || core.Untracked(r.cx, r.disabled) {
+		return false
+	}
+	r.key = true
+	if !r.Start() {
+		r.key = false
+	}
+	return true
 }
