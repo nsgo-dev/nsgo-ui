@@ -61,11 +61,12 @@ type state struct {
 	envOpen, previews, messaged, undone *core.Signal[bool]
 	toasts                              *toast.Manager
 
-	lastCommand *core.Signal[string]
-	files       *files
-	releases    *releases
-	popups      *popups
-	invites     *invites
+	lastCommand  *core.Signal[string]
+	commandQuery *core.Signal[string]
+	files        *files
+	releases     *releases
+	popups       *popups
+	invites      *invites
 
 	inviteWelcome *core.Signal[bool]
 }
@@ -120,11 +121,12 @@ func newState(cx *core.Scope) *state {
 		undone:   core.NewSignal(cx, false),
 		toasts:   toast.NewManager(cx),
 
-		lastCommand: core.NewSignal(cx, ""),
-		files:       newFiles(cx),
-		releases:    newReleases(cx),
-		popups:      newPopups(cx),
-		invites:     newInvites(cx),
+		lastCommand:  core.NewSignal(cx, ""),
+		commandQuery: core.NewSignal(cx, ""),
+		files:        newFiles(cx),
+		releases:     newReleases(cx),
+		popups:       newPopups(cx),
+		invites:      newInvites(cx),
 
 		inviteWelcome: core.NewSignal(cx, true),
 	}

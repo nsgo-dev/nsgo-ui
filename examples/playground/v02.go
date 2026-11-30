@@ -28,6 +28,7 @@ import (
 	"github.com/oneo-me/nsgo-ui/tokeninput"
 	"github.com/oneo-me/nsgo-ui/tooltip"
 	"github.com/oneo-me/nsgo-ui/tree"
+	textmatch "github.com/oneo-me/nsgo-ui/value/text"
 )
 
 // files is the project tree's data: each folder's children, "" holding the
@@ -334,6 +335,22 @@ var commandGroups = []struct {
 	{"View", []commandItem{{"cmd-environment", "Open environment"}, {"cmd-theme", "Toggle theme"}}},
 }
 
+// highlight shows label with the parts query matches in bold, as the palette
+// filters its commands.
+func highlight(t theme, label string, query func() string) core.Node {
+	return core.Text{SpansFunc: func() []core.Span {
+		var spans []core.Span
+		for _, seg := range textmatch.MatchSegments(label, textmatch.MatchRanges(query(), label, textmatch.Contains)) {
+			span := core.Span{Content: seg.Text}
+			if seg.Match {
+				span.Style = core.Style{FontWeight: core.FontWeightBold, Color: t.Accent()}
+			}
+			spans = append(spans, span)
+		}
+		return spans
+	}}
+}
+
 // commandSection shows the Mod+K command palette and the reorderable file
 // tree.
 func commandSection(t theme, s *state) core.Node {
@@ -341,7 +358,7 @@ func commandSection(t theme, s *state) core.Node {
 	for _, g := range commandGroups {
 		children := []core.Node{core.Text{Content: g.label, Style: t.caption().Merge(core.Style{Padding: core.Symmetric(4, 10)})}}
 		for _, it := range g.items {
-			v := core.View{TestID: it.id, Label: it.label, Style: t.row(), Children: text(it.label)}
+			v := core.View{TestID: it.id, Label: it.label, Style: t.row(), Children: []core.Node{highlight(t, it.label, s.commandQuery.Get)}}
 			if it.id == "cmd-transfer" {
 				v.Disabled = always
 			}
@@ -357,12 +374,15 @@ func commandSection(t theme, s *state) core.Node {
 		}
 		groups = append(groups, command.Group{View: core.View{Label: g.label, Children: children}})
 	}
-	palette := command.Root{View: core.View{Label: "Commands", Style: core.Style{Gap: 8}, Children: []core.Node{
-		command.Input{View: core.Input{TestID: "command-input", Placeholder: "Type a command", Style: core.Style{Padding: core.Symmetric(6, 8)}}},
-		command.List{View: core.View{TestID: "command-list", Style: core.Style{Gap: 2}, Children: append([]core.Node{
-			command.Empty{View: core.View{Style: t.row().Merge(t.caption()), Children: text("No command matches")}},
-		}, groups...)}},
-	}}}
+	palette := command.Root{
+		Query:         s.commandQuery.Get,
+		OnQueryChange: func(q string, _ *primitive.Details) { s.commandQuery.Set(q) },
+		View: core.View{Label: "Commands", Style: core.Style{Gap: 8}, Children: []core.Node{
+			command.Input{View: core.Input{TestID: "command-input", Placeholder: "Type a command", Style: core.Style{Padding: core.Symmetric(6, 8)}}},
+			command.List{View: core.View{TestID: "command-list", Style: core.Style{Gap: 2}, Children: append([]core.Node{
+				command.Empty{View: core.View{Style: t.row().Merge(t.caption()), Children: text("No command matches")}},
+			}, groups...)}},
+		}}}
 
 	var item func(key string) core.Node
 	item = func(key string) core.Node {
