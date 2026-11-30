@@ -1,31 +1,52 @@
-// Package menu is a headless dropdown menu: a Trigger opens a Content list
-// of Items beside it. Up and Down move between the enabled items, Home and
-// End jump to the ends, typing a label's first letters moves to it, and
-// Enter, Space or a press activates an item and closes the menu. Escape and
-// a press outside close it; focus returns to the trigger except after a
-// press outside.
+// Package menu is a headless dropdown and context menu: a Trigger, or a
+// ContextTrigger area, opens a Content list of items beside it. Up and Down
+// move between the enabled items, Home and End jump to the ends, typing a
+// label's first letters moves to it, the pointer resting on an item focuses
+// it, and Enter, Space or a press activates an item and closes the menu.
+// Escape and a press outside close it; focus returns to the trigger except
+// after a press outside.
 //
 //	menu.Root{Label: "File", Children: []core.Node{
 //		menu.Trigger{View: core.View{Children: []core.Node{core.Text{Content: "File"}}}},
 //		menu.Content{View: core.View{Children: []core.Node{
-//			menu.Item{Value: "new", OnSelect: newFile, View: core.View{Label: "New", ...}},
+//			menu.Item{Value: "new", Shortcut: "mod+n", OnSelect: newFile, View: core.View{Label: "New", ...}},
+//			menu.CheckboxItem{Value: "wrap", Checked: wrap.Get, OnCheckedChange: setWrap, View: ...},
 //			menu.Separator{},
-//			menu.Group{View: core.View{Label: "Recent", Children: recent}},
+//			menu.Sub{Children: []core.Node{
+//				menu.SubTrigger{View: core.View{Label: "Recent", ...}},
+//				menu.SubContent{View: core.View{Children: recent}},
+//			}},
 //		}}},
 //	}}
 //
+// Items are actions (Item), toggles (CheckboxItem) and choices (RadioItem
+// inside a RadioGroup); toggles and choices keep the menu open unless
+// CloseOnSelect. An Item's OnAction may finish later: the item is pending
+// meanwhile and the menu closes once it succeeds. A Sub nests a menu: its
+// SubTrigger opens it after the pointer rests on it for 100 ms, or with
+// Right (Left in right-to-left layouts), Enter or Space, and Left closes it
+// again; the pointer may cross the trigger's siblings diagonally on its way
+// to the submenu without closing it. Presented as a sheet, a submenu
+// replaces its parent's level.
+//
 // The Trigger opens the menu on Down, Enter and Space with the first item
-// focused, and on Up with the last. Agents see a "menu" component with an
-// "open" state, its items and the "setOpen", "open", "close", "toggle" and
-// "activate" actions;
-// "activate" takes an item's value or label, whether the menu is open or
-// not.
+// focused, and on Up with the last. A ContextTrigger opens it at the
+// pointer on a secondary click or a long press, and at itself on Shift+F10.
+//
+// Agents see a "menu" component with an "open" state, its items and the
+// "setOpen", "open", "close", "toggle" and "activate" actions; "activate"
+// takes an item's value or label, whether the menu is open or not, and
+// reaches the items of its submenus too. Each submenu is a "menu" of its
+// own, a CheckboxItem a "checkbox" with "setChecked" and "toggle", and a
+// RadioGroup a "radiogroup" with "setValue"; agents reach them while the
+// menu is closed, which opens it.
 package menu
 
 import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
@@ -34,31 +55,71 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
-type item struct {
-	ref      *core.Ref
-	value    string
-	label    func() string
-	disabled func() bool
-	onSelect func(string, *primitive.Details)
-}
-
-type root struct {
+// level is one list of items with its overlay: the menu's own, or a
+// submenu's.
+type level struct {
 	*overlay.Root
+	m         *root
+	parent    *level
 	roving    *behavior.RovingFocus
 	typeahead *behavior.Typeahead
 	items     []*item
-	last      bool
-	onSelect  func(string, *primitive.Details)
+	// last focuses the last item as the level opens, after Up on its
+	// trigger. hover is set while a submenu opens for the pointer resting
+	// on its trigger, which leaves the focus there.
+	last  bool
+	hover bool
+	// over is the item the pointer is on.
+	over *item
+	// subs are the submenus opened from this level's items; subsChanged
+	// counts their changes, for reactive computations.
+	subs        []*level
+	subsChanged *core.Signal[int]
+
+	// A submenu's: the SubTrigger item opening it, its panel, the safe
+	// area toward it, the pending open and whether the pointer is on it.
+	trigger   *item
+	panel     *core.Ref
+	safe      *behavior.SafeArea
+	openDelay time.Duration
+	stopOpen  func() bool
+	onContent bool
+	// exit is where the pointer was last on the trigger, until the safe
+	// area starts from it.
+	exit *core.Point
 }
 
-var rootKey = core.NewKey[*root]("nsgo-ui/menu.root", nil)
+type root struct {
+	*level
+	onSelect func(string, *primitive.Details)
+	noWrap   bool
+	// all are the mounted items of every level.
+	all []*item
+	// data are the items Root.Items declares, entries the declarations.
+	data    []*item
+	entries []Entry
+	// point is where a ContextTrigger opened the menu; contexts counts the
+	// mounted ContextTriggers.
+	point    *core.Signal[*core.Point]
+	contexts int
+}
 
-func use(cx *core.Scope) *root {
-	r := rootKey.Use(cx)
-	if r == nil {
+var (
+	rootKey  = core.NewKey[*root]("nsgo-ui/menu.root", nil)
+	levelKey = core.NewKey[*level]("nsgo-ui/menu.level", nil)
+)
+
+func useRoot(cx *core.Scope) *root {
+	m := rootKey.Use(cx)
+	if m == nil {
 		panic("menu: part rendered outside menu.Root")
 	}
-	return r
+	return m
+}
+
+func use(cx *core.Scope) *level {
+	useRoot(cx)
+	return levelKey.Use(cx)
 }
 
 // Root owns the menu's open state, its items and its agent registration. It
@@ -74,7 +135,13 @@ type Root struct {
 	// Label names the menu for agents.
 	Label     string
 	LabelFunc func() string
-	// NoWrap stops Up and Down at the first and last items.
+	// Items declares the menu's items as data, which an Entries part
+	// inside Content renders. Their shortcuts work while the menu is
+	// closed, and agents list and activate them whether or not they are
+	// rendered.
+	Items []Entry
+	// NoWrap stops Up and Down at the first and last items; by default
+	// they loop around, in submenus too.
 	NoWrap bool
 	// Modal is behavior.ModalityNone by default; ModalityTrapFocus keeps
 	// Tab inside the menu and ModalityModal also makes the page inert. A
@@ -112,26 +179,21 @@ type Result = primitive.OpenResult
 // NewController returns a Controller to pass in Root.Controller.
 func NewController() *Controller { return primitive.NewOpenController() }
 
-// StateOf returns the state of the menu cx renders in, which its parts'
-// views read to style themselves: where the Content went, its motion phase
-// and whether it is a sheet. Call it inside the Root.
+// StateOf returns the state of the menu or submenu cx renders in, which
+// its parts' views read to style themselves: where the Content went, its
+// motion phase and whether it is a sheet. Call it inside the Root.
 func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
 
 // Render implements core.Node.
 func (m Root) Render(cx *core.Scope) core.Node {
-	r := &root{
-		roving:    behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisVertical, HomeKeys: true, NoWrap: m.NoWrap, Manual: true}),
-		typeahead: behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
-		onSelect:  m.OnSelect,
-	}
-	r.Root = overlay.New(cx, overlay.Options{
+	r := &root{onSelect: m.OnSelect, noWrap: m.NoWrap, entries: m.Items, point: core.NewSignal[*core.Point](cx, nil)}
+	r.level = newLevel(cx, r, nil, m.NoWrap, overlay.Options{
 		Kind:         "menu",
 		Label:        m.Label,
 		LabelFunc:    m.LabelFunc,
 		Open:         m.Open,
 		DefaultOpen:  m.DefaultOpen,
 		OnOpenChange: m.OnOpenChange,
-		InitialFocus: r.initialFocus,
 		// A menu's items take no text, so a touch focuses them too.
 		NoTouchPanelFocus:    true,
 		Modality:             m.Modal,
@@ -144,27 +206,48 @@ func (m Root) Render(cx *core.Scope) core.Node {
 
 		FocusableWhenDisabled: m.FocusableWhenDisabled,
 	})
-	comp := r.Component()
-	comp.SetItems(r.agentItems)
+	cx.Effect(func() {
+		if !r.Open() {
+			cx.Untrack(func() { r.point.Set(nil) })
+		}
+	})
+	r.declare(cx, m.Items)
+	rootKey.Provide(cx, r)
+	return core.Group(m.Children)
+}
+
+// newLevel creates a level owned by cx with its overlay and agent
+// component.
+func newLevel(cx *core.Scope, m *root, parent *level, noWrap bool, o overlay.Options) *level {
+	lv := &level{
+		m:           m,
+		parent:      parent,
+		roving:      behavior.NewRovingFocus(cx, behavior.RovingOptions{Axis: behavior.AxisVertical, HomeKeys: true, NoWrap: noWrap, Manual: true, Remember: true}),
+		typeahead:   behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
+		subsChanged: core.NewSignal(cx, 0),
+	}
+	o.InitialFocus = lv.initialFocus
+	lv.Root = overlay.New(cx, o)
+	comp := lv.Component()
+	comp.SetItems(lv.agentItems)
 	comp.Action("activate", func(args []any) (any, error) {
 		want, err := primitive.ArgString(args, "activate")
 		if err != nil {
 			return nil, err
 		}
-		it, err := r.find(want)
+		it, err := lv.find(want)
 		if err != nil {
 			return nil, err
 		}
-		r.activate(cx, it, behavior.ReasonImperative)
-		return it.value, nil
+		return m.activate(cx, it, behavior.ReasonImperative, true)
 	})
-	rootKey.Provide(cx, r)
-	return core.Group(m.Children)
+	levelKey.Provide(cx, lv)
+	return lv
 }
 
-// sorted returns the mounted items in tree order.
-func (r *root) sorted() []*item {
-	out := slices.Clone(r.items)
+// sortItems returns items in tree order.
+func sortItems(items []*item) []*item {
+	out := slices.Clone(items)
 	slices.SortStableFunc(out, func(a, b *item) int {
 		switch {
 		case a.ref.Before(b.ref):
@@ -177,82 +260,143 @@ func (r *root) sorted() []*item {
 	return out
 }
 
-func (r *root) enabled(it *item) bool {
-	return it.disabled == nil || !core.Untracked(r.Scope(), it.disabled)
+// sorted returns the level's mounted items in tree order.
+func (lv *level) sorted() []*item { return sortItems(lv.items) }
+
+func (lv *level) enabled(it *item) bool {
+	return it.disabled == nil || !core.Untracked(lv.Scope(), it.disabled)
 }
 
 // initialFocus focuses the first enabled item, or the last after Up on the
-// trigger, as the roving Tab stop and returns it.
-func (r *root) initialFocus() *core.Ref {
-	items := r.sorted()
-	if r.last {
+// trigger, as the roving Tab stop and returns it. A submenu opened by the
+// pointer resting on its trigger leaves the focus there.
+func (lv *level) initialFocus() *core.Ref {
+	if lv.hover {
+		lv.hover = false
+		return nil
+	}
+	items := lv.sorted()
+	if lv.last {
 		slices.Reverse(items)
 	}
-	r.last = false
+	lv.last = false
 	for _, it := range items {
-		if r.roving.Focus(it.ref) {
+		if lv.roving.Focus(it.ref) {
 			return it.ref
 		}
 	}
 	return nil
 }
 
-func (r *root) agentItems() []agent.Item {
-	items := r.sorted()
-	out := make([]agent.Item, len(items))
-	for i, it := range items {
-		out[i] = agent.Item{Value: it.value, Label: core.Untracked(r.Scope(), it.label), Disabled: !r.enabled(it)}
+func (lv *level) agentItems() []agent.Item {
+	var out []agent.Item
+	seen := map[string]bool{}
+	for _, it := range lv.sorted() {
+		if it.kind == kindSub {
+			continue
+		}
+		seen[it.value] = true
+		out = append(out, lv.agentItem(it))
+	}
+	if lv.parent == nil {
+		// Declared items not rendered, as while no Entries part is.
+		for _, it := range lv.m.data {
+			if it.top && !seen[it.value] {
+				out = append(out, lv.agentItem(it))
+			}
+		}
 	}
 	return out
 }
 
-func (r *root) find(want string) (*item, error) {
-	items := r.sorted()
-	idx := slices.IndexFunc(items, func(it *item) bool { return it.value == want })
-	if idx < 0 {
-		want = strings.TrimSpace(want)
-		idx = slices.IndexFunc(items, func(it *item) bool {
-			return strings.EqualFold(it.value, want) || strings.EqualFold(strings.TrimSpace(core.Untracked(r.Scope(), it.label)), want)
-		})
-	}
-	switch {
-	case idx < 0:
-		return nil, fmt.Errorf("unknown menu item %q", want)
-	case !r.enabled(items[idx]):
-		return nil, fmt.Errorf("menu item %q is disabled", core.Untracked(r.Scope(), items[idx].label))
-	}
-	return items[idx], nil
+func (lv *level) agentItem(it *item) agent.Item {
+	return agent.Item{Value: it.value, Label: core.Untracked(lv.Scope(), it.label), Disabled: !lv.enabled(it)}
 }
 
-// activate runs the item's OnSelect and the Root's for reason, then closes
-// the menu unless one of them canceled, returning the item's value to the
-// Controller's Open callbacks.
-func (r *root) activate(cx *core.Scope, it *item, reason behavior.Reason) {
-	var d *primitive.Details
-	if !primitive.Dispatch(cx, reason, func(dd *primitive.Details) {
-		d = dd
-		if it.onSelect != nil {
-			it.onSelect(it.value, d)
-		}
-		if !d.Canceled() && r.onSelect != nil {
-			r.onSelect(it.value, d)
-		}
-	}) {
-		return
+// find returns the item whose value, or else label, is want: among the
+// level's items first, then for the menu's own level among its submenus'
+// and its declared items.
+func (lv *level) find(want string) (*item, error) {
+	lists := [][]*item{lv.sorted()}
+	if lv.parent == nil {
+		lists = append(lists, sortItems(lv.m.all), lv.m.data)
 	}
-	r.Component().Emit("activated", nil, it.value, d)
-	_ = r.CloseWith(it.value, reason)
+	for _, exact := range []bool{true, false} {
+		for _, items := range lists {
+			idx := slices.IndexFunc(items, func(it *item) bool { return it.kind != kindSub && lv.matches(it, want, exact) })
+			if idx < 0 {
+				continue
+			}
+			if it := items[idx]; !lv.enabled(it) {
+				return nil, fmt.Errorf("menu item %q is disabled", core.Untracked(lv.Scope(), it.label))
+			}
+			return items[idx], nil
+		}
+	}
+	return nil, fmt.Errorf("unknown menu item %q", want)
+}
+
+func (lv *level) matches(it *item, want string, exact bool) bool {
+	if exact {
+		return it.value == want
+	}
+	want = strings.TrimSpace(want)
+	return strings.EqualFold(it.value, want) || strings.EqualFold(strings.TrimSpace(core.Untracked(lv.Scope(), it.label)), want)
 }
 
 // seek moves focus to the next enabled item whose label starts with
 // the typed prefix.
-func (r *root) seek(ch string, from *item) bool {
-	items := r.sorted()
-	idx, ok := r.typeahead.Match(ch, len(items),
-		func(i int) string { return core.Untracked(r.Scope(), items[i].label) },
-		func(i int) bool { return !r.enabled(items[i]) },
+func (lv *level) seek(ch string, from *item) bool {
+	items := lv.sorted()
+	idx, ok := lv.typeahead.Match(ch, len(items),
+		func(i int) string { return core.Untracked(lv.Scope(), items[i].label) },
+		func(i int) bool { return !lv.enabled(items[i]) },
 		slices.Index(items, from))
-	return ok && r.roving.Focus(items[idx].ref)
+	return ok && lv.roving.Focus(items[idx].ref)
+}
+
+// hovered follows the pointer at p over the level's item it, nil off its
+// items: unless the pointer is on its way to an open submenu, the
+// submenus of other items close and it takes the focus.
+func (lv *level) hovered(it *item, p core.Point) {
+	for _, s := range lv.subs {
+		if s.trigger != it {
+			// Off the trigger: the safe area starts where it left, whether
+			// or not the trigger heard the pointer leave yet.
+			s.startSafe(nil)
+		}
+	}
+	for _, s := range lv.subs {
+		if s.safe.Contains(p) {
+			return
+		}
+	}
+	for _, s := range lv.subs {
+		s.safe.Stop()
+		if s.trigger != it && s.Peek() {
+			s.cancelOpen()
+			_ = s.SetOpen(false, behavior.ReasonHover)
+		}
+	}
+	if it != nil && lv.enabled(it) && !it.ref.HoldsFocus() {
+		lv.roving.Focus(it.ref)
+	}
+}
+
+// closeKey is the arrow key that closes a submenu: the one pointing back
+// at its trigger. openKey is the other.
+func closeKey(cx *core.Scope) string {
+	if core.Untracked(cx, cx.Env().RTL) {
+		return "right"
+	}
+	return "left"
+}
+
+func openKey(cx *core.Scope) string {
+	if core.Untracked(cx, cx.Env().RTL) {
+		return "left"
+	}
+	return "right"
 }
 
 // Trigger is the button that opens and closes the menu and anchors its
@@ -270,7 +414,7 @@ type Trigger struct {
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	r := use(cx)
+	r := useRoot(cx)
 	v := primitive.Part{
 		OnKeyDown: func(ev core.KeyEvent) bool {
 			switch ev.Key {
@@ -292,11 +436,14 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 }
 
 // Content is the menu's list, laid in an overlay beside its anchor, the
-// trigger that opened it by default, or in a sheet along the window's
-// bottom. It stays mounted, hidden, while the menu is closed, so agents
-// list its items, and shown while it closes until its transition ends. It
-// closes for ReasonAnchorHidden once its anchor unmounts or leaves the
-// window, and shows the data states popover.Content does.
+// trigger that opened it by default or the point a ContextTrigger was
+// pressed at, or in a sheet along the window's bottom. It stays mounted,
+// hidden, while the menu is closed, so agents list its items, and shown
+// while it closes until its transition ends. It closes for
+// ReasonAnchorHidden once its anchor unmounts or leaves the window, and
+// shows the data states popover.Content does. Presented as a sheet, its
+// items, separators and group labels are hidden while one of its submenus
+// is open, which takes its place.
 type Content struct {
 	View core.View
 	// Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor,
@@ -315,14 +462,112 @@ type Content struct {
 
 // Render implements core.Node.
 func (c Content) Render(cx *core.Scope) core.Node {
-	r := use(cx)
-	v := c.View
-	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
-	return r.Anchored(cx, overlay.Placement{
+	r := useRoot(cx)
+	p := overlay.Placement{
 		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
 		CollisionPadding: c.CollisionPadding, Anchor: c.Anchor, ArrowPadding: c.ArrowPadding,
 		Presentation: c.Presentation,
-	}.Or(c.Placement, c.Offset, c.Margin), v, core.RoleMenu)
+	}.Or(c.Placement, c.Offset, c.Margin)
+	if p.Anchor.IsZero() && r.contexts > 0 {
+		// Opened by a ContextTrigger, the menu lies at the pointer, its
+		// start corner on it.
+		p.Anchor = behavior.Anchor{Bounds: r.contextBounds}
+		if p.Align == 0 {
+			p.Align = core.AlignStart
+		}
+	}
+	return r.level.content(cx, c.View, p)
+}
+
+// contextBounds is where a context menu lies: at the point a
+// ContextTrigger was pressed at, or along the trigger that opened it.
+func (r *root) contextBounds() core.Bounds {
+	if p := r.point.Get(); p != nil {
+		return core.Bounds{Origin: *p}
+	}
+	b, _ := r.TriggerRef().Bounds()
+	return b
+}
+
+// content renders the level's panel as p places it.
+func (lv *level) content(cx *core.Scope, v core.View, p overlay.Placement) core.Node {
+	v.Children = append(slices.Clone(v.Children), lv.roving.Keys())
+	move := v.OnMouseMove
+	v.OnMouseMove = func(ev core.MouseEvent) {
+		lv.hovered(lv.over, ev.PagePosition)
+		if move != nil {
+			move(ev)
+		}
+	}
+	if lv.parent != nil {
+		enter, leave := v.OnMouseEnter, v.OnMouseLeave
+		v.OnMouseEnter = func(ev core.MouseEvent) {
+			lv.onContent = true
+			lv.safe.Stop()
+			if enter != nil {
+				enter(ev)
+			}
+		}
+		v.OnMouseLeave = func(ev core.MouseEvent) {
+			lv.onContent = false
+			if leave != nil {
+				leave(ev)
+			}
+		}
+		if v.Ref == nil {
+			v.Ref = new(core.Ref)
+		}
+		lv.panel = v.Ref
+	}
+	return lv.Anchored(cx, p, v, core.RoleMenu)
+}
+
+// replaced reports whether the level is a sheet one of whose submenus is
+// open, which takes its place: its items, separators and group labels are
+// hidden meanwhile. Tracked.
+func (lv *level) replaced() bool { return lv.Sheet() && lv.subOpen() }
+
+// hideWhen returns v hidden (DisplayNone) while hide returns true.
+func hideWhen(v core.View, hide func() bool) core.View {
+	style, base := v.StyleFunc, v.Style
+	v.StyleFunc = func() core.Style {
+		s := base
+		if style != nil {
+			s = s.Merge(style())
+		}
+		if hide() {
+			s.Display = core.DisplayNone
+		}
+		return s
+	}
+	return v
+}
+
+// subOpen reports whether one of the level's submenus is open, tracked.
+func (lv *level) subOpen() bool {
+	lv.subsChanged.Get()
+	for _, s := range lv.subs {
+		if s.Open() {
+			return true
+		}
+	}
+	return false
+}
+
+// textOf returns the text of the core.Text nodes among nodes.
+func textOf(nodes []core.Node) string {
+	var out []string
+	for _, n := range nodes {
+		switch n := n.(type) {
+		case core.Text:
+			out = append(out, n.Content)
+		case core.View:
+			if s := textOf(n.Children); s != "" {
+				out = append(out, s)
+			}
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // Arrow points from the Content at its anchor, as popover.Arrow does.
@@ -331,60 +576,51 @@ type Arrow struct{ View core.View }
 // Render implements core.Node.
 func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
 
-// Item is one action in the menu. Its View defaults to RoleMenuItem;
-// View.Label names it for typeahead, agents and screen readers (Value when
-// empty) and View.Disabled keeps it from being focused or activated.
-type Item struct {
-	View core.View
-	// Value identifies the item to OnSelect and agents.
-	Value string
-	// OnSelect runs when the item is activated; Details.Cancel keeps the
-	// menu open and skips Root.OnSelect.
-	OnSelect func(value string, details *primitive.Details)
-}
-
-// Render implements core.Node.
-func (i Item) Render(cx *core.Scope) core.Node {
-	r := use(cx)
-	v := i.View
-	if v.Ref == nil {
-		v.Ref = new(core.Ref)
-	}
-	it := &item{ref: v.Ref, value: i.Value, label: primitive.LabelOf(v, i.Value), onSelect: i.OnSelect}
-	r.items = append(r.items, it)
-	cx.Cleanup(func() { r.items = slices.DeleteFunc(r.items, func(e *item) bool { return e == it }) })
-
-	v = primitive.Part{
-		Scope:     cx,
-		Role:      core.RoleMenuItem,
-		LabelFunc: it.label,
-		OnPress:   func(core.PressEvent) { r.activate(cx, it, behavior.ReasonItemPress) },
-		OnKeyDown: func(ev core.KeyEvent) bool {
-			ch, ok := behavior.IsTypeaheadKey(ev)
-			return ok && r.seek(ch, it)
-		},
-	}.Bind(v)
-	it.disabled = v.Disabled
-	return r.roving.Bind(cx, v, behavior.RovingItem{Disabled: v.Disabled})
-}
-
 // Separator divides groups of items; it takes no focus.
 type Separator struct{ View core.View }
 
 // Render implements core.Node.
 func (s Separator) Render(cx *core.Scope) core.Node {
-	use(cx)
+	lv := use(cx)
 	v := s.View
 	v.NoFocus = true
-	return v
+	return hideWhen(v, lv.replaced)
 }
 
-// Group holds related items; its View defaults to RoleGroup and View.Label
-// names it for screen readers.
+// group is a Group's or RadioGroup's: the Ref and the text of its
+// GroupLabel.
+type group struct {
+	label *core.Ref
+	name  func() string
+}
+
+var groupKey = core.NewKey[*group]("nsgo-ui/menu.group", nil)
+
+// Group holds related items; its View defaults to RoleGroup and is named
+// by View.Label or its GroupLabel.
 type Group struct{ View core.View }
 
 // Render implements core.Node.
 func (g Group) Render(cx *core.Scope) core.Node {
 	use(cx)
-	return primitive.Part{Role: core.RoleGroup}.Bind(g.View)
+	gr := &group{label: new(core.Ref)}
+	groupKey.Provide(cx, gr)
+	return primitive.Part{Role: core.RoleGroup, LabelledBy: []*core.Ref{gr.label}}.Bind(g.View)
+}
+
+// GroupLabel is the visible heading naming the Group or RadioGroup it is
+// in, for screen readers and, by its View.Label or else its text, for
+// agents; it takes no focus.
+type GroupLabel struct{ View core.View }
+
+// Render implements core.Node.
+func (l GroupLabel) Render(cx *core.Scope) core.Node {
+	lv := use(cx)
+	v := hideWhen(l.View, lv.replaced)
+	v.NoFocus = true
+	if g := groupKey.Use(cx); g != nil {
+		v = primitive.Part{Ref: g.label}.Bind(v)
+		g.name = primitive.LabelOf(v, textOf(v.Children))
+	}
+	return v
 }
