@@ -36,12 +36,39 @@
 
 - **变更模型**：完整的变更来源、共享原因词表、交互提交（`OnValueCommit`）、动作派发（`Dispatch`）与组件控制器（`Controller`），全部组件迁移到新的来源与原因，并支持 `ReadOnly` 与 `FocusableWhenDisabled`。
 - **异步动作**：`primitive.Action` 统一稍后完成的动作（pending、busy、播报与 error 状态），接入 `nsgoui.Button`、弹层关闭部件、警示对话框动作与通知动作，`agent.Bridge.ActAsync` 等待完成；菜单项、命令项与树的 `OnAction` 随后复用。
-- 之后依次是表单、弹层内核与 Agent 历史。
+- **弹层内核**：全部弹层组件共用模态三档、可拒绝的关闭（`Dismissible` 与 `OnDismissAttempt`）、初始与最终焦点、锚定定位与翻转、`Arrow`、sheet 呈现、嵌套与层叠序号、进入与退出的动作阶段、触发器快捷键与载荷变更。
+- 之后是表单与 Agent 历史。
 
-## Phase 4 — v0.4+：高级复合组件与生态完善
+## Phase 4 — v0.4：行为原语与数值工具
 
-目标：支持复杂专业界面场景并完善外部开发者体验。
+目标：把后续组件反复需要的交互与数据处理沉到 `behavior` 和值工具里，只写一次。
 
-- **高级复合组件**：`Calendar`、`DateInput`、`DatePicker`、`ColorPicker`、`Carousel`、`Resizable`、`Timeline`、`ScrollArea` 等。
-- **文档与示例生态**：按需建设独立文档站与交互式组合指南。
-- **跨端一致性**：完善桌面（macOS / Linux / Windows）与移动端在焦点、快捷键和触控手势下的一致性验证。
+- **焦点与按键**：漫游焦点与网格焦点升级、空间方向移动、保持焦点与统一播报。
+- **选择与直接操作**：选择升级、框选与单元格范围；拖放拆分为拖拽、拖拽预览与自动滚动，并补齐排序、树排序与跨列表移动；移动、缩放、滑动操作、长按与区域等直接操作。
+- **列表与动效**：列表、虚拟化、贴底滚动、滚轮选择器、行内编辑与树数据；面板、出现与消失、速度追踪、弹簧与橡皮筋等动效与手势工具。
+- **平台与偏好**：偏好与配色方案、指针类型、键盘遮挡、视口、画布连接与撤销栈。
+- **值工具**：数字与文本、日期、颜色与图像的解析、格式化与计算。
+
+## Phase 5 — v0.5：补齐既有组件
+
+目标：让已交付的组件在部件、选项、受控与非受控状态、键盘与触控、播报、原因、控制器和样式状态上逐项完整。
+
+- **弹层类**：菜单的子菜单、勾选与单选项、右键触发与 sheet；对话框、警示对话框与抽屉的内核选项、确认助手与吸附点；popover、tooltip 与 hovercard 的箭头、悬停打开、共享载荷与提示模式。
+- **导航与切换**：tabs、segmented、toggle、toolbar 与 radiogroup 的指示器、只读与可取消选中。
+- **列表与输入**：listbox 与 combobox 的方向、虚拟焦点、全选、标签与自定义值；command 的嵌套页与异步结果；tree 的勾选策略与懒加载子项；数字、验证码、密码与令牌输入的拖动调值、分组与编解码。
+- **展示类**：accordion、collapsible 与 toast 的面板尺寸和通知类型优先级；pagination、progress 与 meter 的总数、边界与标签部件。
+
+## Phase 6 — v0.6：新组件（表单、导航与日期）
+
+- 无头 `Button`、`Input`、`Textarea`、`Label`，`Checkbox` 与 `CheckboxGroup`、`Switch`、`Slider`、`Rating`。
+- `Select` 与 `Autocomplete`、`FileInput`。
+- `Menubar` 与 `NavigationMenu`。
+- `Calendar`、`DateInput`、`TimeInput` 与 `DatePicker`。
+
+## Phase 7 — v0.7：新组件（展示、布局与专业控件）与收尾
+
+- `Avatar`、`ScrollArea`、`Resizable`、`Carousel`、`Timeline`、`Preferences`。
+- `ColorPicker`、`ImageCropper`、`TriggerMenu`、`Waterfall`。
+- **收尾**：技能文档与 Playground 覆盖全部新增项，在 macOS、Linux 与 Windows 上验证焦点、快捷键与触控，整理对照表。
+
+各里程碑的拆分、依赖与进度见 [#31](https://github.com/oneo-me/nsgo-ui/issues/31)。
