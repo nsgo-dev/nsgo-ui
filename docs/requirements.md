@@ -42,7 +42,7 @@
 
 ## 第二版范围（v0.2，已交付）
 
-1. **行为原语扩展（`behavior`）**：数值范围与格式化（`NumberRange`、`NumberFormat`）、按住连发（`Repeat`）、悬停意图与互斥分组（`HoverIntent`、`HoverGroup`）、查询过滤（`Filter`）、分页页码（`PageRange`）、拖放（`Drag`、`DragPreview`、`AutoScroll`，排序 `Reorder[K]`、树排序 `TreeReorder[K]`、跨列表移动 `Transfer[K, L]`、放置目标 `DragDrop[K]` 与 `SettleDraft`）、选择（`Selection[K]` 的追加范围、锚点、`ToggleAll` 与 `Selectable`，框选 `Lasso[K]`，单元格范围 `CellRange`，剪贴板文本 `CellsToText` / `TextToCells`）、直接操作（`Move`）与滑动（`Swipe`）。
+1. **行为原语扩展（`behavior`）**：数值范围与格式化（`NumberRange`、`NumberFormat`）、按住连发（`Repeat`）、悬停意图与互斥分组（`HoverIntent`、`HoverGroup`）、查询过滤（`Filter`）、分页页码（`PageRange`）、拖放（`Drag`、`DragPreview`、`AutoScroll`，排序 `Reorder[K]`、树排序 `TreeReorder[K]`、跨列表移动 `Transfer[K, L]`、放置目标 `DragDrop[K]` 与 `SettleDraft`）、选择（`Selection[K]` 的追加范围、锚点、`ToggleAll` 与 `Selectable`，框选 `Lasso[K]`，单元格范围 `CellRange`，剪贴板文本 `CellsToText` / `TextToCells`）、直接操作（`Move` 及其缩放 `Scale` 与 Alt 方向键，键控位置的 `MoveItems[K]`：分组、网格、边界、Escape 退回与 `MoveMessage`；八个手柄加整体移动的 `Resize[K]`：最小与最大尺寸、宽高比、边界、步长与 `ResizeMessage`；行后操作 `SwipeActions[K]`：start / end 随 RTL 镜像、滑过 60% 执行 `OnFullSwipe`、同时只开一行、键盘路径；长按 `Hold`：默认 500 ms、可重复、10 点容差、Space / Enter、滚动、Escape 或失焦取消；二维取值 `Area`；轨道区间 `Spans[K]` 与 `StackSpans`、`IsSpanFree`；选定前的试用值 `Preview[K]`）与滑动（`Swipe`），`Repeat` 的手指在抬起或长按到位后才步进、滚动永不步进。
 2. **无头组件扩展**：`Separator`、`Toggle` / `ToggleGroup`、`SegmentedControl`、`Progress`、`Meter`、`Pagination`、`NumberInput`、`PasswordInput`、`OTPInput`、`TokenInput`、`Tooltip`、`HoverCard`、`Drawer`、`Toast`、`Command`、`Tree`；`Drawer` 与 `Toast` 支持滑动关闭。
 3. **契约测试**：`CheckPattern` 覆盖全部新增 WAI-ARIA 模式（含树的键盘拖拽排序），`CheckRTL` 覆盖横向与贴边组件，`CheckAgentReady` 覆盖新增组件的形状、隐私与 `Reveals`。
 4. **技能文档与演示场**：`skills/nsgo-ui/` 覆盖全部新增组件与原语；Playground 展示全部新增组件，Agent Console 增加按标签运行命令、写入保密验证码、移动树节点与操作通知的场景。
