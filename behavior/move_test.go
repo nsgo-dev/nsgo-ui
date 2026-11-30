@@ -1,6 +1,7 @@
 package behavior_test
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -103,5 +104,39 @@ func TestSwipeThresholdsAndReverse(t *testing.T) {
 	}
 	if !slices.Equal(canceled, []string{"right", "right"}) {
 		t.Fatalf("canceled = %v", canceled)
+	}
+}
+
+func TestSwipeProjectsWhereAReleaseCoasts(t *testing.T) {
+	var last behavior.SwipeEvent
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := behavior.NewSwipe(cx, behavior.SwipeOptions{
+			Directions:    behavior.SwipeRight,
+			OnSwipe:       func(e behavior.SwipeEvent) { last = e },
+			OnSwipeCancel: func(e behavior.SwipeEvent) { last = e },
+		})
+		return s.Bind(core.View{TestID: "card", Style: core.Style{Width: core.Pt(200), Height: core.Pt(60)}})
+	}, contract.Desktop)
+
+	// A flick coasts past where it was released, by ProjectDistance of its
+	// speed.
+	f := app.Touch("id:card", core.Point{X: 20, Y: 30})
+	for x := core.Points(30); x <= 80; x += 10 {
+		f.Move(core.Point{X: x, Y: 30})
+	}
+	f.Lift()
+	want := last.Distance + behavior.ProjectDistance(last.Velocity.X, behavior.DecelerationNormal)
+	if last.Velocity.X <= 0 || last.Projected <= last.Distance || math.Abs(float64(last.Projected-want)) > 0.01 {
+		t.Fatalf("flick: distance=%v velocity=%v projected=%v, want %v", last.Distance, last.Velocity, last.Projected, want)
+	}
+
+	// Held still before it lifts, it stays where it was released.
+	f = app.Touch("id:card", core.Point{X: 20, Y: 30})
+	f.Move(core.Point{X: 35, Y: 30})
+	f.Move(core.Point{X: 40, Y: 30})
+	f.Hold(200 * time.Millisecond)
+	f.Lift()
+	if last.Velocity.X != 0 || last.Projected != last.Distance {
+		t.Fatalf("held: velocity=%v projected=%v distance=%v", last.Velocity, last.Projected, last.Distance)
 	}
 }

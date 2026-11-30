@@ -1,6 +1,10 @@
 package behavior
 
-import "github.com/nsgo-dev/nsgo/core"
+import (
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+)
 
 const (
 	defaultSwipeDistance core.Points = 50
@@ -34,12 +38,15 @@ func (d SwipeDirection) String() string {
 
 // SwipeEvent is a step of a Swipe: the direction it goes, how far along it
 // (never negative), and the pointer's raw translation and velocity in points
-// and points per second.
+// and points per second. Projected is where along the direction a release
+// now would coast to (ProjectDistance at DecelerationNormal), as a drawer
+// picks the snap point it lands on.
 type SwipeEvent struct {
 	Direction   SwipeDirection
 	Distance    core.Points
 	Translation core.Point
 	Velocity    core.Point
+	Projected   core.Points
 }
 
 // SwipeOptions configures a Swipe.
@@ -72,13 +79,19 @@ type SwipeOptions struct {
 // Swipe follows a pointer flicking a view toward its allowed directions, for
 // swipe-to-dismiss and swipe actions. The swipe locks to the axis it first
 // moves along; a release commits when it went Distance or moved at Velocity
-// toward the direction, and cancels when it is going back.
+// toward the direction, and cancels when it is going back. A
+// VelocityTracker follows the pointer's moves: a pointer held still before
+// it lifts releases at rest, and where the platform reports no velocity the
+// tracker estimates it.
 type Swipe struct {
 	cx       *core.Scope
 	opts     SwipeOptions
 	active   *core.Signal[bool]
 	distance *core.Signal[core.Points]
 	vertical bool
+	tracker  *VelocityTracker
+	began    time.Time
+	last     core.Point
 }
 
 // NewSwipe creates a Swipe owned by cx.
@@ -97,6 +110,7 @@ func NewSwipe(cx *core.Scope, opts SwipeOptions) *Swipe {
 		opts:     opts,
 		active:   core.NewSignal(cx, false),
 		distance: core.NewSignal(cx, core.Points(0)),
+		tracker:  NewVelocityTracker(VelocityTrackerOptions{}),
 	}
 }
 
@@ -140,6 +154,26 @@ func (s *Swipe) Bind(v core.View) core.View {
 	return v
 }
 
+// track records ev's translation when it moved. A pointer still for longer
+// than the tracker's Stale is not moving, whatever the platform reports;
+// where the platform reports no velocity, ev gets the tracker's.
+func (s *Swipe) track(ev core.PanEvent) core.PanEvent {
+	now := s.cx.Now().Sub(s.began)
+	if ev.Translation != s.last || ev.Phase == core.GestureBegan {
+		s.tracker.Add(now, ev.Translation)
+		s.last = ev.Translation
+	}
+	switch {
+	case s.tracker.stale(now):
+		ev.Velocity = core.Point{}
+	case ev.Velocity == (core.Point{}):
+		if v, ok := s.tracker.estimate(now); ok {
+			ev.Velocity = v
+		}
+	}
+	return ev
+}
+
 // event describes ev along the locked axis.
 func (s *Swipe) event(ev core.PanEvent) SwipeEvent {
 	along, speed := ev.Translation.X, ev.Velocity.X
@@ -158,6 +192,9 @@ func (s *Swipe) event(ev core.PanEvent) SwipeEvent {
 		out.Direction = neg
 	case speed > 0 && s.opts.Directions&pos != 0:
 		out.Direction = pos
+	}
+	if out.Direction != 0 {
+		out.Projected = max(out.Distance+ProjectDistance(s.speed(out), DecelerationNormal), 0)
 	}
 	return out
 }
@@ -194,7 +231,9 @@ func (s *Swipe) pan(ev core.PanEvent) {
 			return
 		}
 		s.active.Set(true)
-		e := s.event(ev)
+		s.began = s.cx.Now()
+		s.tracker.Reset()
+		e := s.event(s.track(ev))
 		s.distance.Set(e.Distance)
 		if s.opts.OnSwipeStart != nil {
 			s.opts.OnSwipeStart(e)
@@ -206,7 +245,7 @@ func (s *Swipe) pan(ev core.PanEvent) {
 		if !s.active.GetUntracked() {
 			return
 		}
-		e := s.event(ev)
+		e := s.event(s.track(ev))
 		s.distance.Set(e.Distance)
 		if s.opts.OnSwipeMove != nil {
 			s.opts.OnSwipeMove(e)
@@ -215,7 +254,7 @@ func (s *Swipe) pan(ev core.PanEvent) {
 		if !s.active.GetUntracked() {
 			return
 		}
-		e := s.event(ev)
+		e := s.event(s.track(ev))
 		s.end()
 		speed := s.speed(e)
 		commit := e.Direction != 0 && speed >= 0 &&
