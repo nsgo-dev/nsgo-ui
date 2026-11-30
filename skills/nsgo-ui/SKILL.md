@@ -21,7 +21,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, forms, feedback, the command palette and the tree.
 2. **No shipped component fits** (a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
-3. **Make the app operable by agents** (bridge, safety, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
+3. **Make the app operable by agents** (bridge, safety, approval prompts, history and undo, staged changes, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
 4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
 
 | Need | Use |
@@ -53,6 +53,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 - **Forms:** put controls in a `form.Root` and their constraints (`Name`, `Required`, `Type`, `Pattern`, `MinLength`/`MaxLength`, `Min`/`Max`/`Step`, `Validate`) on the `field.Root` around each. Errors show only after a submit attempt; a failed submit focuses the first invalid control. Leave `field.Root.Invalid` nil to follow validation.
 - **Name every control.** Agents and screen readers address it by `View.Label`, a `field.Root` label or the wrapper's `Label`. When labels repeat, wrap them in `agent.Section` so agents say `"Billing > Auto renew"`.
 - **Install the bridge first.** Call `agent.New` in the root component before it returns children. Without a bridge everything still works, and the agent side does nothing.
+- **Ask a person off the graph goroutine.** An `Options.Allow` that waits for a person in the app works with `bridge.ActAsync`, which asks on a goroutine of its own; `Act` and MCP ask on the graph goroutine and need an answer at once.
 - **Keep closed content mounted** (the default for tab panels, collapsible and accordion content, and overlays). Agents can then reveal and act on controls inside; `Lazy: true` opts out and hides them from agents.
 - Disabled items go through `View.Disabled`. Horizontal components mirror their arrow keys in RTL without extra code.
 

@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/automation"
@@ -188,8 +189,8 @@ func TestAgentSnapshotQueryActAndGuardrails(t *testing.T) {
 		refused := bridge.Act(context.Background(), []agent.Step{
 			{Ref: "Delete project", Action: "press"},
 		})
-		if refused.OK || refused.Error == nil || refused.Error.Code != "needs_confirmation" || deleted.Get() {
-			t.Fatalf("expected needs_confirmation refusal, got %+v deleted=%v", refused, deleted.Get())
+		if refused.OK || refused.Error == nil || refused.Error.Code != "refused" || !strings.Contains(refused.Error.Message, "Deletes the project permanently") || deleted.Get() {
+			t.Fatalf("expected a refusal naming the confirmation, got %+v deleted=%v", refused, deleted.Get())
 		}
 		approveConfirm = true
 		approved := bridge.Act(context.Background(), []agent.Step{

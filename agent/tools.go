@@ -19,8 +19,8 @@ type ToolDef struct {
 
 var (
 	snapshotSchema = json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
-	querySchema    = json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Substring to match component labels, sections or item labels"},"kind":{"type":"string","description":"Component kind such as input, select, switch, button, dialog"},"within":{"type":"string","description":"Component ref or label whose items to list"},"from":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1}},"additionalProperties":false}`)
-	actSchema      = json.RawMessage(`{"type":"object","required":["steps"],"properties":{"steps":{"type":"array","items":{"type":"object","required":["ref","action"],"properties":{"ref":{"type":"string","description":"Component ref ID, label, section-qualified label ('Billing > Auto renew') or kind"},"action":{"type":"string","description":"Action name such as setValue, setChecked, setOpen, press, clear or expect"},"args":{"type":"array","description":"Positional arguments for the action"}},"additionalProperties":false}}},"additionalProperties":false}`)
+	querySchema    = json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Substring to match component labels, sections or item labels"},"kind":{"type":"string","description":"Component kind such as input, select, switch, button, dialog"},"within":{"type":"string","description":"Component ref or label whose items to list"},"from":{"type":"integer","minimum":0,"description":"Skip this many results, to read the next page"},"limit":{"type":"integer","minimum":1,"description":"Page size; 50 by default"}},"additionalProperties":false}`)
+	actSchema      = json.RawMessage(`{"type":"object","required":["steps"],"properties":{"steps":{"type":"array","items":{"type":"object","required":["ref","action"],"properties":{"ref":{"type":"string","description":"Component ref ID, label, a path naming the place first ('Billing > Auto renew', 'dialog > Save') or kind"},"action":{"type":"string","description":"An action from the snapshot (setValue, setChecked, press, ...), a verb (open, close, toggle, select, clear, next, previous, first, last, increment, decrement, reset), or expect, which checks the value in args ([value] or [key, value]) without changing it"},"args":{"type":"array","description":"Positional arguments for the action"}},"additionalProperties":false}}},"additionalProperties":false}`)
 )
 
 // Tools returns JSON Schema tool definitions for Snapshot, Query and Act.
@@ -28,17 +28,17 @@ func (b *Bridge) Tools() []ToolDef {
 	return []ToolDef{
 		{
 			Name:        "ui_snapshot",
-			Description: "List visible semantic UI components, their state, items, confirmation notices and available actions.",
+			Description: "List visible semantic UI components (at most 100, then a \"more\" entry), their state, items, pending, error, disabled and confirmation notices, and available actions.",
 			InputSchema: snapshotSchema,
 		},
 		{
 			Name:        "ui_query",
-			Description: "Search UI components by text or kind, or paginate items within a picker/list component.",
+			Description: "Search UI components by text or kind, including those off page or that left, or paginate items within a picker/list component.",
 			InputSchema: querySchema,
 		},
 		{
 			Name:        "ui_act",
-			Description: "Run one or more semantic UI actions in order, stopping on the first failure or unapproved confirmation.",
+			Description: "Run one or more semantic UI actions in order, stopping on the first failure, refusal or change that did not take; earlier steps stay applied.",
 			InputSchema: actSchema,
 		},
 	}
