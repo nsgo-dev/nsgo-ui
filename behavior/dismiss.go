@@ -575,12 +575,16 @@ type DismissOptions struct {
 	// press, backdrop) is allowed. Defaults to true when nil.
 	Dismissible func() bool
 	// OnDismissAttempt runs when a user dismissal attempt is refused by
-	// Dismissible, NoCloseOnEscape, or NoCloseOnOutsidePress.
+	// Dismissible, NoCloseOnEscape, NoCloseOnOutsidePress or Allow.
 	OnDismissAttempt func(reason Reason)
 	// NoCloseOnEscape refuses Escape/Back dismissals.
 	NoCloseOnEscape bool
 	// NoCloseOnOutsidePress refuses outside-press and backdrop dismissals.
 	NoCloseOnOutsidePress bool
+	// Allow, when set, decides for each user dismissal whether it is
+	// allowed, after NoCloseOnEscape, NoCloseOnOutsidePress and
+	// Dismissible; a refused one runs OnDismissAttempt.
+	Allow func(reason Reason) bool
 	// Modal marks the layer as modal: blocks lower-layer shortcuts, shields
 	// outside presses, and enables focus containment unless NoContainFocus is true.
 	Modal bool
@@ -620,6 +624,7 @@ type Dismiss struct {
 	onDismissAttempt      func(Reason)
 	noCloseOnEscape       bool
 	noCloseOnOutsidePress bool
+	allow                 func(Reason) bool
 	containFocus          bool
 	initialFocus          func() *core.Ref
 	returnFocus           func() *core.Ref
@@ -649,6 +654,7 @@ func NewDismiss(cx *core.Scope, opts DismissOptions) *Dismiss {
 		onDismissAttempt:      opts.OnDismissAttempt,
 		noCloseOnEscape:       opts.NoCloseOnEscape,
 		noCloseOnOutsidePress: opts.NoCloseOnOutsidePress,
+		allow:                 opts.Allow,
 		containFocus:          opts.ContainFocus || (opts.Modal && !opts.NoContainFocus),
 		initialFocus:          opts.InitialFocus,
 		returnFocus:           opts.ReturnFocus,
@@ -730,6 +736,23 @@ func NewDismiss(cx *core.Scope, opts DismissOptions) *Dismiss {
 // Layer returns the underlying Layer entry in the LayerStack.
 func (d *Dismiss) Layer() *Layer { return d.layer }
 
+// SetModal changes the layer's modality while it lives: modal blocks
+// lower-layer shortcuts and shields outside presses, and containFocus keeps
+// keyboard focus inside the panel, as DismissOptions' Modal and
+// ContainFocus do.
+func (d *Dismiss) SetModal(modal, containFocus bool) {
+	if d == nil || d.layer == nil {
+		return
+	}
+	l := d.layer
+	d.containFocus = containFocus
+	if l.modal == modal {
+		return
+	}
+	l.modal, l.blocking, l.shield = modal, modal, modal
+	l.stack.bump()
+}
+
 // Open reports whether the dismissible layer is currently open. Tracked.
 func (d *Dismiss) Open() bool {
 	if d == nil {
@@ -773,7 +796,7 @@ func (d *Dismiss) allowed(reason Reason) bool {
 	if d.dismissible != nil && !core.Untracked(d.cx, d.dismissible) {
 		return false
 	}
-	return true
+	return d.allow == nil || d.allow(reason)
 }
 
 // Dismiss attempts to close the layer for reason. If blocked by Dismissible or

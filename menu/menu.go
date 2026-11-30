@@ -76,6 +76,25 @@ type Root struct {
 	LabelFunc func() string
 	// NoWrap stops Up and Down at the first and last items.
 	NoWrap bool
+	// Modal is behavior.ModalityNone by default; ModalityTrapFocus keeps
+	// Tab inside the menu and ModalityModal also makes the page inert. A
+	// menu presented as a sheet is modal.
+	Modal behavior.Modality
+	// Dismissible, when it returns false, keeps the menu open on Escape,
+	// back, presses outside and swipes, reporting each to
+	// OnDismissAttempt; items, triggers, the Controller and agents still
+	// close it.
+	Dismissible      func() bool
+	OnDismissAttempt func(reason behavior.Reason)
+	// FinalFocus returns the Ref focused as the menu closes in place of
+	// the trigger; a nil Ref leaves the focus where it is.
+	FinalFocus func() *core.Ref
+	// OnOpenChangeComplete runs once the menu has opened or closed and its
+	// Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
 	// Controller, when set, opens and closes the menu from outside.
 	Controller *Controller
 	// FocusableWhenDisabled keeps a disabled Trigger a Tab stop.
@@ -93,6 +112,11 @@ type Result = primitive.OpenResult
 // NewController returns a Controller to pass in Root.Controller.
 func NewController() *Controller { return primitive.NewOpenController() }
 
+// StateOf returns the state of the menu cx renders in, which its parts'
+// views read to style themselves: where the Content went, its motion phase
+// and whether it is a sheet. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
+
 // Render implements core.Node.
 func (m Root) Render(cx *core.Scope) core.Node {
 	r := &root{
@@ -108,7 +132,15 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		DefaultOpen:  m.DefaultOpen,
 		OnOpenChange: m.OnOpenChange,
 		InitialFocus: r.initialFocus,
-		Controller:   m.Controller,
+		// A menu's items take no text, so a touch focuses them too.
+		NoTouchPanelFocus:    true,
+		Modality:             m.Modal,
+		Dismissible:          m.Dismissible,
+		OnDismissAttempt:     m.OnDismissAttempt,
+		FinalFocus:           m.FinalFocus,
+		OnOpenChangeComplete: m.OnOpenChangeComplete,
+		OnPayloadChange:      m.OnPayloadChange,
+		Controller:           m.Controller,
 
 		FocusableWhenDisabled: m.FocusableWhenDisabled,
 	})
@@ -231,6 +263,9 @@ type Trigger struct {
 	View core.View
 	// Payload is what the menu opens with; comparable values only.
 	Payload any
+	// Shortcut is a key chord that toggles the menu as pressing the
+	// trigger does.
+	Shortcut string
 }
 
 // Render implements core.Node.
@@ -253,17 +288,28 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 			return false
 		},
 	}.Bind(t.View)
-	return r.TriggerWith(cx, v, t.Payload)
+	return r.TriggerPart(cx, v, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
 }
 
-// Content is the menu's list, laid in an overlay beside the trigger. It
-// stays mounted, hidden, while the menu is closed, so agents list its items.
+// Content is the menu's list, laid in an overlay beside its anchor, the
+// trigger that opened it by default, or in a sheet along the window's
+// bottom. It stays mounted, hidden, while the menu is closed, so agents
+// list its items, and shown while it closes until its transition ends. It
+// closes for ReasonAnchorHidden once its anchor unmounts or leaves the
+// window, and shows the data states popover.Content does.
 type Content struct {
 	View core.View
-	// Placement, Align, Offset and Margin place the overlay against the
-	// trigger, as core.Overlay's do.
+	// Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor,
+	// ArrowPadding and Presentation are popover.Content's.
+	Side                                      behavior.Side
+	Align                                     core.Align
+	SideOffset, AlignOffset, CollisionPadding core.Points
+	Anchor                                    behavior.Anchor
+	ArrowPadding                              core.Points
+	Presentation                              behavior.Presentation
+	// Placement, Offset and Margin are the former Side, SideOffset and
+	// CollisionPadding, used while those are zero.
 	Placement      core.Placement
-	Align          core.Align
 	Offset, Margin core.Points
 }
 
@@ -272,19 +318,18 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	r := use(cx)
 	v := c.View
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
-	// The content follows the trigger that opened it.
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		return r.Layer(core.Overlay{
-			Anchor:        r.AnchorRef(),
-			AnchorContent: true,
-			Placement:     c.Placement,
-			Align:         c.Align,
-			Offset:        c.Offset,
-			Margin:        c.Margin,
-			Children:      []core.Node{r.Panel(cx, v, core.RoleMenu)},
-		})
-	})
+	return r.Anchored(cx, overlay.Placement{
+		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
+		CollisionPadding: c.CollisionPadding, Anchor: c.Anchor, ArrowPadding: c.ArrowPadding,
+		Presentation: c.Presentation,
+	}.Or(c.Placement, c.Offset, c.Margin), v, core.RoleMenu)
 }
+
+// Arrow points from the Content at its anchor, as popover.Arrow does.
+type Arrow struct{ View core.View }
+
+// Render implements core.Node.
+func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
 
 // Item is one action in the menu. Its View defaults to RoleMenuItem;
 // View.Label names it for typeahead, agents and screen readers (Value when

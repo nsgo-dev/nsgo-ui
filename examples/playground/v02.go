@@ -246,7 +246,7 @@ func feedbackSection(t theme, s *state) core.Node {
 					tooltip.Trigger{View: core.View{TestID: "copy-url-trigger", Children: []core.Node{
 						nsgoui.Button{TestID: "copy-url", Label: "Copy URL", Text: "Copy URL (tooltip)", Variant: ui.ButtonOutline, Size: ui.SizeSmall, OnPress: func() {}},
 					}}},
-					tooltip.Content{Placement: core.PlaceTop, Offset: 6, View: core.View{TestID: "copy-url-tip", Style: t.panel().Merge(core.Style{Padding: core.Symmetric(4, 8)}), Children: []core.Node{
+					tooltip.Content{Side: behavior.SideTop, SideOffset: 6, View: core.View{TestID: "copy-url-tip", Style: t.panel().Merge(core.Style{Padding: core.Symmetric(4, 8)}), Children: []core.Node{
 						core.Text{Content: "Copies the deploy URL", Style: ui.TypeCaption},
 					}}},
 				}},
@@ -254,7 +254,7 @@ func feedbackSection(t theme, s *state) core.Node {
 					hovercard.Trigger{View: core.View{Children: []core.Node{
 						nsgoui.Button{TestID: "owner", Label: "Owner @ada", Text: "@ada (hovercard)", Variant: ui.ButtonGhost, Size: ui.SizeSmall, OnPress: func() {}},
 					}}},
-					hovercard.Content{Placement: core.PlaceBottom, Offset: 6, View: core.View{TestID: "owner-card", Style: t.panel().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{
+					hovercard.Content{Side: behavior.SideBottom, SideOffset: 6, View: core.View{TestID: "owner-card", Style: t.panel().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{
 						core.Text{Content: "Ada Lovelace", Style: ui.TypeTitle},
 						core.Text{Content: "Owner since 2024", Style: t.caption()},
 						nsgoui.Button{Label: "Message owner", Text: "Message", Size: ui.SizeSmall, OnPress: func() { s.messaged.Set(true) }},

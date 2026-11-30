@@ -1,0 +1,120 @@
+package main
+
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
+	nsgoui "github.com/oneo-me/nsgo-ui"
+	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/dialog"
+	"github.com/oneo-me/nsgo-ui/menu"
+	"github.com/oneo-me/nsgo-ui/popover"
+	"github.com/oneo-me/nsgo-ui/primitive"
+)
+
+// popups is the data of the Popups section, which shows the options every
+// overlay shares: modality, dismissal, placement with an arrow, sheets,
+// nesting and motion.
+type popups struct {
+	draft    *core.Signal[string]
+	saved    *core.Signal[string]
+	refused  *core.Signal[string]
+	shared   *core.Signal[string]
+	complete *core.Signal[string]
+}
+
+func newPopups(cx *core.Scope) *popups {
+	return &popups{
+		draft:    core.NewSignal(cx, ""),
+		saved:    core.NewSignal(cx, ""),
+		refused:  core.NewSignal(cx, ""),
+		shared:   core.NewSignal(cx, ""),
+		complete: core.NewSignal(cx, "closed"),
+	}
+}
+
+// dirty reports an unsaved note, which keeps the note dialog open.
+func (p *popups) dirty() bool { return p.draft.Get() != p.saved.Get() }
+
+func popupSection(t theme, s *state) core.Node {
+	p := s.popups
+	fade := "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0"
+	arrow := core.View{TestID: "share-arrow", Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), Background: t.Surface()}, Class: "data-clamped:opacity-0"}
+	return agent.Section{
+		Label: "Popups",
+		Style: t.card(),
+		Children: []core.Node{
+			title("Popups"),
+			hstack(10,
+				popover.Root{
+					Label: "Share link",
+					Modal: behavior.ModalityTrapFocus,
+					Children: []core.Node{
+						popover.Trigger{Shortcut: "mod+shift+l", View: core.View{TestID: "share-link", Style: t.control(), Children: text("Share link (⇧⌘L)")}},
+						popover.Content{Side: behavior.SideEnd, Align: core.AlignStart, SideOffset: 10, CollisionPadding: 8, ArrowPadding: 8,
+							View: core.View{TestID: "share-panel", Class: fade, Style: t.panel().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{
+								popover.Arrow{View: arrow},
+								nsgoui.Input{TestID: "share-email", Label: "Invite by email"},
+								popover.Close{View: core.View{TestID: "share-done", Style: t.control(), Children: text("Done")}},
+							}}},
+					},
+				},
+				menu.Root{
+					Label:    "Quick actions",
+					OnSelect: func(v string, _ *primitive.Details) { p.shared.Set(v) },
+					Children: []core.Node{
+						menu.Trigger{View: core.View{TestID: "quick", Style: t.control(), Children: text("Quick actions (sheet)")}},
+						menu.Content{Presentation: behavior.PresentSheet, View: core.View{TestID: "quick-sheet", Class: fade,
+							Style: t.list().Merge(core.Style{Padding: core.All(12), Background: t.Surface(), CornerRadius: 12}), Children: []core.Node{
+								menu.Item{Value: "pin", View: core.View{TestID: "quick-pin", Label: "Pin to sidebar", Style: t.row(), Children: text("Pin to sidebar")}},
+								menu.Item{Value: "copy-id", View: core.View{TestID: "quick-copy-id", Label: "Copy project ID", Style: t.row(), Children: text("Copy project ID")}},
+							}}},
+					},
+				},
+				dialog.Root{
+					Label:                "Note",
+					Dismissible:          func() bool { return !p.dirty() },
+					OnDismissAttempt:     func(r behavior.Reason) { p.refused.Set(r.String()) },
+					OnOpenChangeComplete: func(open bool) { p.complete.Set(map[bool]string{true: "opened", false: "closed"}[open]) },
+					Children: []core.Node{
+						dialog.Trigger{View: core.View{TestID: "note", Style: t.control(), Children: text("Note… (non-dismissible)")}},
+						dialog.Backdrop{View: core.View{Style: t.backdrop(), Class: fade}},
+						dialog.Content{View: core.View{TestID: "note-dialog", Class: fade + " data-nested-open:opacity-60",
+							Style: t.panel().Merge(core.Style{Width: core.Pt(320)}), Children: []core.Node{
+								dialog.Title{View: core.View{Style: ui.TypeTitle, Children: text("Project note")}},
+								dialog.Description{View: core.View{Style: t.caption(), Children: text("Save or discard before closing.")}},
+								nsgoui.Input{TestID: "note-text", Label: "Note", Value: p.draft.Get, OnChange: p.draft.Set},
+								hstack(8,
+									dialog.Close{View: core.View{TestID: "note-save", Style: t.control(), OnPress: func(core.PressEvent) { p.saved.Set(p.draft.Get()) }, Children: text("Save")}},
+									dialog.Root{Label: "Discard note", Children: []core.Node{
+										dialog.Trigger{View: core.View{TestID: "note-discard", Style: t.control(), Children: text("Discard…")}},
+										dialog.Content{View: core.View{TestID: "discard-dialog", Class: fade, Style: t.panel().Merge(core.Style{Width: core.Pt(240)}), Children: []core.Node{
+											dialog.Title{View: core.View{Style: ui.TypeTitle, Children: text("Discard the note?")}},
+											hstack(8,
+												dialog.Close{View: core.View{TestID: "discard-keep", Style: t.control(), Children: text("Keep")}},
+												dialog.Close{View: core.View{TestID: "discard-confirm", Style: t.control(), OnPress: func(core.PressEvent) { p.draft.Set(p.saved.Get()) }, Children: text("Discard")}},
+											),
+										}}},
+									}},
+								),
+							}}},
+					},
+				},
+			),
+			core.Text{
+				TestID: "popup-state",
+				ContentFunc: func() string {
+					out := "Note " + p.complete.Get()
+					if r := p.refused.Get(); r != "" {
+						out += " · refused " + r
+					}
+					if a := p.shared.Get(); a != "" {
+						out += " · sheet chose " + a
+					}
+					return out
+				},
+				Style: t.caption(),
+			},
+		},
+	}
+}

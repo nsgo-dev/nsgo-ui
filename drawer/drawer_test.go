@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/drawer"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -192,5 +193,24 @@ func TestDrawerSwipeSidesAndOptOut(t *testing.T) {
 	h.app.Drag("id:panel", core.Point{X: -80})
 	if !h.app.Exists("id:panel") || len(h.changes) != 0 {
 		t.Fatalf("NoCloseOnSwipe drawer closed: %v", h.changes)
+	}
+}
+
+func TestNonDismissibleDrawerRefusesSwipe(t *testing.T) {
+	var attempts []string
+	h := start(t, drawer.Root{DefaultOpen: true, Dismissible: func() bool { return false },
+		OnDismissAttempt: func(r behavior.Reason) { attempts = append(attempts, r.String()) }}, drawer.SideEnd)
+	h.app.Drag("id:panel", core.Point{X: 80})
+	h.app.Key("escape")
+	h.app.Press("id:backdrop")
+	if !h.app.Exists("id:panel") || len(h.changes) != 0 {
+		t.Fatalf("a non-dismissible drawer closed: %v", h.changes)
+	}
+	if !slices.Equal(attempts, []string{"swipe", "escapeKey", "backdropPress"}) {
+		t.Fatalf("attempts = %v", attempts)
+	}
+	h.app.Press("id:close")
+	if h.app.Exists("id:panel") {
+		t.Fatal("Close did not close a non-dismissible drawer")
 	}
 }
