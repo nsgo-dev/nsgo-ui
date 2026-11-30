@@ -450,3 +450,19 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 		t.Fatalf("set command failed: %q", status())
 	}
 }
+
+func TestPlaygroundCommandHighlight(t *testing.T) {
+	app, _ := start(t)
+	app.Press("id:command-open")
+	app.Type("id:command-input", "ENV")
+	label := app.Find("id:cmd-environment").Children[0]
+	var bold []string
+	for _, sp := range label.Spans {
+		if sp.Style.Font.Weight == core.FontWeightBold {
+			bold = append(bold, label.Text[sp.Start:sp.End])
+		}
+	}
+	if label.Text != "Open environment" || len(bold) != 1 || bold[0] != "env" {
+		t.Fatalf("highlighted %q in %q, want env", bold, label.Text)
+	}
+}
