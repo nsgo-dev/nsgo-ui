@@ -129,12 +129,8 @@ type Root struct {
 	children []*Root
 	nested   *core.Signal[int]
 	counted  bool
-	// phase is the motion phase and shown whether the content is shown:
-	// open, or closing in MotionEnding. pending is set from opening until
-	// the enter transition ends.
-	phase   *core.Signal[behavior.MotionPhase]
-	shown   *core.Signal[bool]
-	pending bool
+	// presence follows the open state with the motion phases.
+	presence *behavior.Presence
 	// reason is the one the overlay last asked to open or close for.
 	reason behavior.Reason
 	// touch is set while the overlay was opened by touch.
@@ -142,9 +138,6 @@ type Root struct {
 	// panelRef is the mounted panel's, arrow the Arrow part's.
 	panelRef *core.Ref
 	arrow    *core.Ref
-	// animated is set when the panel's style or classes give it a
-	// transition or an animation, whose end ends the motion phases.
-	animated bool
 	pos      *core.Signal[behavior.Position]
 	sheet    *core.Signal[bool]
 	// anchored is set once anchored content mounts, which closes for
@@ -164,8 +157,8 @@ func New(cx *core.Scope, o Options) *Root {
 	r := &Root{cx: cx, trigger: new(core.Ref), title: new(core.Ref), desc: new(core.Ref),
 		payload: core.NewSignalFunc[any](cx, nil, func(a, b any) bool { return false }), fwd: o.FocusableWhenDisabled,
 		o: o, modality: o.Modality.Or(behavior.ModalityNone), parent: parentKey.Use(cx),
-		nested: core.NewSignal(cx, 0), phase: core.NewSignal(cx, behavior.MotionIdle),
-		pos: core.NewSignal(cx, behavior.Position{}), sheet: core.NewSignal(cx, false), backdrops: core.NewSignal(cx, 0)}
+		nested: core.NewSignal(cx, 0),
+		pos:    core.NewSignal(cx, behavior.Position{}), sheet: core.NewSignal(cx, false), backdrops: core.NewSignal(cx, 0)}
 	parentKey.Provide(cx, r)
 	if p := r.parent; p != nil {
 		p.children = append(p.children, r)
@@ -561,13 +554,13 @@ func (r *Root) Panel(cx *core.Scope, v core.View, role core.Role) core.View {
 		v.Ref = new(core.Ref)
 	}
 	ref := v.Ref
-	r.panelRef, r.animated = ref, animates(cx, v)
+	r.panelRef = ref
 	cx.Cleanup(func() {
 		if r.panelRef == ref {
 			r.panelRef = nil
 		}
 	})
-	v.OnTransitionEnd = primitive.Chain0(v.OnTransitionEnd, r.settle)
+	v = r.presence.Bind(cx, v)
 	v = primitive.Part{
 		Role:       role,
 		LabelledBy: []*core.Ref{r.title},
@@ -579,9 +572,6 @@ func (r *Root) Panel(cx *core.Scope, v core.View, role core.Role) core.View {
 
 func (r *Root) panelStates() core.PartStates {
 	var data []string
-	if p := r.phase.Get(); p != behavior.MotionIdle {
-		data = append(data, p.String())
-	}
 	if pos := r.pos.Get(); pos.Placed && !r.sheet.Get() {
 		data = append(data, "side-"+pos.Side.String(), "align-"+alignName(pos.Align))
 	}
@@ -637,7 +627,7 @@ func (r *Root) inert() core.Node {
 		Style: Cover,
 		StyleFunc: func() core.Style {
 			var s core.Style
-			if !r.modal() || !r.shown.Get() || r.backdrops.Get() > 0 {
+			if !r.modal() || !r.presence.Mounted() || r.backdrops.Get() > 0 {
 				s.Display = core.DisplayNone
 			}
 			return s
@@ -669,10 +659,7 @@ func (r *Root) Backdrop(cx *core.Scope, v core.View) core.Node {
 		}
 	})
 	v = primitive.Part{Hidden: func() bool { return !r.state.Get() }, PartStates: func() core.PartStates {
-		if p := r.phase.Get(); p != behavior.MotionIdle {
-			return core.PartStates{Data: []string{p.String()}}
-		}
-		return core.PartStates{}
+		return core.PartStates{Data: r.presence.Data()}
 	}}.Bind(v)
 	return core.Overlay{
 		Style:     Cover,
@@ -740,7 +727,7 @@ func (r *Root) hide(style func() core.Style) func() core.Style {
 		if style != nil {
 			s = style()
 		}
-		if !r.shown.Get() {
+		if !r.presence.Mounted() {
 			s.Display = core.DisplayNone
 		}
 		return s

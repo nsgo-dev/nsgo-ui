@@ -13,6 +13,10 @@ type DisclosureOptions struct {
 	Disabled func() bool
 	// OnOpenChange reports each request to expand or collapse with its Reason.
 	OnOpenChange func(open bool, reason Reason)
+	// Shown, when set, keeps the bound panel in layout while it returns
+	// true, as a Panel's Mounted does through its exit transition; the
+	// open state when nil.
+	Shown func() bool
 	// KeepMounted keeps the panel mounted while collapsed (hidden via
 	// DisplayNone and AccessibilityElementsHidden) instead of unmounting it.
 	KeepMounted bool
@@ -29,6 +33,7 @@ type Disclosure struct {
 	open        func() bool
 	own         *core.Signal[bool]
 	disabled    func() bool
+	shown       func() bool
 	onChange    func(bool, Reason)
 	keepMounted bool
 	triggerRef  *core.Ref
@@ -54,6 +59,7 @@ func NewDisclosure(cx *core.Scope, opts DisclosureOptions) *Disclosure {
 		cx:          cx,
 		open:        opts.Open,
 		disabled:    disabled,
+		shown:       opts.Shown,
 		onChange:    opts.OnOpenChange,
 		keepMounted: opts.KeepMounted,
 		triggerRef:  triggerRef,
@@ -170,7 +176,8 @@ func (d *Disclosure) BindTrigger(v core.View) core.View {
 
 // BindPanel wires v as the disclosure's panel: assigns PanelRef, defaults Role
 // to RoleRegion, links LabelledBy to TriggerRef when no explicit label is set,
-// hides the panel from assistive technology and layout while collapsed.
+// hides the panel from assistive technology while collapsed and from layout
+// while collapsed and not Shown.
 func (d *Disclosure) BindPanel(v core.View) core.View {
 	if v.Ref == nil {
 		v.Ref = d.panelRef
@@ -197,7 +204,11 @@ func (d *Disclosure) BindPanel(v core.View) core.View {
 		if prevStyle != nil {
 			s = prevStyle()
 		}
-		if !d.Open() {
+		shown := d.Open
+		if d.shown != nil {
+			shown = d.shown
+		}
+		if !shown() {
 			s.Display = core.DisplayNone
 		}
 		return s
