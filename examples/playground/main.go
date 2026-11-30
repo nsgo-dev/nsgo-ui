@@ -65,6 +65,9 @@ type state struct {
 	files       *files
 	releases    *releases
 	popups      *popups
+	invites     *invites
+
+	inviteWelcome *core.Signal[bool]
 }
 
 func newState(cx *core.Scope) *state {
@@ -121,6 +124,9 @@ func newState(cx *core.Scope) *state {
 		files:       newFiles(cx),
 		releases:    newReleases(cx),
 		popups:      newPopups(cx),
+		invites:     newInvites(cx),
+
+		inviteWelcome: core.NewSignal(cx, true),
 	}
 }
 
@@ -149,6 +155,7 @@ func Root(cx *core.Scope) core.Node {
 					}},
 					overlaySection(t, s),
 					popupSection(t, s),
+					inviteSection(t, s),
 					controlsSection(t, s),
 					inputsSection(t, s),
 					feedbackSection(t, s),

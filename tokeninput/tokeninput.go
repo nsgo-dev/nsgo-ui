@@ -75,6 +75,9 @@ type Root struct {
 	OnValueCommit func(value []string, details *primitive.Details)
 	// Controller, when set, reads and sets the tokens from outside.
 	Controller *primitive.StateController[[]string]
+	// Name is what an enclosing form.Root submits each token under; empty
+	// takes the enclosing field.Root's Name.
+	Name string
 	// ReadOnly makes the input read-only and stops a person or an agent from
 	// adding or removing tokens.
 	ReadOnly func() bool
@@ -160,6 +163,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		}, slices.Equal[[]string]),
 	}
 	t.Controller.Attach(cx, r.state)
+	primitive.RegisterState(comp, r.state, primitive.FormValue{Name: t.Name, Focus: func() { r.inputRef.Focus() }})
 	rootKey.Provide(cx, r)
 	// A selection past the end, after the list shrank, goes back to the
 	// Input.
@@ -446,7 +450,13 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		}
 		r.typed(text, reason)
 	}, in.OnChange)
-	in.OnSubmit = primitive.Chain(func(string) { r.submit() }, in.OnSubmit)
+	in.OnSubmit = primitive.Chain(func(string) {
+		if strings.TrimSpace(r.draft.GetUntracked()) == "" {
+			primitive.ImplicitSubmit(cx)
+			return
+		}
+		r.submit()
+	}, in.OnSubmit)
 	in.OnKeyPress = primitive.Chain(func(key string) {
 		if key == "Backspace" {
 			r.backspace()

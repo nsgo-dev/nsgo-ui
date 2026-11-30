@@ -26,10 +26,29 @@
 // the control it labels is what agents address. For the same reason Root's
 // name and states are its own fields rather than View.Label and
 // View.Disabled: its element is not the control they name.
+//
+// Inside a form.Root a field also validates its control: Name is what the
+// control submits under when it has no Name of its own, and Required,
+// Type, Pattern, MinLength, MaxLength, Min, Max, Step and Validate are its
+// constraints. With Invalid nil the field shows invalid once the form had
+// a submit attempt the control fails, and updates as the value changes;
+// Error with Match shows for one primitive.ValidityKey. The field's parts
+// carry its part states: Disabled, Invalid and Focused, and the data
+// states "valid", "filled", "required" and "readonly".
+//
+// FieldSet groups fields under a Legend, disabling or making read-only
+// every control inside it; Group holds several controls of one field
+// under its label; Control wires a custom control as the field's control.
 package field
 
 import (
+	"reflect"
+	"regexp"
+	"slices"
+
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
@@ -42,13 +61,37 @@ type Root struct {
 	// Description and DescriptionFunc are the field's help text.
 	Description     string
 	DescriptionFunc func() string
-	// Error and ErrorFunc are the message shown while Invalid is true.
+	// Error and ErrorFunc are the message shown while the field is
+	// invalid; empty shows the control's validation message, Validate's
+	// or the form's error.
 	Error     string
 	ErrorFunc func() string
-	// Invalid, Required and Disabled report the field's states.
-	Invalid  func() bool
+	// Invalid is tri-state: nil follows validation, showing the field
+	// invalid once its form had a submit attempt its control fails, and a
+	// func forces the field invalid while it returns true and valid while
+	// it returns false.
+	Invalid func() bool
+	// Required makes an empty control fail with ValueMissing; Disabled
+	// disables the field's controls, which then submit nothing.
 	Required func() bool
 	Disabled func() bool
+	// Name is what the field's control submits its value under when the
+	// control has no Name of its own.
+	Name string
+	// Type checks the control's text: "email", "url" or "number".
+	Type string
+	// Pattern must match the control's whole text.
+	Pattern *regexp.Regexp
+	// MinLength and MaxLength bound the text's length in runes, or the
+	// number of values of a control holding several; 0 checks nothing.
+	MinLength, MaxLength int
+	// Min and Max bound a number; leaving both 0 checks no range, and
+	// math.Inf or NaN opens one side. Step is the grid it must be on,
+	// starting at a finite Min; 0 checks nothing.
+	Min, Max, Step float64
+	// Validate returns an error message for the control's value, given
+	// every value of the form, or "" when it is valid (CustomError).
+	Validate func(value any, values primitive.FormValues) string
 	// ReadOnly makes the field's controls read-only: focusable and
 	// submitted but not changeable. A nested field inherits it.
 	ReadOnly func() bool
@@ -83,14 +126,47 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		Required:    r.Required,
 		Disabled:    primitive.FieldOf(cx).AnyDisabled(r.Disabled),
 		ReadOnly:    primitive.Any(r.ReadOnly, parentReadOnly(cx)),
+		Name:        r.Name,
+		Constraints: primitive.Constraints{
+			Type: r.Type, Pattern: r.Pattern, MinLength: r.MinLength, MaxLength: r.MaxLength,
+			Min: r.Min, Max: r.Max, Step: r.Step, Validate: r.Validate,
+		},
 	}
 	primitive.ProvideField(cx, f)
-	return r.View
+	return bindStates(f, r.View, true)
+}
+
+// bindStates gives v the field's part states and, for the field's element
+// (within), tracks the keyboard focus inside it.
+func bindStates(f *primitive.FieldContext, v core.View, within bool) core.View {
+	v.PartStates = merge(f.PartStates, v.PartStates)
+	if within {
+		v.OnFocusIn = primitive.Chain0(func() { f.SetFocused(true) }, v.OnFocusIn)
+		v.OnFocusOut = primitive.Chain0(func() { f.SetFocused(false) }, v.OnFocusOut)
+	}
+	return v
+}
+
+func merge(a, b func() core.PartStates) func() core.PartStates {
+	if b == nil {
+		return a
+	}
+	return func() core.PartStates {
+		x, y := a(), b()
+		x.Checked = x.Checked || y.Checked
+		x.Indeterminate = x.Indeterminate || y.Indeterminate
+		x.Selected = x.Selected || y.Selected
+		x.Disabled = x.Disabled || y.Disabled
+		x.Invalid = x.Invalid || y.Invalid
+		x.Focused = x.Focused || y.Focused
+		x.Data = append(slices.Clip(x.Data), y.Data...)
+		return x
+	}
 }
 
 func use(cx *core.Scope, part string) *primitive.FieldContext {
 	f := primitive.FieldOf(cx)
-	if f == nil {
+	if f == nil || f.Set {
 		panic("field." + part + " must be rendered inside field.Root")
 	}
 	return f
@@ -123,7 +199,7 @@ func (l Label) Render(cx *core.Scope) core.Node {
 	if v.LabelFor == nil {
 		v.LabelFor = f.ControlRef
 	}
-	return withText(v, f.LabelText)
+	return withText(bindStates(f, v, false), f.LabelText)
 }
 
 // Description is the field's help text, read after nested controls' names.
@@ -135,22 +211,166 @@ type Description struct {
 // Render implements core.Node.
 func (d Description) Render(cx *core.Scope) core.Node {
 	f := use(cx, "Description")
-	return withText(d.View, f.Description)
+	return withText(bindStates(f, d.View, false), f.Description)
 }
 
 // Error is the field's error message, mounted only while the field is
 // invalid and read after nested controls' names then. It renders Root's
-// error when its View has no Children.
+// error, or else the control's validation message, when its View has no
+// Children. With Match it is mounted only while the field is invalid and
+// its control fails that key, so a field can hold one Error per key.
 type Error struct {
-	View core.View
+	Match primitive.ValidityKey
+	View  core.View
 }
 
 // Render implements core.Node.
 func (e Error) Render(cx *core.Scope) core.Node {
 	f := use(cx, "Error")
-	return core.Show{When: f.IsInvalid, Then: func(*core.Scope) core.Node {
-		return withText(e.View, f.ErrorText)
+	when := f.IsInvalid
+	if e.Match != "" {
+		when = func() bool { return f.IsInvalid() && f.Validity().Has(e.Match) }
+	}
+	return core.Show{When: when, Then: func(*core.Scope) core.Node {
+		return withText(bindStates(f, e.View, false), f.ErrorText)
 	}}
+}
+
+// Group holds several controls of one field, as a radio group's options
+// with a hint, under the field's label: a RoleGroup named by the Label
+// with the field's part states.
+type Group struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (g Group) Render(cx *core.Scope) core.Node {
+	f := use(cx, "Group")
+	v := g.View
+	if v.Role == core.RoleNone {
+		v.Role = core.RoleGroup
+	}
+	v.LabelledBy = f.LabelledBy(v.LabelledBy, v.Label != "" || v.LabelFunc != nil)
+	v.Disabled = f.AnyDisabled(v.Disabled)
+	return bindStates(f, v, false)
+}
+
+// Control wires a custom control, one that is neither a headless component
+// nor an nsgoui wrapper, as the field's control: View is the control's
+// element, named by the field's Label and taking its description, disabled
+// and invalid states, part states and ControlRef, and Value is the value
+// the form submits, resets and validates.
+//
+// A form reset calls OnValueChange with the value Value had when Control
+// mounted, for behavior.ReasonReset, unless Value already holds it.
+type Control struct {
+	// Name overrides Root's Name.
+	Name string
+	// Value returns the control's value, tracked inside reactive
+	// computations.
+	Value func() any
+	// OnValueChange stores a value a form reset asks for.
+	OnValueChange func(value any, details *primitive.Details)
+	// Empty reports a value a required field misses; nil treats "", NaN,
+	// nil, false and an empty slice as empty.
+	Empty func() bool
+	View  core.View
+}
+
+// Render implements core.Node.
+func (c Control) Render(cx *core.Scope) core.Node {
+	f := use(cx, "Control")
+	ref := f.ClaimRef(cx, c.View.Ref)
+	value := c.Value
+	if value == nil {
+		value = func() any { return nil }
+	}
+	initial := core.Untracked(cx, value)
+	primitive.RegisterValue(cx, primitive.FormValue{
+		Name:     c.Name,
+		Value:    value,
+		Empty:    c.Empty,
+		Ref:      ref,
+		Disabled: f.IsDisabled,
+		Reset: func() bool {
+			if reflect.DeepEqual(core.Untracked(cx, value), initial) || c.OnValueChange == nil {
+				return false
+			}
+			d := primitive.NewDetails(cx, behavior.ReasonReset)
+			c.OnValueChange(initial, d)
+			return !d.Canceled()
+		},
+	})
+	p := primitive.Part{Scope: cx, Ref: ref, PartStates: f.PartStates}
+	return f.Control(p).Bind(c.View)
+}
+
+// FieldSet groups fields under a Legend: disabling it disables every field
+// and control inside it, which then submit nothing, and a read-only set
+// makes them read-only. Its element is a RoleGroup named by Label, or else
+// by the Legend, and Label is the agent section of the components inside.
+type FieldSet struct {
+	// Label and LabelFunc are the set's name, the text Legend renders.
+	Label     string
+	LabelFunc func() string
+	Disabled  func() bool
+	ReadOnly  func() bool
+	View      core.View
+}
+
+type fieldSet struct {
+	legend   *core.Ref
+	label    func() string
+	disabled func() bool
+}
+
+var setKey = core.NewKey[*fieldSet]("nsgo-ui/field.set", nil)
+
+// Render implements core.Node.
+func (s FieldSet) Render(cx *core.Scope) core.Node {
+	parent := primitive.FieldOf(cx)
+	f := &primitive.FieldContext{
+		Set:      true,
+		Disabled: parent.AnyDisabled(s.Disabled),
+		ReadOnly: primitive.Any(s.ReadOnly, parentReadOnly(cx)),
+	}
+	primitive.ProvideField(cx, f)
+	fs := &fieldSet{legend: new(core.Ref), label: textOf(s.Label, s.LabelFunc), disabled: func() bool { return f.IsDisabled() }}
+	setKey.Provide(cx, fs)
+	agent.ProvideSection(cx, s.Label)
+	v := s.View
+	if v.Role == core.RoleNone {
+		v.Role = core.RoleGroup
+	}
+	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
+		if s.Label != "" || s.LabelFunc != nil {
+			v.LabelFunc = fs.label
+		} else {
+			v.LabelledBy = []*core.Ref{fs.legend}
+		}
+	}
+	v.PartStates = merge(func() core.PartStates { return core.PartStates{Disabled: fs.disabled()} }, v.PartStates)
+	return v
+}
+
+// Legend is a FieldSet's visible name. It renders the set's Label when its
+// View has no Children.
+type Legend struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (l Legend) Render(cx *core.Scope) core.Node {
+	fs := setKey.Use(cx)
+	if fs == nil {
+		panic("field.Legend must be rendered inside field.FieldSet")
+	}
+	v := l.View
+	if v.Ref == nil {
+		v.Ref = fs.legend
+	}
+	v.PartStates = merge(func() core.PartStates { return core.PartStates{Disabled: fs.disabled()} }, v.PartStates)
+	return withText(v, fs.label)
 }
 
 func parentReadOnly(cx *core.Scope) func() bool {

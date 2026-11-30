@@ -37,7 +37,8 @@
 - **变更模型**：完整的变更来源、共享原因词表、交互提交（`OnValueCommit`）、动作派发（`Dispatch`）与组件控制器（`Controller`），全部组件迁移到新的来源与原因，并支持 `ReadOnly` 与 `FocusableWhenDisabled`。
 - **异步动作**：`primitive.Action` 统一稍后完成的动作（pending、busy、播报与 error 状态），接入 `nsgoui.Button`、弹层关闭部件、警示对话框动作与通知动作，`agent.Bridge.ActAsync` 等待完成；菜单项、命令项与树的 `OnAction` 随后复用。
 - **弹层内核**：全部弹层组件共用模态三档、可拒绝的关闭（`Dismissible` 与 `OnDismissAttempt`）、初始与最终焦点、锚定定位与翻转、`Arrow`、sheet 呈现、嵌套与层叠序号、进入与退出的动作阶段、触发器快捷键与载荷变更。
-- 之后是表单与 Agent 历史。
+- **表单**：`form.Root` 的提交、重置与校验（`valueMissing` 等九个有效性键，提交尝试后才显示错误，失败时聚焦首个无效控件，重置以 `ReasonReset` 回到默认值）；`field` 补齐 `FieldSet`、`Legend`、`Group`、`Control`、`Error.Match`、三态 `Invalid` 与部件状态，全部值控件接入。
+- 之后是 Agent 历史。
 
 ## Phase 4 — v0.4：行为原语与数值工具
 
