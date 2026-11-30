@@ -47,7 +47,7 @@
 
 - **焦点与按键**（已完成）：漫游焦点与网格焦点升级、空间方向移动、保持焦点与统一播报。
 - **选择与直接操作**：选择升级、框选与单元格范围；拖放拆分为拖拽、拖拽预览与自动滚动，并补齐排序、树排序与跨列表移动；移动、缩放、滑动操作、长按与区域等直接操作。
-- **列表与动效**：列表、虚拟化、贴底滚动、滚轮选择器、行内编辑与树数据（已完成：`Listbox`、`Virtualizer`、`StickToBottom`、`ScrollPicker`、`InlineEdit`、`TreeCollection` 与勾选策略）；面板、出现与消失、速度追踪、弹簧与橡皮筋等动效与手势工具。
+- **列表与动效**：列表、虚拟化、贴底滚动、滚轮选择器、行内编辑与树数据（已完成：`Listbox`、`Virtualizer`、`StickToBottom`、`ScrollPicker`、`InlineEdit`、`TreeCollection` 与勾选策略）；面板、出现与消失、速度追踪、弹簧与橡皮筋等动效与手势工具（已完成：`Panel`、`Presence`、`VelocityTracker`、`ProjectDistance`、`SolveSpring`、`RubberBand`、`SectorOf`）。
 - **平台与偏好**：偏好与配色方案、指针类型、键盘遮挡、视口、画布连接与撤销栈。
 - **值工具**：数字与文本（已完成：`value/number` 的区间形状、按键步进、拖动吸附与缓动、对数刻度和按语言格式化与解析，`value/text` 的模糊打分、匹配区间与高亮分段）、日期、颜色与图像的解析、格式化与计算。
 

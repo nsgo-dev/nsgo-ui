@@ -35,7 +35,10 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Long lists, logs that follow new lines, wheel pickers, text edited in place | `behavior.NewVirtualizer`, `NewStickToBottom`, `NewScrollPicker`, `NewInlineEdit` (below) |
 | Tree rows, levels and positions; checkboxes that cascade | `behavior.NewTreeCollection`, `TreeFromPaths`, `VisibleTreeRows`, `TreeCheckedStates` / `ToggleTreeChecked` (below) |
 | Reorder or nest items by pointer and keyboard | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`) |
-| Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`) |
+| Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`; `SwipeEvent.Projected` is where a release would coast) |
+| Panel that grows open and shrinks closed | `behavior.NewPanel` (`Bind` the panel view with a layout transition; `Height`/`Width` are 0 closed, measured while growing, auto open; `Settled(open)`, `Exited()`, `OnOpenChangeComplete`; `Trigger` gets the focus back); pair it with `DisclosureOptions.Shown: panel.Mounted` |
+| View that enters and exits with transitions | `behavior.NewPresence` (mount while `Mounted()`, `Bind` the view; `data-starting` / `data-ending` classes, `OnComplete`, `Done()` for spring-driven motion); no phases under reduced motion |
+| Fling, spring and edge math | `behavior.NewVelocityTracker` (`Add(at, p)`, `Velocity(now)`: 70 ms horizon, 0 after 40 ms still), `ProjectDistance(v, DecelerationNormal)`, `SolveSpring(response, damping, x, v).At(t)`, `RubberBand(past, size)`, `SectorOf(dx, dy, count, deadZone, start)` for radial picks |
 | Inherit a `field`'s label and states | automatic in `primitive.New`; `primitive.FieldOf(cx)` for hand-registered controls |
 | Take part in a `form` (submit, reset, validity, focus) | `primitive.RegisterState(comp, state, primitive.FormValue{Name: r.Name, Focus: ...})` after `NewState`; `Check` adds the control's own `ValidityKey`s; `primitive.RegisterValue` for a value without a `State` |
 | Submit the form on Enter in a text input | `in, enter := primitive.BindEnterSubmit(cx, in)`, then call `enter.Submit()` from `in.OnSubmit`: where Enter also blurs the input, a blocked submit gives the focus back to it |

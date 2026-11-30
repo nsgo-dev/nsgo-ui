@@ -1,0 +1,65 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
+)
+
+func TestPlaygroundMotionAndGestures(t *testing.T) {
+	app, _ := start(t)
+
+	// Notes: a step waits for the panel's transition, then it reports.
+	if app.Exists("id:notes-panel") {
+		t.Fatal("closed notes panel is shown")
+	}
+	app.Press("id:notes-toggle")
+	if !app.Exists("id:notes-panel") || app.Find("id:notes-status").Text != "opened" {
+		t.Fatalf("opened notes: shown=%v status=%q", app.Exists("id:notes-panel"), app.Find("id:notes-status").Text)
+	}
+	app.Press("id:notes-toggle")
+	if app.Exists("id:notes-panel") || app.Find("id:notes-status").Text != "closed" {
+		t.Fatalf("closed notes: shown=%v status=%q", app.Exists("id:notes-panel"), app.Find("id:notes-status").Text)
+	}
+
+	// Badge: it leaves once its exit ends and comes back.
+	app.Press("id:badge-toggle")
+	if app.Exists("id:badge") {
+		t.Fatal("badge stayed after its exit")
+	}
+	app.Press("id:badge-toggle")
+	if !app.Exists("id:badge") {
+		t.Fatal("badge did not come back")
+	}
+
+	// Fling: a fast drag commits with a projected landing; a short slow
+	// one snaps back.
+	f := app.Touch("id:fling-knob", core.Point{X: 30, Y: 18})
+	for x := core.Points(40); x <= 150; x += 10 {
+		f.Move(core.Point{X: x, Y: 18})
+	}
+	f.Lift()
+	if got := app.Find("id:fling-result").Text; !strings.HasPrefix(got, "flung right") {
+		t.Fatalf("fling result = %q", got)
+	}
+
+	// Dial: a drag up from the center picks the top sector, one to the
+	// lower left the fifth.
+	f = app.Touch("id:dial", core.Point{X: 60, Y: 60})
+	for y := core.Points(50); y >= 10; y -= 10 {
+		f.Move(core.Point{X: 60, Y: y})
+	}
+	f.Lift()
+	if got := app.Find("id:dial-pick").Text; got != "Copy" {
+		t.Fatalf("dial up picked %q", got)
+	}
+	f = app.Touch("id:dial", core.Point{X: 60, Y: 60})
+	for d := core.Points(10); d <= 40; d += 10 {
+		f.Move(core.Point{X: 60 - d, Y: 60 + d*0.6})
+	}
+	f.Lift()
+	if got := app.Find("id:dial-pick").Text; got != "Rename" {
+		t.Fatalf("dial lower left picked %q", got)
+	}
+}

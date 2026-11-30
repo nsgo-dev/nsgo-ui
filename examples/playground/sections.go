@@ -215,7 +215,7 @@ func disclosureSection(t theme, s *state) core.Node {
 	item := func(value, label string, disabled bool, body core.Node) core.Node {
 		v := core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
 			accordion.Trigger{View: core.View{TestID: "step-" + value, Label: label, Style: t.control(), Children: text(label)}},
-			accordion.Content{View: core.View{TestID: "step-" + value + "-content", Style: core.Style{Padding: core.Symmetric(4, 2)}, Children: []core.Node{body}}},
+			accordion.Content{View: core.View{TestID: "step-" + value + "-content", Style: core.Style{Padding: core.Symmetric(4, 2), Transition: grow}, Children: []core.Node{body}}},
 		}}
 		if disabled {
 			v.Disabled = always
@@ -229,7 +229,7 @@ func disclosureSection(t theme, s *state) core.Node {
 			title("Disclosure"),
 			labelled(t, "Collapsible (collapsible)", collapsible.Root{View: core.View{Style: core.Style{Gap: 8}, Children: []core.Node{
 				collapsible.Trigger{View: core.View{TestID: "advanced", Label: "Advanced", Style: t.control(), Children: text("Advanced ▸")}},
-				collapsible.Content{View: core.View{TestID: "advanced-content", Children: []core.Node{
+				collapsible.Content{View: core.View{TestID: "advanced-content", Style: core.Style{Transition: grow}, Children: []core.Node{
 					labelled(t, "Webhook URL", nsgoui.Input{Label: "Webhook URL", TestID: "webhook", Value: s.webhook.Get, OnChange: s.webhook.Set}),
 				}}},
 			}}}),
