@@ -172,6 +172,9 @@ type Agent[K comparable] struct {
 	Set    func(keys []K) error
 	Toggle func(k K) error
 	Clear  func() error
+	// Custom, when set, takes the text of a single setValue naming no
+	// option, as a combobox taking custom values does.
+	Custom func(text string) error
 	// State, when set, adds to the component's state.
 	State func() map[string]any
 }
@@ -210,6 +213,12 @@ func (s *Set[K]) Register(c *primitive.Component, a Agent[K]) {
 		}
 		keys, err := s.resolve(a, wants)
 		if err != nil {
+			if items, _ := a.Entries(); a.Custom != nil && len(wants) == 1 && primitive.FindItem(items, wants[0]) < 0 {
+				if err := a.Custom(wants[0]); err != nil {
+					return nil, err
+				}
+				return s.View(s.State.Peek()), nil
+			}
 			return nil, err
 		}
 		if err := a.Set(keys); err != nil {

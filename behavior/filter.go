@@ -144,3 +144,10 @@ func textMode(mode FilterMode) text.Mode {
 // FoldText returns s lowercased with diacritics removed ("Crème Brûlée" is
 // "creme brulee"), the form Filter compares; it is value/text's Fold.
 func FoldText(s string) string { return text.Fold(s) }
+
+// MatchRanges returns the parts of s the words of query match in mode,
+// for highlighting with value/text's MatchSegments; it is value/text's
+// MatchRanges.
+func MatchRanges(query, s string, mode FilterMode) []text.Range {
+	return text.MatchRanges(query, s, textMode(mode))
+}
