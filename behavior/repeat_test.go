@@ -274,6 +274,13 @@ func TestRepeatKeysHoldAndEscape(t *testing.T) {
 	if *steps != 7 {
 		t.Fatalf("accessibility press: steps=%d", *steps)
 	}
+
+	// After the keys, a finger still steps on its lift, once.
+	f := app.Touch("id:inc", core.Point{X: 40, Y: 20})
+	f.Lift()
+	if *steps != 8 {
+		t.Fatalf("tap after keys: steps=%d", *steps)
+	}
 }
 
 func TestRepeatPausesOffTheButton(t *testing.T) {
