@@ -169,6 +169,7 @@ func Root(cx *core.Scope) core.Node {
 					listsSection(t),
 					dragSection(t),
 					rangesSection(t),
+					manipulateSection(t),
 					safetySection(t, s),
 				},
 			},
