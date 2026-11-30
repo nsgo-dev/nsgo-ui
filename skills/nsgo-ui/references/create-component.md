@@ -52,6 +52,12 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | A value on two axes (a color's saturation and brightness) | `behavior.NewArea`: `BindSurface`, `BindThumb` placed at `a.ThumbAt()`; `X` / `Y` as `number.Range`, `OnChange` live and `OnCommit` at the end, `ValueText`; x follows the text direction, y grows upward; press reports `ReasonTrackPress` |
 | Ranges on tracks (bookings, a timeline) | `behavior.NewSpans[K]`: `BindTrack`, `BindSpan` (render `s.On(track)` at `s.Extent(span)`, moved by `s.Offset(key)`), `BindEdge`; `Min`, `Max`, `Step`, `MinSize`, `MaxSize`, `Overlap`, `Create`, `Size`; keys move, Shift resizes, Delete removes; `Update` / `Remove`; `behavior.StackSpans` lays overlapping spans side by side, `behavior.IsSpanFree` checks a booking |
 | Try an option before choosing it (themes, fonts) | `behavior.NewPreview[K]`: `Bind` each option, `BindSurface` for press and slide, show `p.Current()`; hover, arrows and a slide preview, a press or Enter chooses (`OnChoose`), Escape and the focus leaving clear |
+| A choice kept between runs and followed by every window (density, a sidebar) | `primitive.NewPreference[T]`: `Values`, `Default`, `Key` (an entry of `cx.Storage()`, as JSON), `OnValueChange(next, *Details)` cancelable; `Get`, `Set(v, reason)` (`ReasonImperative` by default), `Change` as a control's `OnValueChange`, `Reset`, `Stored`, `SaveErr`; restores with `ReasonRestore`, follows other windows with `primitive.ReasonStorageSync` |
+| Light, dark or the system's | `primitive.NewColorScheme`: a `Preference` of `ColorSchemeSystem` / `Light` / `Dark` with `System()`, `Resolved()`, `Dark()`, `OnSystemChange`; `Apply` shows the whole app in the choice (`Scope.SetAppearance`) |
+| Finger or mouse, the software keyboard | `behavior.PointerKindOf(cx)` (`Pointer`, `Hover`, `Fine`, `Touch`), `behavior.KeyboardInset(cx)` / `KeyboardOpen`, all tracked; `behavior.NewAvoidKeyboard` (`Bind`, `Lift`, `Gap`) lifts a bar the keyboard would cover |
+| A canvas that pans and zooms | `behavior.NewViewport`: `Bind` the frame, `vp.Place(rect)` each node, `BindNode` to reveal it on focus; wheel pans, Control or Command with it and a pinch zoom, a drag on empty space pans and coasts, `+` `−` `0` and the arrows on the focused frame; `Fit`, `Reveal`, `ZoomBy`, `ZoomTo`, `ZoomAt`, `PanBy`, `Set`, `ToCanvas`, `ToScreen`, `Visible`, `Rect`; `MinZoom` / `MaxZoom` (0.1 and 4), `Message` (`ZoomMessage`); reasons `ReasonWheel`, `ReasonDrag`, `ReasonPinch`, `ReasonZoomKey`, `ReasonKeyboard`, `ReasonFocus` |
+| Connect ports by pointer or keyboard | `behavior.NewConnect[K]`: `BindPort`, `Keys()`, `Draft()` for the line, `Role(port)`; `Connect(from, to, reason)`, `CanConnect`, `Radius` (28 screen points), `Point` (to canvas units), `Label`, `Message` (`DefaultConnectMessage`); `Start` / `Target` / `Commit` / `Cancel` from a key or an agent |
+| Undo and redo inside one component | `behavior.NewUndoStack[T]`: `Record(state, label)` after each committed change, `RecordGroup` merges within `MergeWithin`; `Undo`, `Redo`, `OnRestore(state, ReasonUndo or ReasonRedo)`, `CanUndo`, `UndoLabel`, `Keys()` for Mod+Z and Mod+Shift+Z (Control+Y off Apple platforms) |
 | Panel that grows open and shrinks closed | `behavior.NewPanel` (`Bind` the panel view with a layout transition; `Height`/`Width` are 0 closed, measured while growing, auto open; `Settled(open)`, `Exited()`, `OnOpenChangeComplete`; `Trigger` gets the focus back); pair it with `DisclosureOptions.Shown: panel.Mounted` |
 | View that enters and exits with transitions | `behavior.NewPresence` (mount while `Mounted()`, `Bind` the view; `data-starting` / `data-ending` classes, `OnComplete`, `Done()` for spring-driven motion); no phases under reduced motion |
 | Fling, spring and edge math | `behavior.NewVelocityTracker` (`Add(at, p)`, `Velocity(now)`: 70 ms horizon, 0 after 40 ms still), `ProjectDistance(v, DecelerationNormal)`, `SolveSpring(response, damping, x, v).At(t)`, `RubberBand(past, size)`, `SectorOf(dx, dy, count, deadZone, start)` for radial picks |
@@ -353,6 +359,111 @@ func Confirm(cx *core.Scope, remove func()) core.Node {
 ```
 
 Register a component for agents next to these behaviors, as `Reorder` does: expose the value with `comp.SetState`, emit each `OnChange` with `primitive.NewDetails(cx, change.Reason)`, and act through the imperative calls (`MoveTo`, `ResizeBy`, `Show`, `Area.Set`, `Spans.Update`, `Preview.Choose`). Wrap bound views with `primitive.TrackInput` so the changes report their device.
+
+## Preferences, the platform and canvases
+
+A `primitive.Preference` is a choice the app keeps in its storage under `Key`: it starts from the stored choice (`ReasonRestore`), keeps a new one as it changes, and follows another window, or another graph sharing the store, that changes the entry (`primitive.ReasonStorageSync`). A stored value outside `Values` reads as `Default`; a full storage keeps the choice for the run and reports `SaveErr`. Bind a control to it with `Get` and `Change`:
+
+```go
+// Density is a radio group bound to a preference the app keeps: every
+// window's picker shows the same choice, and the next run starts with it.
+func Density(cx *core.Scope) core.Node {
+	p := primitive.NewPreference(cx, primitive.PreferenceOptions[string]{
+		Values:  []string{"comfortable", "compact"},
+		Default: "comfortable",
+		Key:     "density", // the entry of cx.Storage() that keeps it
+	})
+	return radiogroup.Root{
+		Value:         p.Get,
+		OnValueChange: p.Change, // a canceled change keeps the radio
+		View: core.View{Label: "Density", Children: []core.Node{
+			radiogroup.Item{Value: "comfortable", View: core.View{Label: "Comfortable", TestID: "comfortable",
+				Children: []core.Node{core.Text{Content: "Comfortable"}}}},
+			radiogroup.Item{Value: "compact", View: core.View{Label: "Compact", TestID: "compact",
+				Children: []core.Node{core.Text{Content: "Compact"}}}},
+		}},
+	}
+}
+```
+
+`primitive.ColorScheme` is the same for System, Light and Dark: `Resolved` is the scheme to show, and `Apply` makes the whole app, the platform's title bars and menus too, show it. While a choice forces the appearance the platform hides its own, so `System` keeps the last one seen.
+
+`behavior.PointerKindOf` says whether people point with a mouse (`Hover`) or a finger, for behavior such as opening on a tap where nothing hovers; `KeyboardInset` is how much of the window the software keyboard covers. `AvoidKeyboard` keeps a view above it:
+
+```go
+// StatusBar stays above the software keyboard: it rises by as much of it
+// as the keyboard covers.
+func StatusBar(cx *core.Scope) core.Node {
+	lift := behavior.NewAvoidKeyboard(cx, behavior.AvoidKeyboardOptions{Gap: 8})
+	return lift.Bind(core.View{TestID: "status", Children: []core.Node{
+		core.Text{ContentFunc: func() string {
+			if behavior.PointerKindOf(cx).Hover {
+				return "Hover a row to preview it"
+			}
+			return "Tap a row to preview it"
+		}},
+	}})
+}
+```
+
+A canvas puts a `Viewport` on its frame and lays its nodes out in frame points with `Place`, so presses, focus and the agent bridge see them where they show; `ToCanvas` turns a press back into canvas units. Give `MoveItems` the viewport's `Zoom` as its `Scale`. `Connect` draws connections between ports and `UndoStack` keeps snapshots to undo them:
+
+```go
+// Flow is a canvas that pans and zooms, whose nodes' outputs connect to
+// other nodes' inputs and whose connections undo.
+func Flow(cx *core.Scope, nodes []node) core.Node {
+	edges := core.NewSignalFunc(cx, []string{}, slices.Equal[[]string])
+	vp := behavior.NewViewport(cx, behavior.ViewportOptions{})
+	undo := behavior.NewUndoStack(cx, behavior.UndoOptions[[]string]{
+		Initial:   []string{},
+		OnRestore: func(s []string, _ behavior.Reason) { edges.Set(s) },
+	})
+	conn := behavior.NewConnect(cx, behavior.ConnectOptions[string]{
+		CanConnect: func(from, to string) bool {
+			return strings.HasSuffix(from, ":out") && strings.HasSuffix(to, ":in") &&
+				strings.Split(from, ":")[0] != strings.Split(to, ":")[0]
+		},
+		Connect: func(from, to string, _ behavior.Reason) bool {
+			next := append(slices.Clone(edges.GetUntracked()), from+">"+to)
+			edges.Set(next)
+			undo.Record(next, "Connect "+from+" to "+to)
+			return true
+		},
+	})
+	children := []core.Node{conn.Keys(), undo.Keys()}
+	for _, n := range nodes {
+		// The node: placed by the viewport, brought into view as it takes
+		// the focus, and C starts a connection from its output.
+		children = append(children, vp.BindNode(core.View{
+			Label: n.key, TestID: n.key, Role: core.RoleButton, Focusable: func() bool { return true },
+			StyleFunc: func() core.Style { return vp.Place(n.rect) },
+			OnKeyDown: func(ev core.KeyEvent) bool { return ev.Key == "c" && conn.Start(n.key+":out") },
+		}, func() core.Bounds { return n.rect }))
+		// Its ports, at the middle of its left and right edges.
+		for _, side := range []string{"in", "out"} {
+			children = append(children, conn.BindPort(core.View{
+				TestID: n.key + ":" + side, NoFocus: true,
+				StyleFunc: func() core.Style {
+					r := vp.Rect(n.rect)
+					x := r.Origin.X
+					if side == "out" {
+						x += r.Size.Width
+					}
+					return core.Style{Position: core.Absolute, Left: core.Pt(x - 6), Top: core.Pt(r.Origin.Y + r.Size.Height/2 - 6),
+						Width: core.Pt(12), Height: core.Pt(12)}
+				},
+			}, n.key+":"+side))
+		}
+	}
+	return vp.Bind(core.View{
+		Label: "Flow", TestID: "flow",
+		Style:    core.Style{Width: core.Pt(360), Height: core.Pt(240), Overflow: core.Hidden},
+		Children: children,
+	})
+}
+```
+
+The arrows pick a port by where it shows, Enter or Space connects, Escape or Tab drops the connection, and each step is announced; give `Label` readable port names, and describe a node's connections in its label, as lines say nothing to a screen reader. Register a component for agents as for direct manipulation: expose the zoom and the edges, emit `OnCommit` and each connection, and act through `Fit`, `ZoomTo`, `Start` + `Target` + `Commit`, `Undo` and `Redo`.
 
 ## A container agents can reveal
 
