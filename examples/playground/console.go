@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -14,24 +15,29 @@ import (
 	"github.com/oneo-me/nsgo-ui/behavior"
 )
 
-// pendingConfirm is an Act refused for a person's approval, with the steps
-// to run again once they approve.
-type pendingConfirm struct {
+// approval is a step waiting for a person in the approval banner: Allow
+// waits on answer while the banner shows the step.
+type approval struct {
 	action agent.Action
-	label  string
-	steps  []agent.Step
+	answer chan bool
 }
 
 // console is the in-process Agent Console: it drives the workspace through
 // the agent.Bridge the way an agent connected over MCP would.
 type console struct {
-	cx     *core.Scope
+	cx *core.Scope
+	// bridge runs the console's steps with Act and serves MCP: its Allow
+	// answers on the graph goroutine, so it refuses confirmed steps.
 	bridge *agent.Bridge
+	// prompting shares bridge's components but asks a person: its Allow
+	// waits for the approval banner, so it runs steps with ActAsync.
+	prompting *agent.Bridge
+	// changes records every change, so an agent's can be undone.
+	changes *agent.History
+	// staged holds the values the stage scenario tried, until reverted.
+	staged *agent.Staged
 
-	approving   bool
-	activeLabel string
-	activeSteps []agent.Step
-	pending     *core.Signal[*pendingConfirm]
+	pending *core.Signal[*approval]
 
 	status, snapshot, result *core.Signal[string]
 	events                   *core.Signal[[]string]
@@ -42,7 +48,7 @@ type console struct {
 func newConsole(cx *core.Scope) *console {
 	c := &console{
 		cx:       cx,
-		pending:  core.NewSignal[*pendingConfirm](cx, nil),
+		pending:  core.NewSignal[*approval](cx, nil),
 		status:   core.NewSignal(cx, "Ready"),
 		snapshot: core.NewSignal(cx, ""),
 		result:   core.NewSignal(cx, ""),
@@ -57,21 +63,43 @@ func newConsole(cx *core.Scope) *console {
 		}}),
 	}
 	c.bridge = agent.New(cx, agent.Options{Allow: c.allow})
+	c.prompting = agent.New(cx, agent.Options{Allow: c.ask})
 	_ = c.bridge.RegisterMCP(cx)
 	c.bridge.Observe(c.observe)
+	c.changes = agent.NewHistory(c.bridge, agent.HistoryOptions{})
 	cx.Post(c.refreshSnapshot)
 	return c
 }
 
-// allow approves actions without a confirmation message, and confirmed ones
-// only while running steps a person approved; otherwise it keeps the steps
-// for the approval banner.
+// allow approves steps without a confirmation message; it runs on the
+// graph goroutine, where no person can answer, so it refuses the others.
 func (c *console) allow(_ context.Context, act agent.Action) (bool, error) {
-	if act.Confirm == "" || c.approving {
+	if act.Confirm != "" {
+		return false, errors.New("needs a person: use the approval prompt")
+	}
+	return true, nil
+}
+
+// ask approves steps without a confirmation message and, for the others,
+// shows the approval banner and waits for the person's answer. It runs on a
+// goroutine of ActAsync's, so it reaches the graph through Post.
+func (c *console) ask(ctx context.Context, act agent.Action) (bool, error) {
+	if act.Confirm == "" {
 		return true, nil
 	}
-	c.pending.Set(&pendingConfirm{action: act, label: c.activeLabel, steps: slices.Clone(c.activeSteps)})
-	return false, nil
+	a := &approval{action: act, answer: make(chan bool, 1)}
+	c.cx.Post(func() { c.pending.Set(a) })
+	defer c.cx.Post(func() {
+		if c.pending.GetUntracked() == a {
+			c.pending.Set(nil)
+		}
+	})
+	select {
+	case ok := <-a.answer:
+		return ok, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 }
 
 func (c *console) observe(ch agent.Change) {
@@ -100,9 +128,7 @@ func (c *console) refreshSnapshot() { c.snapshot.Set(pretty(c.bridge.Snapshot())
 
 // act runs steps through the bridge and reports the result.
 func (c *console) act(label string, steps []agent.Step) agent.ActResult {
-	c.activeLabel, c.activeSteps = label, steps
 	res := c.bridge.Act(context.Background(), steps)
-	c.activeLabel, c.activeSteps = "", nil
 	switch {
 	case res.OK:
 		c.status.Set(fmt.Sprintf("%s: ok (%d changes)", label, len(res.Changes)))
@@ -114,11 +140,12 @@ func (c *console) act(label string, steps []agent.Step) agent.ActResult {
 	return res
 }
 
-// actAsync is act for steps whose actions finish later: it waits for each
-// before the next and reports the result once the last finishes.
+// actAsync is act for steps whose actions finish later, or that wait for a
+// person's approval: it waits for each before the next and reports the
+// result once the last finishes.
 func (c *console) actAsync(label string, steps []agent.Step) {
 	c.status.Set(label + ": running…")
-	c.bridge.ActAsync(context.Background(), steps, func(res agent.ActResult) {
+	c.prompting.ActAsync(context.Background(), steps, func(res agent.ActResult) {
 		switch {
 		case res.OK:
 			c.status.Set(fmt.Sprintf("%s: ok (%d changes)", label, len(res.Changes)))
@@ -141,23 +168,54 @@ func (c *console) query(q agent.QueryParams) {
 	c.result.Set(pretty(res))
 }
 
-func (c *console) approve() {
-	p := c.pending.GetUntracked()
-	if p == nil {
+// answer gives the person's answer to the step waiting in the banner.
+func (c *console) answer(ok bool) {
+	a := c.pending.GetUntracked()
+	if a == nil {
 		return
 	}
 	c.pending.Set(nil)
-	c.approving = true
-	c.act(p.label+" (approved)", p.steps)
-	c.approving = false
+	a.answer <- ok
 }
 
-func (c *console) deny() {
-	if c.pending.GetUntracked() == nil {
+// undoAgent puts back every change the agent made, keeping a person's.
+func (c *console) undoAgent() {
+	failed := c.changes.UndoSource(agent.SourceAgent)
+	reverted := 0
+	for _, e := range c.changes.Entries() {
+		if e.Reverted && e.Source == agent.SourceAgent.String() {
+			reverted++
+		}
+	}
+	c.status.Set(fmt.Sprintf("Undo agent changes: %d reverted, %d not restored", reverted, len(failed)))
+	c.result.Set(pretty(c.changes.Entries()))
+	c.cx.Post(c.refreshSnapshot)
+}
+
+// stage tries a plan on the real controls, to keep or revert.
+func (c *console) stage() {
+	if c.staged != nil {
+		c.staged.Revert(context.Background())
+	}
+	c.staged = agent.StageChanges(context.Background(), c.bridge, []agent.StageChange{
+		{Ref: "Visibility", Value: "Public"},
+		{Ref: "Rate limit", Value: 450},
+		{Ref: "Billing > Auto renew", Value: true},
+	})
+	c.status.Set(fmt.Sprintf("Stage changes: %d staged; Revert staged puts them back", len(c.staged.Applied)))
+	c.result.Set(pretty(c.staged.Applied))
+	c.cx.Post(c.refreshSnapshot)
+}
+
+func (c *console) revertStaged() {
+	if c.staged == nil {
+		c.status.Set("Revert staged: nothing staged")
 		return
 	}
-	c.pending.Set(nil)
-	c.status.Set("Confirmation denied by user")
+	failed := c.staged.Revert(context.Background())
+	c.status.Set(fmt.Sprintf("Revert staged: %d put back, %d not restored", len(c.staged.Applied)-len(failed), len(failed)))
+	c.staged = nil
+	c.cx.Post(c.refreshSnapshot)
 }
 
 // scenario is one Agent Console button.
@@ -252,8 +310,11 @@ func (c *console) scenarios() []scenario {
 		{"scenario-hidden", "Try hidden", ui.ButtonOutline, func() {
 			c.act("Try hidden", []agent.Step{{Ref: "Copy recovery code", Action: "press"}})
 		}},
+		{"scenario-undo", "Undo agent changes", ui.ButtonOutline, c.undoAgent},
+		{"scenario-stage", "Stage changes", ui.ButtonOutline, c.stage},
+		{"scenario-revert", "Revert staged", ui.ButtonOutline, c.revertStaged},
 		{"scenario-delete", "Delete project", ui.ButtonDanger, func() {
-			c.act("Delete project", []agent.Step{
+			c.actAsync("Delete project", []agent.Step{
 				{Ref: "Delete project", Action: "open"},
 				{Ref: "Delete project", Action: "confirm"},
 			})
@@ -375,17 +436,18 @@ func (c *console) banner(t theme) core.Node {
 		Children: []core.Node{
 			core.Text{Content: "Approval required", Style: ui.TypeTitle},
 			core.Text{
+				TestID: "confirm-message",
 				ContentFunc: func() string {
-					if p := c.pending.Get(); p != nil {
-						return p.action.Confirm
+					if a := c.pending.Get(); a != nil {
+						return fmt.Sprintf("The agent wants to %s %q: %s", a.action.Action, a.action.Label, a.action.Confirm)
 					}
 					return ""
 				},
 				Style: ui.TypeCaption,
 			},
 			hstack(8,
-				ui.Button{TestID: "confirm-approve", Text: "Approve", Variant: ui.ButtonDanger, Size: ui.SizeSmall, OnPress: c.approve},
-				ui.Button{TestID: "confirm-deny", Text: "Deny", Variant: ui.ButtonOutline, Size: ui.SizeSmall, OnPress: c.deny},
+				ui.Button{TestID: "confirm-approve", Text: "Approve", Variant: ui.ButtonDanger, Size: ui.SizeSmall, OnPress: func() { c.answer(true) }},
+				ui.Button{TestID: "confirm-deny", Text: "Deny", Variant: ui.ButtonOutline, Size: ui.SizeSmall, OnPress: func() { c.answer(false) }},
 			),
 		},
 	}

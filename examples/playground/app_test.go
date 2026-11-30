@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -375,19 +376,66 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 	app.Press("id:scenario-hidden")
 	expectStatus("Try hidden: not_found")
 
-	// Confirm: refused until a person approves, denied, then approved.
-	app.Press("id:scenario-delete")
-	expectStatus("needs_confirmation")
-	app.Press("id:confirm-deny")
-	expectStatus("denied")
-	if app.Exists("id:confirm-banner") || app.Find("id:delete-state").Text != "Project active" {
-		t.Fatal("deny should keep the project")
+	// Approval prompt: each step on the confirmed dialog waits in the
+	// banner for a person, who denies the first and then approves both.
+	waitFor := func(what string, cond func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for !cond() {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s; status %q", what, status())
+			}
+			time.Sleep(2 * time.Millisecond)
+			app.Settle()
+		}
+	}
+	prompt := func(action string) {
+		t.Helper()
+		waitFor("the approval banner", func() bool {
+			return app.Exists("id:confirm-message") && strings.Contains(app.Find("id:confirm-message").Text, action+` "Delete project"`)
+		})
+		if msg := app.Find("id:confirm-message").Text; !strings.Contains(msg, "Deletes the project") {
+			t.Fatalf("banner = %q", msg)
+		}
 	}
 	app.Press("id:scenario-delete")
+	prompt("open")
+	app.Press("id:confirm-deny")
+	waitFor("the refusal", func() bool { return strings.Contains(status(), "Delete project: refused") })
+	if app.Exists("id:confirm-banner") || app.Find("id:delete-state").Text != "Project active" || app.Exists("id:delete-dialog") {
+		t.Fatal("deny should keep the project and the dialog closed")
+	}
+	app.Press("id:scenario-delete")
+	prompt("open")
 	app.Press("id:confirm-approve")
-	expectStatus("Delete project (approved): ok")
+	prompt("confirm")
+	app.Press("id:confirm-approve")
+	waitFor("the approved delete", func() bool { return strings.Contains(status(), "Delete project: ok") })
 	if app.Exists("id:confirm-banner") || app.Find("id:delete-state").Text != "Project deleted" || app.Exists("id:delete-dialog") {
 		t.Fatalf("approval should delete the project and close the dialog; status %q", status())
+	}
+
+	// Undo by source: the agent's changes go back, a person's stay.
+	app.Type("id:project-name", "!")
+	app.Press("id:scenario-undo")
+	expectStatus("Undo agent changes:")
+	if got := app.Find("id:project-name").Text; got != "Atlas!" {
+		t.Fatalf("a person's edit should stay: project name %q", got)
+	}
+	if app.Find("id:billing-renew").Props.Checked || app.Find("id:priority-high").Props.Selected {
+		t.Fatal("the agent's switch and priority should be back")
+	}
+
+	// Staged changes: tried on the real controls, then reverted.
+	app.Press("id:scenario-stage")
+	expectStatus("Stage changes: 3 staged")
+	if !app.Find("id:billing-renew").Props.Checked {
+		t.Fatal("staged switch should be on")
+	}
+	app.Press("id:scenario-revert")
+	expectStatus("Revert staged: 3 put back, 0 not restored")
+	if app.Find("id:billing-renew").Props.Checked {
+		t.Fatal("reverted switch should be off")
 	}
 
 	// Commands go through the same bridge.
