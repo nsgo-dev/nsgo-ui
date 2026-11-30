@@ -9,6 +9,7 @@ import (
 	"github.com/oneo-me/nsgo-ui/accordion"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/alertdialog"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/collapsible"
 	"github.com/oneo-me/nsgo-ui/combobox"
 	"github.com/oneo-me/nsgo-ui/dialog"
@@ -341,7 +342,7 @@ func overlaySection(t theme, s *state) core.Node {
 					Label: "Filters",
 					Children: []core.Node{
 						popover.Trigger{View: core.View{TestID: "filters", Style: t.control(), Children: text("Filters (popover)")}},
-						popover.Content{Placement: core.PlaceBottom, Offset: 6, View: core.View{TestID: "filters-panel", Style: t.panel().Merge(core.Style{Width: core.Pt(240)}), Children: []core.Node{
+						popover.Content{Side: behavior.SideBottom, SideOffset: 6, View: core.View{TestID: "filters-panel", Style: t.panel().Merge(core.Style{Width: core.Pt(240)}), Children: []core.Node{
 							core.View{
 								Style: core.Style{Direction: core.Row, JustifyContent: core.JustifySpaceBetween, AlignItems: core.AlignCenter},
 								Children: []core.Node{
@@ -358,7 +359,7 @@ func overlaySection(t theme, s *state) core.Node {
 					OnSelect: func(v string, _ *primitive.Details) { s.lastAction.Set(v) },
 					Children: []core.Node{
 						menu.Trigger{View: core.View{TestID: "actions", Style: t.control(), Children: text("Actions ▾ (menu)")}},
-						menu.Content{Placement: core.PlaceBottom, Offset: 6, View: core.View{TestID: "actions-menu", Style: t.list().Merge(core.Style{Width: core.Pt(200)}), Children: []core.Node{
+						menu.Content{Side: behavior.SideBottom, Align: core.AlignStart, SideOffset: 6, View: core.View{TestID: "actions-menu", Style: t.list().Merge(core.Style{Width: core.Pt(200)}), Children: []core.Node{
 							menuItem("duplicate", "Duplicate", false),
 							menuItem("archive", "Archive", false),
 							menu.Separator{View: core.View{Style: core.Style{Height: core.Pt(1), Background: t.Border(), Margin: core.Symmetric(4, 0)}}},

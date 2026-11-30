@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/command"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/dialog"
@@ -92,7 +93,7 @@ func Feedback(cx *core.Scope) core.Node {
 			tooltip.Trigger{View: core.View{Children: []core.Node{
 				nsgoui.Button{TestID: "copy", Label: "Copy URL", Text: "Copy URL", OnPress: func() {}},
 			}}},
-			tooltip.Content{Placement: core.PlaceTop, View: core.View{TestID: "copy-tip", Children: text("Copies the deploy URL")}},
+			tooltip.Content{Side: behavior.SideTop, SideOffset: 4, View: core.View{TestID: "copy-tip", Children: text("Copies the deploy URL")}},
 		}},
 		drawer.Root{Label: "Environment", Children: []core.Node{
 			drawer.Trigger{View: core.View{TestID: "environment", Children: text("Environment")}},

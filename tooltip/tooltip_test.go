@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/dialog"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -267,5 +268,37 @@ func TestTooltipBeforeDialogKeepsItsFocusTrap(t *testing.T) {
 	contract.CheckPattern(t, h.app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:trigger", Content: "id:panel"})
 	if h.shown("bold-tip") {
 		t.Fatal("the tooltip stayed open")
+	}
+}
+
+func TestTooltipArrowSideAndComplete(t *testing.T) {
+	var complete []bool
+	var st primitive.PopupState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{Style: core.Style{Width: core.Pt(400), Height: core.Pt(300), Padding: core.Edges{Top: 100, Left: 100}}, Children: []core.Node{
+			tooltip.Root{Label: "Tip", OnOpenChangeComplete: func(open bool) { complete = append(complete, open) }, Children: []core.Node{
+				tooltip.Trigger{View: core.View{TestID: "t", Style: core.Style{Width: core.Pt(40), Height: core.Pt(20)}, Children: text("T")}},
+				tooltip.Content{SideOffset: 6, View: core.View{TestID: "tip", Style: core.Style{Width: core.Pt(60), Height: core.Pt(20)}, Children: []core.Node{
+					core.Dynamic(func(cx *core.Scope) core.Node { st = tooltip.StateOf(cx); return nil }),
+					tooltip.Arrow{View: core.View{TestID: "arrow", Style: core.Style{Width: core.Pt(8), Height: core.Pt(4)}}},
+				}}},
+			}},
+		}}
+	}, contract.Desktop)
+	app.Focus("id:t")
+	if !app.Exists("id:tip") {
+		t.Fatal("focus did not open the tooltip")
+	}
+	pos := st.Position()
+	if pos.Side != behavior.SideTop || pos.ArrowOffset != 26 || pos.ArrowClamped {
+		t.Fatalf("position = %+v", pos)
+	}
+	tip, arrow := app.Find("id:tip").Bounds(), app.Find("id:arrow").Bounds()
+	if arrow.Origin.Y != tip.Origin.Y+tip.Size.Height || arrow.Origin.X != tip.Origin.X+26 {
+		t.Fatalf("arrow %+v under tip %+v", arrow, tip)
+	}
+	app.Key("escape")
+	if !slices.Equal(complete, []bool{true, false}) {
+		t.Fatalf("OnOpenChangeComplete = %v", complete)
 	}
 }

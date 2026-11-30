@@ -28,14 +28,14 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `toolbar` | `Root` > `Item` | `Orientation` | its label becomes a section; an `Item` with `OnPress` is a `button` |
 | `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool` | `open` / `setOpen`, `open`, `close`, `toggle` |
 | `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
-| `dialog` | `Root` > `Trigger`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `InitialFocus` | overlay; `pending`, `error` of a slow `Close` |
-| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog`, plus `Confirm string` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel` or `Action` |
+| `dialog` | `Root` > `Trigger{Payload, Shortcut}`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `Modal` (modal by default, `ModalityTrapFocus`, `ModalityNone`), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `CloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay; `pending`, `error` of a slow `Close` |
+| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog` without `Modal` and the outside and backdrop options, plus `Confirm string` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel` or `Action` |
 | `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog`, plus `NoCloseOnSwipe` | as `dialog` |
-| `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Placement}` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
-| `hovercard` | `Root` > `Trigger`, `Content{Placement}` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
+| `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`, `OnOpenChangeComplete`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
+| `hovercard` | `Root` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
 | `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action`, `pending`, `error` / `act`, `dismiss` |
-| `popover` | `Root` > `Trigger`, `Content{Placement}` > `Close` | `Open`/`DefaultOpen`, `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
-| `menu` | `Root` > `Trigger`, `Content` > `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap` | overlay, items plus `activate` (value or label) |
+| `popover` | `Root` > `Trigger{Payload, Shortcut}`, `Content{Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor, ArrowPadding, Presentation}` > `Arrow`, `Close` | `Open`/`DefaultOpen`, `Modal` (none by default), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay |
+| `menu` | `Root` > `Trigger{Payload, Shortcut}`, `Content{...as popover}` > `Arrow`, `Item{Value, OnSelect}`, `Separator`, `Group` | `Open`/`DefaultOpen`, `OnSelect`, `NoWrap`, `Modal`, `Dismissible`/`OnDismissAttempt`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay, items plus `activate` (value or label) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` | `Value`/`DefaultValue []K`, `Multiple`, `Loop`, `Format` | `value`, items / `setValue`, `toggle`, `clear` |
 | `combobox` | `Root[K]{Items}` > `Input`, `Trigger`, `Content` > `Empty`, `List[K]{Row}` > `Option[K]` | `Value []K`, `InputValue`, `Open`, `Multiple`, `Filter`, `AutoHighlight` | `value`, `inputValue`, `open`, items / `setValue`, `toggle`, `clear` |
 | `tree` | `Root[K]` > `Item[K]{Value}` > `Toggle`, `Group` > `Item[K]` ... | `Value`/`DefaultValue []K`, `Multiple`, `Expanded`/`DefaultExpanded []K`, `OnMove`, `Scroll`, `Format` | `value`, `expanded`, items / `setValue`, `toggle`, `clear`, `expand`, `collapse`, `move` (with `OnMove`) |
@@ -132,7 +132,7 @@ func Pickers(cx *core.Scope) core.Node {
 			OnSelect: func(v string, _ *primitive.Details) { lastAction.Set(v) },
 			Children: []core.Node{
 				menu.Trigger{View: core.View{TestID: "actions", Children: text("Actions ▾")}},
-				menu.Content{Placement: core.PlaceBottom, View: core.View{TestID: "actions-menu", Children: []core.Node{
+				menu.Content{Side: behavior.SideBottom, Align: core.AlignStart, View: core.View{TestID: "actions-menu", Children: []core.Node{
 					menu.Item{Value: "duplicate", View: core.View{TestID: "duplicate", Label: "Duplicate", Children: text("Duplicate")}},
 					menu.Separator{},
 					menu.Item{Value: "archive", View: core.View{TestID: "archive", Label: "Archive", Children: text("Archive")}},
@@ -195,6 +195,62 @@ func Files(cx *core.Scope, deleted *[]string) core.Node {
 				}
 			})
 		}},
+	}}
+}
+```
+
+## Popup options
+
+Every overlay shares one kernel, so the same options mean the same thing on each:
+
+- **Modality** (`Modal`): `behavior.ModalityModal` makes the page inert — an invisible layer takes its presses, wheel and touches unless a `Backdrop` is mounted, and a press on it is a backdrop press — and keeps the focus inside; `ModalityTrapFocus` only keeps Tab inside, a press outside still closing; `ModalityNone` leaves the page usable. Dialogs, alert dialogs and drawers are modal by default, popovers and menus not.
+- **Dismissal:** `Dismissible: func() bool` returning false refuses Escape, back, outside and backdrop presses and swipes, each reported to `OnDismissAttempt(reason)`; `Close` parts, triggers, the `Controller` and agents still close. A non-modal dialog closes on a press outside only with `CloseOnOutsidePress`.
+- **Focus:** `InitialFocus` and `FinalFocus` return the Ref to focus as it opens and closes; a nil Ref leaves the focus where it is. Opened by a touch, a dialog or popover focuses its panel instead, so no software keyboard comes up.
+- **Placement** (`popover`, `menu`, `tooltip`, `hovercard` `Content`): `Side` (`SideTop`, `SideRight`, `SideBottom`, `SideLeft`, logical `SideStart`/`SideEnd`), `Align`, `SideOffset`, `AlignOffset` and `CollisionPadding`; the content flips to the opposite side when there is no room. `Anchor` places it against another Ref, `behavior.AnchorPoint(p)` or `behavior.AnchorRect(b)` instead of the trigger. The content closes for `ReasonAnchorHidden` once its anchor unmounts or leaves the window.
+- **Arrow:** an `Arrow` part inside the content lies outside its edge facing the anchor, kept `ArrowPadding` off the corners, and shows `data-clamped` when it cannot point at the anchor's center.
+- **Presentation** (`popover`, `menu`): `PresentSheet` lays the content along the window's bottom over an inert page, closed by a swipe down; `PresentAuto` does so on small touch screens.
+- **Nesting:** an overlay rendered inside another's content is its child: it closes with its parent, Escape closes the topmost only, and the parent shows `data-nested-open` while the child shows `data-nested`.
+- **Motion:** the panel shows `data-starting` on the frame it opens and `data-ending` while it closes; with a `transition-*`, `duration-*` or `animate-*` class (or `Style.Transition`) it stays shown until that transition ends, then `OnOpenChangeComplete(open)` runs.
+- **Triggers:** `Trigger.Shortcut` toggles the overlay on a key chord, focus returning where it was; `OnPayloadChange(payload, details)` runs before a trigger or the controller switches the payload and can cancel it.
+- **Parts' state:** `popover.StateOf(cx)` (and `dialog.StateOf`, `menu.StateOf`, ...) inside the Root returns a `primitive.PopupState`: `Phase()`, `Position()` (resolved `Side` and `Align`, `AvailableWidth`/`AvailableHeight`, `AnchorWidth`/`AnchorHeight`, `TransformOrigin`, `ArrowOffset`), `StackIndex()`, `Nested()`, `NestedOpen()` and `Sheet()`, all tracked. The panel also shows `data-side-*` and `data-align-*`.
+
+```go
+// Editor holds a filter popover with an arrow, a share menu that becomes a
+// sheet on phones, and a dialog that refuses to be dismissed while there
+// are unsaved changes and opens a confirm dialog nested in it.
+func Editor(cx *core.Scope, dirty func() bool, attempts *[]string) core.Node {
+	return core.View{Style: core.Style{Gap: 8, Width: core.Pt(400), Height: core.Pt(300)}, Children: []core.Node{
+		popover.Root{Label: "Filters", Modal: behavior.ModalityTrapFocus, Children: []core.Node{
+			popover.Trigger{Shortcut: "mod+f", View: core.View{TestID: "filters", Children: text("Filters")}},
+			popover.Content{Side: behavior.SideEnd, Align: core.AlignStart, SideOffset: 8, CollisionPadding: 8, ArrowPadding: 6,
+				View: core.View{TestID: "filters-panel", Class: "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0",
+					Children: []core.Node{
+						popover.Arrow{View: core.View{Class: "size-2 bg-white data-clamped:hidden"}},
+						popover.Close{View: core.View{Children: text("Done")}},
+					}}},
+		}},
+		menu.Root{Label: "Share", Children: []core.Node{
+			menu.Trigger{View: core.View{TestID: "share", Children: text("Share")}},
+			menu.Content{Presentation: behavior.PresentAuto, View: core.View{TestID: "share-menu", Children: []core.Node{
+				menu.Item{Value: "link", View: core.View{Label: "Copy link", Children: text("Copy link")}},
+			}}},
+		}},
+		dialog.Root{Label: "Edit", Dismissible: func() bool { return !dirty() },
+			OnDismissAttempt: func(r behavior.Reason) { *attempts = append(*attempts, r.String()) },
+			Children: []core.Node{
+				dialog.Trigger{View: core.View{TestID: "edit", Children: text("Edit")}},
+				dialog.Backdrop{},
+				// data-nested-open: dims the dialog while the confirm is open.
+				dialog.Content{View: core.View{TestID: "edit-panel", Class: "data-nested-open:opacity-50", Children: []core.Node{
+					dialog.Root{Label: "Discard changes", Children: []core.Node{
+						dialog.Trigger{View: core.View{TestID: "discard", Children: text("Discard…")}},
+						dialog.Content{View: core.View{TestID: "discard-panel", Children: []core.Node{
+							dialog.Close{View: core.View{TestID: "keep", Children: text("Keep editing")}},
+						}}},
+					}},
+					dialog.Close{View: core.View{TestID: "save", Children: text("Save")}},
+				}}},
+			}},
 	}}
 }
 ```

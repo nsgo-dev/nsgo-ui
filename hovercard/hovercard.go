@@ -61,6 +61,9 @@ type Root struct {
 	// after leaving before it closes, as behavior.HoverIntentOptions'.
 	OpenDelay  time.Duration
 	CloseDelay time.Duration
+	// OnOpenChangeComplete runs once the card has opened or closed and
+	// its Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
 	// Disabled keeps the card closed while it returns true.
 	Disabled              func() bool
 	NoCloseOnEscape       bool
@@ -81,6 +84,8 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		NoCloseOnEscape:       p.NoCloseOnEscape,
 		NoCloseOnOutsidePress: p.NoCloseOnOutsidePress,
 		OnDismiss:             func(behavior.Reason) { r.hover.Cancel() },
+		Transient:             true,
+		OnOpenChangeComplete:  p.OnOpenChangeComplete,
 	})
 	r.hover = behavior.NewHoverIntent(cx, behavior.HoverIntentOptions{
 		Open:         r.Open,
@@ -103,16 +108,30 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	return overlay.Hover(r.hover, r.Anchor(t.View))
 }
 
-// Content is the card, laid in an overlay beside the trigger; below it when
-// Placement is 0. It stays mounted, hidden, while the card is closed, and is
-// named by Root's Label unless its View has a label.
+// Content is the card, laid in an overlay beside the trigger; below it
+// unless Side says otherwise, flipped when there is no room. It stays
+// mounted, hidden, while the card is closed, and shown while it closes
+// until its transition ends; it is named by Root's Label unless its View
+// has a label. It shows the data states popover.Content does.
 type Content struct {
 	View core.View
-	// Placement, Align, Offset and Margin place the overlay against the
-	// trigger, as core.Overlay's do.
+	// Side, Align, SideOffset, AlignOffset, CollisionPadding and
+	// ArrowPadding are popover.Content's.
+	Side                                      behavior.Side
+	Align                                     core.Align
+	SideOffset, AlignOffset, CollisionPadding core.Points
+	ArrowPadding                              core.Points
+	// Placement, Offset and Margin are the former Side, SideOffset and
+	// CollisionPadding, used while those are zero.
 	Placement      core.Placement
-	Align          core.Align
 	Offset, Margin core.Points
+}
+
+func (c Content) placement() overlay.Placement {
+	return overlay.Placement{
+		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
+		CollisionPadding: c.CollisionPadding, ArrowPadding: c.ArrowPadding,
+	}.Or(c.Placement, c.Offset, c.Margin)
 }
 
 // Render implements core.Node.
@@ -122,13 +141,17 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.LabelFunc = r.Component().Label
 	}
-	return r.Layer(core.Overlay{
-		Anchor:        r.TriggerRef(),
-		AnchorContent: true,
-		Placement:     c.Placement,
-		Align:         c.Align,
-		Offset:        c.Offset,
-		Margin:        c.Margin,
-		Children:      []core.Node{r.hover.BindContent(r.Panel(cx, v, core.RoleGroup))},
-	})
+	p := c.placement()
+	p.Wrap = r.hover.BindContent
+	return r.Anchored(cx, p, v, core.RoleGroup)
 }
+
+// Arrow points from the Content at the trigger, as popover.Arrow does.
+type Arrow struct{ View core.View }
+
+// Render implements core.Node.
+func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
+
+// StateOf returns the state of the card cx renders in, which its parts'
+// views read to style themselves. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }

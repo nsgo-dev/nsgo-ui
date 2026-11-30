@@ -76,6 +76,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 
 ## Rules
 
+- A step (`Press`, `Key`, `Drag`) waits for the transitions it starts, so an animated overlay is already shown or hidden after it; `Post` a change and `Settle` to see its `data-starting` / `data-ending` phase, then `Advance` past the transition.
 - `CheckPattern` changes state, though overlays end closed. Order the checks, and press parts back (`app.Press("id:tab-general")`) when a later check needs them.
 - A slow action: keep its `done` and call it inside `app.Post`, then `app.Settle()`. `app.Advance(time.Second)` makes the pending announcement due, and `app.Announced` lists what was said. Wait on agents with `bridge.ActAsync`.
 - One `App` belongs to the test goroutine. Run several cases in a loop, not in `t.Run` subtests that share the app.

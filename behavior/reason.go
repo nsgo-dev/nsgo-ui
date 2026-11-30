@@ -81,6 +81,9 @@ const (
 	// ReasonImperative is a call through a component's API from outside it:
 	// a controller, an agent action.
 	ReasonImperative
+	// ReasonAnchorHidden is a popup closing because the element it is
+	// placed against was removed, hidden or scrolled out of the window.
+	ReasonAnchorHidden
 
 	reasonShared
 )
@@ -102,7 +105,7 @@ var (
 		"focus", "inputChange", "programmatic", "drag", "keyboard", "wheel",
 		"paste", "blur", "incrementPress", "decrementPress", "timeout",
 		"itemPress", "closePress", "focusOut", "listNavigation", "stepKey",
-		"back", "reset", "restore", "imperative",
+		"back", "reset", "restore", "imperative", "anchorHidden",
 	}
 )
 
@@ -135,11 +138,12 @@ func (r Reason) String() string {
 
 // IsDismissal reports whether reason closes something without the user
 // choosing anything in it: Escape, a press outside or on the backdrop, the
-// focus leaving, a close button, the back gesture, a swipe or a timeout.
+// focus leaving, a close button, the back gesture, a swipe, a timeout or
+// the anchor going away.
 func IsDismissal(reason Reason) bool {
 	switch reason {
 	case ReasonEscapeKey, ReasonOutsidePress, ReasonBackdropPress, ReasonFocusOut,
-		ReasonClosePress, ReasonBack, ReasonSwipe, ReasonTimeout:
+		ReasonClosePress, ReasonBack, ReasonSwipe, ReasonTimeout, ReasonAnchorHidden:
 		return true
 	}
 	return false

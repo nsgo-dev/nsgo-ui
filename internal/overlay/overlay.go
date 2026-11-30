@@ -7,7 +7,12 @@
 // An overlay's content stays mounted while it is closed, hidden with
 // DisplayNone, so the components inside it stay registered with agents:
 // Reveals can open the overlay for them and a menu's items are listed while
-// it is closed.
+// it is closed. A closing overlay stays shown in its "ending" motion phase
+// until its panel's exit transition ends.
+//
+// Overlays nest: one rendered inside another's content is its child, which
+// closes as its parent does, counts in the parent's NestedOpen and lies
+// above it in the layer stack, so Escape closes the topmost only.
 package overlay
 
 import (
@@ -16,6 +21,7 @@ import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
@@ -30,14 +36,42 @@ type Options struct {
 	Open         func() bool
 	DefaultOpen  bool
 	OnOpenChange func(open bool, details *primitive.Details)
-	// Modal makes the layer modal: it shields lower layers from outside
-	// presses, pauses their shortcuts and keeps focus inside the panel.
-	Modal                 bool
-	NoCloseOnEscape       bool
-	NoCloseOnOutsidePress bool
+	// Modality is the layer's: ModalityModal shields lower layers from
+	// outside presses, pauses their shortcuts, keeps focus inside the panel
+	// and covers the page with an inert layer unless a Backdrop is mounted;
+	// ModalityTrapFocus only keeps the focus inside. ModalityDefault is
+	// ModalityNone.
+	Modality behavior.Modality
+	// NoCloseOnEscape, NoCloseOnOutsidePress and NoCloseOnBackdropPress
+	// refuse those dismissals; a press on the inert layer is a backdrop
+	// press.
+	NoCloseOnEscape        bool
+	NoCloseOnOutsidePress  bool
+	NoCloseOnBackdropPress bool
+	// Dismissible, when it returns false, refuses every dismissal: Escape,
+	// back, outside and backdrop presses and swipes. Close parts, triggers,
+	// controllers and agents still close the overlay.
+	Dismissible func() bool
+	// OnDismissAttempt runs for each dismissal refused.
+	OnDismissAttempt func(reason behavior.Reason)
 	// InitialFocus returns the Ref focused as the overlay opens; nil
-	// focuses nothing.
-	InitialFocus func() *core.Ref
+	// focuses nothing, and so does a nil Ref it returns. Opened by touch,
+	// the overlay focuses its panel instead, so no software keyboard comes
+	// up, unless NoTouchPanelFocus.
+	InitialFocus      func() *core.Ref
+	NoTouchPanelFocus bool
+	// FinalFocus, when set, returns the Ref focused as the overlay closes
+	// in place of the trigger; a nil Ref leaves the focus where it is.
+	FinalFocus func() *core.Ref
+	// OnOpenChangeComplete runs once the overlay has opened or closed and
+	// its panel's transition has ended.
+	OnOpenChangeComplete func(open bool)
+	// OnPayloadChange runs before a trigger or the controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
+	// Transient leaves the overlay out of its parent's NestedOpen, as a
+	// tooltip; it still closes with its parent.
+	Transient bool
 	// Confirm requires human approval for agent actions when non-empty.
 	Confirm string
 	// OnDismiss runs after Escape or a press outside closed the overlay.
@@ -85,12 +119,58 @@ type Root struct {
 	// actions are the mounted Close parts' actions.
 	session int
 	actions []*primitive.Action
+
+	o        Options
+	modality behavior.Modality
+	// parent is the overlay this one is nested in; children the ones
+	// nested in it, nested how many of them are open and counted whether
+	// this one counts in its parent's.
+	parent   *Root
+	children []*Root
+	nested   *core.Signal[int]
+	counted  bool
+	// phase is the motion phase and shown whether the content is shown:
+	// open, or closing in MotionEnding. pending is set from opening until
+	// the enter transition ends.
+	phase   *core.Signal[behavior.MotionPhase]
+	shown   *core.Signal[bool]
+	pending bool
+	// reason is the one the overlay last asked to open or close for.
+	reason behavior.Reason
+	// touch is set while the overlay was opened by touch.
+	touch bool
+	// panelRef is the mounted panel's, arrow the Arrow part's.
+	panelRef *core.Ref
+	arrow    *core.Ref
+	// animated is set when the panel's style or classes give it a
+	// transition or an animation, whose end ends the motion phases.
+	animated bool
+	pos      *core.Signal[behavior.Position]
+	sheet    *core.Signal[bool]
+	// anchored is set once anchored content mounts, which closes for
+	// ReasonAnchorHidden as its anchor goes away.
+	anchored  bool
+	backdrops *core.Signal[int]
 }
+
+var parentKey = core.NewKey[*Root]("nsgo-ui/overlay.parent", nil)
+
+// stay is the focus target that leaves the focus where it is: it is never
+// mounted, so focusing it does nothing.
+var stay = new(core.Ref)
 
 // New creates a Root owned by cx and registers its agent component.
 func New(cx *core.Scope, o Options) *Root {
 	r := &Root{cx: cx, trigger: new(core.Ref), title: new(core.Ref), desc: new(core.Ref),
-		payload: core.NewSignalFunc[any](cx, nil, func(a, b any) bool { return false }), fwd: o.FocusableWhenDisabled}
+		payload: core.NewSignalFunc[any](cx, nil, func(a, b any) bool { return false }), fwd: o.FocusableWhenDisabled,
+		o: o, modality: o.Modality.Or(behavior.ModalityNone), parent: parentKey.Use(cx),
+		nested: core.NewSignal(cx, 0), phase: core.NewSignal(cx, behavior.MotionIdle),
+		pos: core.NewSignal(cx, behavior.Position{}), sheet: core.NewSignal(cx, false), backdrops: core.NewSignal(cx, 0)}
+	parentKey.Provide(cx, r)
+	if p := r.parent; p != nil {
+		p.children = append(p.children, r)
+		cx.Cleanup(func() { p.children = slices.DeleteFunc(p.children, func(c *Root) bool { return c == r }) })
+	}
 	r.mounted = r.trigger
 	r.anchor = core.NewSignal(cx, r.trigger)
 	r.state = primitive.NewState(cx, primitive.StateOptions[bool]{
@@ -102,6 +182,7 @@ func New(cx *core.Scope, o Options) *Root {
 				r.finish(d.Reason)
 				return
 			}
+			r.touch = d.Source == agent.SourceTouch && pressed(d.Reason)
 			r.session++
 			for _, a := range r.actions {
 				a.Clear()
@@ -115,18 +196,36 @@ func New(cx *core.Scope, o Options) *Root {
 			if open {
 				r.fromTrigger = reason == behavior.ReasonTriggerPress
 			}
+			r.reason = reason
 			r.state.Set(open, reason)
 		},
 	})
 	r.dismiss = behavior.NewDismiss(cx, behavior.DismissOptions{
-		Popup:                 r.popup,
-		Modal:                 o.Modal,
-		NoCloseOnEscape:       o.NoCloseOnEscape,
-		NoCloseOnOutsidePress: o.NoCloseOnOutsidePress,
-		InitialFocus:          o.InitialFocus,
-		ReturnFocus:           r.returnFocus,
-		OnDismiss:             o.OnDismiss,
+		Popup:           r.popup,
+		Modal:           r.modality == behavior.ModalityModal,
+		ContainFocus:    r.modality == behavior.ModalityTrapFocus,
+		NoCloseOnEscape: o.NoCloseOnEscape,
+		Allow: func(reason behavior.Reason) bool {
+			switch reason {
+			case behavior.ReasonOutsidePress:
+				return !o.NoCloseOnOutsidePress
+			case behavior.ReasonBackdropPress:
+				return !o.NoCloseOnBackdropPress
+			}
+			return true
+		},
+		Dismissible:      o.Dismissible,
+		OnDismissAttempt: o.OnDismissAttempt,
+		InitialFocus:     r.initialFocus,
+		ReturnFocus:      r.returnFocus,
+		OnDismiss:        o.OnDismiss,
 	})
+	// A sheet is modal whatever the overlay's modality.
+	cx.Effect(func() {
+		modal := r.modal()
+		r.dismiss.SetModal(modal, modal || r.modality == behavior.ModalityTrapFocus)
+	})
+	r.motion(cx)
 	cx.Effect(func() {
 		if r.state.Get() {
 			cx.Untrack(func() {
@@ -225,7 +324,9 @@ func (r *Root) Payload() any { return r.payload.Get() }
 // OpenWith opens the overlay with payload for ReasonImperative, calling done
 // once as it next closes.
 func (r *Root) OpenWith(payload any, done func(primitive.OpenResult)) error {
-	r.payload.Set(payload)
+	if !r.setPayload(payload, behavior.ReasonImperative) {
+		return primitive.ErrCanceled
+	}
 	if !r.state.Peek() {
 		if err := r.SetOpen(true, behavior.ReasonImperative); err != nil {
 			return err
@@ -288,6 +389,26 @@ func (r *Root) returnFocus() *core.Ref {
 		target = r.prev
 	}
 	r.fromTrigger, r.prev = false, nil
+	if r.o.FinalFocus != nil {
+		if ref := r.o.FinalFocus(); ref != nil {
+			return ref
+		}
+		return stay
+	}
+	return target
+}
+
+// initialFocus is what the overlay focuses as it opens: InitialFocus's
+// target, or the panel when a touch opened it so no software keyboard
+// comes up for an input.
+func (r *Root) initialFocus() *core.Ref {
+	if r.o.InitialFocus == nil {
+		return nil
+	}
+	target := r.o.InitialFocus()
+	if target != nil && r.touch && !r.o.NoTouchPanelFocus && r.panelRef != nil {
+		return r.panelRef
+	}
 	return target
 }
 
@@ -310,37 +431,94 @@ func (r *Root) Trigger(cx *core.Scope, v core.View) core.View {
 // pressing it again closes it, and focus returns to the trigger that opened
 // it. A nil payload of a single trigger leaves the payload as it is.
 func (r *Root) TriggerWith(cx *core.Scope, v core.View, payload any) core.View {
+	return r.TriggerPart(cx, v, TriggerOptions{Payload: payload})
+}
+
+// TriggerOptions configures a trigger part.
+type TriggerOptions struct {
+	// Payload is what the trigger opens the overlay with.
+	Payload any
+	// Shortcut is a key chord, such as "mod+k", that toggles the overlay
+	// as pressing the trigger does, for ReasonKeyboard.
+	Shortcut string
+}
+
+// TriggerPart binds v as a button that opens the overlay with
+// opts.Payload, as TriggerWith does, and toggles it on opts.Shortcut.
+func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) core.View {
+	payload := opts.Payload
 	ref := new(core.Ref)
 	if r.triggers == 0 {
 		ref = r.trigger
 	}
 	r.triggers++
-	cx.Cleanup(func() { r.triggers-- })
 	opened := func() bool { return r.state.Get() && (payload == nil || same(r.payload.Get(), payload)) }
-	v = primitive.Part{
-		Ref:           ref,
-		Role:          core.RoleButton,
-		Expanded:      opened,
-		ShowsExpanded: true,
-		OnPress: func(core.PressEvent) {
-			mine := v.Ref
-			if payload != nil && r.state.Peek() && !same(core.Untracked(cx, r.payload.Get), payload) {
-				r.payload.Set(payload)
+	var mine *core.Ref
+	activate := func(reason behavior.Reason) {
+		if payload != nil && r.state.Peek() && !same(core.Untracked(cx, r.payload.Get), payload) {
+			if r.setPayload(payload, reason) {
 				r.setMounted(mine)
-				return
 			}
-			if payload != nil {
-				r.payload.Set(payload)
-			}
-			r.setMounted(mine)
-			r.popup.Toggle(behavior.ReasonTriggerPress)
-		},
+			return
+		}
+		if payload != nil && !r.setPayload(payload, reason) {
+			return
+		}
+		r.setMounted(mine)
+		r.popup.Toggle(reason)
+	}
+	v = primitive.Part{
+		Ref:                   ref,
+		Role:                  core.RoleButton,
+		Expanded:              opened,
+		ShowsExpanded:         true,
+		OnPress:               func(core.PressEvent) { activate(behavior.ReasonTriggerPress) },
 		FocusableWhenDisabled: r.fwd,
 	}.Bind(v)
+	mine = v.Ref
 	if r.triggers == 1 {
 		cx.Untrack(func() { r.setMounted(v.Ref) })
 	}
+	if opts.Shortcut != "" {
+		disabled := v.Disabled
+		behavior.NewShortcut(cx, behavior.ShortcutOptions{
+			Key:       opts.Shortcut,
+			Enabled:   func() bool { return disabled == nil || !disabled() },
+			OnTrigger: primitive.KeyHandler(cx, func() { activate(behavior.ReasonKeyboard) }),
+		})
+	}
+	cx.Cleanup(func() {
+		r.triggers--
+		if r.anchored && r.mounted == mine {
+			r.anchorGone(func() bool { return r.mounted == mine })
+		}
+	})
 	return primitive.TrackInput(cx, r.dismiss.BindTrigger(v))
+}
+
+// setPayload sets the payload for reason, first asking OnPayloadChange
+// when it changes; it reports false when that canceled it.
+func (r *Root) setPayload(payload any, reason behavior.Reason) bool {
+	if r.o.OnPayloadChange != nil && !same(core.Untracked(r.cx, r.payload.Get), payload) {
+		if !primitive.Dispatch(r.cx, reason, func(d *primitive.Details) { r.o.OnPayloadChange(payload, d) }) {
+			return false
+		}
+	}
+	r.payload.Set(payload)
+	return true
+}
+
+// anchorGone closes the overlay for ReasonAnchorHidden after the current
+// change, if it is still open and gone still holds.
+func (r *Root) anchorGone(gone func() bool) {
+	if r.cx.Disposed() || !r.state.Peek() {
+		return
+	}
+	r.cx.Post(func() {
+		if !r.cx.Disposed() && r.state.Peek() && gone() {
+			_ = r.SetOpen(false, behavior.ReasonAnchorHidden)
+		}
+	})
 }
 
 // Anchor binds v as the element the overlay is placed against and focus
@@ -371,32 +549,131 @@ func Hover(h *behavior.HoverIntent, v core.View) core.View {
 // Panel binds v as the overlay's content panel with role: it is labelled by
 // the Title part, hidden while closed and, for modal overlays, keeps focus.
 // The agent components inside cx's subtree become the overlay's content.
+//
+// The panel shows the overlay's states as data states: "starting" and
+// "ending" in those motion phases, "side-*" and "align-*" once anchored
+// content is placed, "nested" inside another open overlay, "nested-open"
+// with one open inside it and "sheet" when presented as a sheet. Its
+// OnTransitionEnd ends the motion phases.
 func (r *Root) Panel(cx *core.Scope, v core.View, role core.Role) core.View {
 	r.comp.Region(cx, content, r.state.Get)
+	if v.Ref == nil {
+		v.Ref = new(core.Ref)
+	}
+	ref := v.Ref
+	r.panelRef, r.animated = ref, animates(cx, v)
+	cx.Cleanup(func() {
+		if r.panelRef == ref {
+			r.panelRef = nil
+		}
+	})
+	v.OnTransitionEnd = primitive.Chain0(v.OnTransitionEnd, r.settle)
 	v = primitive.Part{
 		Role:       role,
 		LabelledBy: []*core.Ref{r.title},
 		Hidden:     func() bool { return !r.state.Get() },
+		PartStates: r.panelStates,
 	}.Bind(v)
 	return r.dismiss.BindPanel(cx, v)
 }
 
+func (r *Root) panelStates() core.PartStates {
+	var data []string
+	if p := r.phase.Get(); p != behavior.MotionIdle {
+		data = append(data, p.String())
+	}
+	if pos := r.pos.Get(); pos.Placed && !r.sheet.Get() {
+		data = append(data, "side-"+pos.Side.String(), "align-"+alignName(pos.Align))
+	}
+	if r.Nested() {
+		data = append(data, "nested")
+	}
+	if r.nested.Get() > 0 {
+		data = append(data, "nested-open")
+	}
+	if r.sheet.Get() {
+		data = append(data, "sheet")
+	}
+	return core.PartStates{Data: data}
+}
+
 // Layer returns o, the core.Overlay holding the panel, bound to the
-// dismissal layer and hidden while closed.
-func (r *Root) Layer(o core.Overlay) core.Overlay {
+// dismissal layer and hidden while closed, after the inert layer that
+// covers the page beneath a modal overlay without a Backdrop.
+func (r *Root) Layer(o core.Overlay) core.Node {
 	if o.Ref == nil {
 		o.Ref = new(core.Ref)
 	}
 	o.StyleFunc = r.hide(o.StyleFunc)
-	return r.dismiss.BindOverlay(o)
+	// The panel, not the overlay around it, which may cover the window,
+	// is what counts as inside the layer.
+	stack := r.dismiss.Layer().Stack()
+	cancel, outside := o.OnCancel, o.OnPressOutside
+	o.OnCancel = func() {
+		stack.DismissEscape()
+		if cancel != nil {
+			cancel()
+		}
+	}
+	o.OnPressOutside = func(at core.Point) {
+		stack.DismissOutside(at)
+		if outside != nil {
+			outside(at)
+		}
+	}
+	if r.modality != behavior.ModalityModal && !r.sheet.GetUntracked() {
+		return o
+	}
+	return core.Group{r.inert(), o}
+}
+
+// inert is the layer covering the page beneath a modal overlay that has no
+// Backdrop part: it takes the presses, wheel turns and touches meant for
+// the page, a press asking to close with ReasonBackdropPress.
+func (r *Root) inert() core.Node {
+	v := r.dismiss.BindBackdrop(core.View{Ref: new(core.Ref), Style: Fill, OnPress: func(core.PressEvent) {}})
+	r.dismiss.Layer().AddRef(v.Ref)
+	return core.Overlay{
+		Style: Cover,
+		StyleFunc: func() core.Style {
+			var s core.Style
+			if !r.modal() || !r.shown.Get() || r.backdrops.Get() > 0 {
+				s.Display = core.DisplayNone
+			}
+			return s
+		},
+		Children: []core.Node{primitive.TrackInput(r.cx, v)},
+	}
+}
+
+// modal reports whether the overlay is modal now: ModalityModal, or
+// presented as a sheet. Tracked.
+func (r *Root) modal() bool {
+	return r.modality == behavior.ModalityModal || r.sheet.Get()
 }
 
 // Backdrop binds v as a modal backdrop covering the host behind the panel:
 // it takes presses, which ask to close with ReasonBackdropPress, and is
 // hidden while closed. Render it before the content so it lies beneath.
-func (r *Root) Backdrop(v core.View) core.Node {
+func (r *Root) Backdrop(cx *core.Scope, v core.View) core.Node {
 	v.Style = Fill.Merge(v.Style)
-	v = primitive.Part{Hidden: func() bool { return !r.state.Get() }}.Bind(v)
+	if v.Ref == nil {
+		v.Ref = new(core.Ref)
+	}
+	// Presses on it are the backdrop's, not outside the layer.
+	r.dismiss.Layer().AddRef(v.Ref)
+	cx.Untrack(func() { r.backdrops.Update(func(n int) int { return n + 1 }) })
+	cx.Cleanup(func() {
+		if !r.cx.Disposed() {
+			r.backdrops.Update(func(n int) int { return n - 1 })
+		}
+	})
+	v = primitive.Part{Hidden: func() bool { return !r.state.Get() }, PartStates: func() core.PartStates {
+		if p := r.phase.Get(); p != behavior.MotionIdle {
+			return core.PartStates{Data: []string{p.String()}}
+		}
+		return core.PartStates{}
+	}}.Bind(v)
 	return core.Overlay{
 		Style:     Cover,
 		StyleFunc: r.hide(nil),
@@ -463,7 +740,7 @@ func (r *Root) hide(style func() core.Style) func() core.Style {
 		if style != nil {
 			s = style()
 		}
-		if !r.state.Get() {
+		if !r.shown.Get() {
 			s.Display = core.DisplayNone
 		}
 		return s
@@ -476,6 +753,15 @@ var (
 	// Fill is the style of a view filling its parent.
 	Fill = core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)}
 )
+
+// pressed reports whether reason is a press, which a finger may make.
+func pressed(reason behavior.Reason) bool {
+	switch reason {
+	case behavior.ReasonTriggerPress, behavior.ReasonItemPress, behavior.ReasonLongPress, behavior.ReasonContextMenu:
+		return true
+	}
+	return false
+}
 
 // same reports whether two trigger payloads are equal, false for values Go
 // cannot compare.

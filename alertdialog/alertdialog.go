@@ -64,9 +64,24 @@ type Root struct {
 	// NoCloseOnEscape keeps the dialog open on Escape, so only its Cancel
 	// and Action parts close it.
 	NoCloseOnEscape bool
+	// Dismissible, when it returns false, keeps the dialog open on Escape
+	// and back too, reporting each to OnDismissAttempt; its Cancel and
+	// Action parts, triggers, the Controller and agents still close it.
+	Dismissible      func() bool
+	OnDismissAttempt func(reason behavior.Reason)
 	// InitialFocus returns the Ref focused as the dialog opens; the Cancel
-	// part by default, else the panel.
+	// part by default, else the panel, and nothing when it returns nil.
+	// Opened by touch, the dialog focuses its panel instead.
 	InitialFocus func() *core.Ref
+	// FinalFocus returns the Ref focused as the dialog closes in place of
+	// the trigger; a nil Ref leaves the focus where it is.
+	FinalFocus func() *core.Ref
+	// OnOpenChangeComplete runs once the dialog has opened or closed and
+	// its Content's transition has ended.
+	OnOpenChangeComplete func(open bool)
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
 	// Confirm requires a person to approve every agent action on the
 	// dialog, with this message, when non-empty.
 	Confirm string
@@ -87,6 +102,10 @@ type Result = primitive.OpenResult
 // NewController returns a Controller to pass in Root.Controller.
 func NewController() *Controller { return primitive.NewOpenController() }
 
+// StateOf returns the state of the alert dialog cx renders in, which its
+// parts' views read to style themselves. Call it inside the Root.
+func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
+
 // Render implements core.Node.
 func (d Root) Render(cx *core.Scope) core.Node {
 	r := &root{panel: new(core.Ref)}
@@ -100,19 +119,25 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		}
 	}
 	r.Root = overlay.New(cx, overlay.Options{
-		Kind:                  "alertdialog",
-		Label:                 d.Label,
-		LabelFunc:             d.LabelFunc,
-		Open:                  d.Open,
-		DefaultOpen:           d.DefaultOpen,
-		OnOpenChange:          d.OnOpenChange,
-		Modal:                 true,
-		NoCloseOnEscape:       d.NoCloseOnEscape,
-		NoCloseOnOutsidePress: true,
-		InitialFocus:          initial,
-		Confirm:               d.Confirm,
-		Controller:            d.Controller,
-		FocusableWhenDisabled: d.FocusableWhenDisabled,
+		Kind:                   "alertdialog",
+		Label:                  d.Label,
+		LabelFunc:              d.LabelFunc,
+		Open:                   d.Open,
+		DefaultOpen:            d.DefaultOpen,
+		OnOpenChange:           d.OnOpenChange,
+		Modality:               behavior.ModalityModal,
+		NoCloseOnEscape:        d.NoCloseOnEscape,
+		NoCloseOnOutsidePress:  true,
+		NoCloseOnBackdropPress: true,
+		Dismissible:            d.Dismissible,
+		OnDismissAttempt:       d.OnDismissAttempt,
+		InitialFocus:           initial,
+		FinalFocus:             d.FinalFocus,
+		OnOpenChangeComplete:   d.OnOpenChangeComplete,
+		OnPayloadChange:        d.OnPayloadChange,
+		Confirm:                d.Confirm,
+		Controller:             d.Controller,
+		FocusableWhenDisabled:  d.FocusableWhenDisabled,
 	})
 	comp := r.Component()
 	comp.Action("cancel", func([]any) (any, error) {
@@ -141,11 +166,14 @@ type Trigger struct {
 	View core.View
 	// Payload is what the alert dialog opens with; comparable values only.
 	Payload any
+	// Shortcut is a key chord that opens the dialog as pressing the
+	// trigger does.
+	Shortcut string
 }
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	return use(cx).TriggerWith(cx, t.View, t.Payload)
+	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
 }
 
 // Backdrop covers the app behind the open dialog and takes presses without
@@ -153,7 +181,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 type Backdrop struct{ View core.View }
 
 // Render implements core.Node.
-func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(b.View) }
+func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(cx, b.View) }
 
 // Content is the alert dialog panel, centered in a layer over the app. It
 // stays mounted, hidden, while the dialog is closed.

@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/combobox"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/dialog"
@@ -92,7 +93,7 @@ func Pickers(cx *core.Scope) core.Node {
 			OnSelect: func(v string, _ *primitive.Details) { lastAction.Set(v) },
 			Children: []core.Node{
 				menu.Trigger{View: core.View{TestID: "actions", Children: text("Actions ▾")}},
-				menu.Content{Placement: core.PlaceBottom, View: core.View{TestID: "actions-menu", Children: []core.Node{
+				menu.Content{Side: behavior.SideBottom, Align: core.AlignStart, View: core.View{TestID: "actions-menu", Children: []core.Node{
 					menu.Item{Value: "duplicate", View: core.View{TestID: "duplicate", Label: "Duplicate", Children: text("Duplicate")}},
 					menu.Separator{},
 					menu.Item{Value: "archive", View: core.View{TestID: "archive", Label: "Archive", Children: text("Archive")}},
