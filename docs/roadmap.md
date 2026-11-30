@@ -55,7 +55,7 @@
 
 目标：让已交付的组件在部件、选项、受控与非受控状态、键盘与触控、播报、原因、控制器和样式状态上逐项完整。
 
-- **弹层类**：菜单的子菜单、勾选与单选项、右键触发与 sheet；对话框、警示对话框与抽屉的内核选项、确认助手与吸附点；popover、tooltip 与 hovercard 的箭头、悬停打开、共享载荷与提示模式。
+- **弹层类**：菜单的子菜单、勾选与单选项、右键触发与 sheet（已完成：`Sub` 与斜向安全区、`CheckboxItem` / `RadioGroup` / `RadioItem` 与指示器、`ContextTrigger`、异步 `OnAction`、数据驱动的 `Items` 与 sheet 中替换层级的子菜单）；对话框、警示对话框与抽屉的内核选项、确认助手与吸附点；popover、tooltip 与 hovercard 的箭头、悬停打开、共享载荷与提示模式。
 - **导航与切换**：tabs、segmented、toggle、toolbar 与 radiogroup 的指示器、只读与可取消选中。
 - **列表与输入**：listbox 与 combobox 的方向、虚拟焦点、全选、标签与自定义值（已完成：listbox 的方向、虚焦点、翻页、全选与范围、可取消选中、条目部件与虚拟化序号，combobox 的标签块、全选、新建、自定义值、高亮与过滤档位、异步选项、虚拟化、sheet 与结果播报，共用的 `behavior.AsyncOptions`）；command 的嵌套页与异步结果；tree 的勾选策略与懒加载子项；数字、验证码、密码与令牌输入的拖动调值、分组与编解码。
 - **展示类**：accordion、collapsible 与 toast 的面板尺寸和通知类型优先级；pagination、progress 与 meter 的总数、边界与标签部件。
