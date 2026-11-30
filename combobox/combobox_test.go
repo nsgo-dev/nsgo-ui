@@ -171,6 +171,7 @@ func TestMultipleToggleKeepsOpenAndAutoHighlight(t *testing.T) {
 			Items:         fruits,
 			Multiple:      true,
 			AutoHighlight: true,
+			KeepQuery:     true,
 			Loop:          true,
 			OnValueChange: func(v []string, _ *primitive.Details) { value = v },
 			View:          core.View{Label: "Fruit", Children: parts()},
