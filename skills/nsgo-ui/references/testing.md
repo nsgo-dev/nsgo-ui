@@ -73,6 +73,7 @@ The checks are stricter than the minimum of the authoring practices: listboxes, 
 - `contract.Announced(t, app, want...)` checks what screen readers were asked to say since the last call, in order; with no `want`, that nothing was said.
 - `contract.Drag(app, sel, contract.To(target))` drags onto another view, `contract.By(core.Point{...})` by a distance.
 - To check a drag halfway, `f := app.Touch(sel, at)`, `f.Move(to)` (a `behavior.Drag` reports a move on the next display frame, which the next step runs), assert, then `app.Key("escape")` or `f.Lift()`. A reorder's keyboard path is Space, the arrows, then Space or Escape; check its announcements with `contract.Announced`.
+- A lasso starts on the surface's empty space: `app.DragAt("id:surface", at, by)`, or `app.Touch` there and `Move` to check `Hit` halfway. Hold Shift around it with `app.KeyDown("shift")` and `app.KeyUp("shift")`. A cell range's keys need a focused cell: `app.Focus` the active one, then `shift+right`, `shift+space`, `ctrl+space`, `mod+a`.
 - `contract.SetPlatform(app, contract.PlatformApple)` or `contract.PlatformOther` switches to a macOS or Windows desktop, so shortcut labels from `behavior.FormatShortcut` read `⌘K` or `Ctrl+K`. `contract.OtherDesktop` starts there.
 
 ```go
