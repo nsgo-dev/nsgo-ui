@@ -450,9 +450,10 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		}
 		r.typed(text, reason)
 	}, in.OnChange)
+	in, enter := primitive.BindEnterSubmit(cx, in)
 	in.OnSubmit = primitive.Chain(func(string) {
 		if strings.TrimSpace(r.draft.GetUntracked()) == "" {
-			primitive.ImplicitSubmit(cx)
+			enter.Submit()
 			return
 		}
 		r.submit()
