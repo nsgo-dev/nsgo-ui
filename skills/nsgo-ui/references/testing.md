@@ -65,7 +65,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 
 The checks are stricter than the minimum of the authoring practices: listboxes, tabs and toolbars need Home and End, every tab list needs a name, and a modal dialog, drawer or sheet must be marked modal. NSGo marks a view modal for screen readers by its dialog role, so the open panel must have `core.RoleDialog` or `core.RoleAlertDialog`, or lie inside a view that has one (a sheet menu does).
 
-`ForwardKey` and `BackwardKey` override the arrow keys (`"down"`/`"up"` for vertical items). A custom control is checked against the pattern it implements: a rating is a radio group, an expander a disclosure.
+`ForwardKey` and `BackwardKey` override the arrow keys (`"down"`/`"up"` for vertical items), as `"right"`/`"left"` for a `listbox.Horizontal` listbox. A custom control is checked against the pattern it implements: a rating is a radio group, an expander a disclosure. `PatternListbox` moves the focus between options, so check a `VirtualFocus` listbox with keys and `contract.Announced` instead, and its mirrored layout with `CheckRTL`'s `LayoutOnly`. A combobox popup's results announcement waits `combobox.CountAnnounceDelay`, and `behavior.AsyncOptions` loads after `behavior.DefaultAsyncDebounce` on a goroutine: `app.Advance` past the delay, then `app.WaitUntil` the rows show.
 
 ## Helpers
 
