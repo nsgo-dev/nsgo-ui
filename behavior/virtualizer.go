@@ -83,7 +83,8 @@ func NewVirtualizer(cx *core.Scope, opts VirtualizerOptions) *Virtualizer {
 }
 
 func (v *Virtualizer) key(i int) any {
-	if v.opts.Key != nil {
+	// A cell may read its index once more as the rows shrink under it.
+	if v.opts.Key != nil && i < core.Untracked(v.cx, v.opts.Count) {
 		return v.opts.Key(i)
 	}
 	return i

@@ -62,6 +62,26 @@ type ListRow[K comparable] struct {
 	Score float64
 }
 
+type listRowID[K comparable] struct {
+	kind  ListRowKind
+	key   K
+	label string
+	item  int
+}
+
+// ID returns the row's identity among the rows, a comparable value to key
+// them by in a Virtualizer or core.Each: an option's key, a group's
+// heading and place, a separator's key.
+func (r ListRow[K]) ID() any {
+	switch r.Kind {
+	case ListRowOption:
+		return listRowID[K]{kind: r.Kind, key: r.Key}
+	case ListRowGroup:
+		return listRowID[K]{kind: r.Kind, label: r.Label, item: r.Item}
+	}
+	return listRowID[K]{kind: r.Kind, key: r.Key, item: r.Item}
+}
+
 // ListRows filters items by query as a Listbox does: case- and
 // diacritic-insensitively, each word of the query matching the label or a
 // keyword in mode; score, when set, ranks options instead (FilterFuzzy
@@ -246,6 +266,10 @@ type ListboxOptions[K comparable] struct {
 	// TypeaheadTimeout is how long typed letters build one prefix in real
 	// focus; a second when 0.
 	TypeaheadTimeout time.Duration
+	// KeyHandler, when set, wraps the handler of each key Keys binds, as
+	// primitive.KeyHandler does so the changes it makes report the
+	// keyboard as their source.
+	KeyHandler func(cx *core.Scope, fn func()) func()
 }
 
 type listHighlight[K comparable] struct {
@@ -906,16 +930,22 @@ func (l *Listbox[K]) Keys() core.Node {
 		Then: func(cx *core.Scope) core.Node {
 			move := core.KeyOptions{When: core.KeyNotEditing, Repeat: true}
 			edge := core.KeyOptions{When: core.KeyNotEditing}
+			bind := func(key string, opts core.KeyOptions, fn func()) {
+				if l.opts.KeyHandler != nil {
+					fn = l.opts.KeyHandler(cx, fn)
+				}
+				cx.OnKeyWith(key, opts, fn)
+			}
 			if l.virtual() {
 				move.When = core.KeyAlways
-				cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, func() { l.Select(ReasonSelect) })
+				bind("enter", core.KeyOptions{When: core.KeyAlways}, func() { l.Select(ReasonSelect) })
 			}
-			cx.OnKeyWith("up", move, func() { l.Move(StepPrevious) })
-			cx.OnKeyWith("down", move, func() { l.Move(StepNext) })
-			cx.OnKeyWith("pageup", move, func() { l.MovePage(-1) })
-			cx.OnKeyWith("pagedown", move, func() { l.MovePage(1) })
-			cx.OnKeyWith("home", edge, func() { l.Move(StepFirst) })
-			cx.OnKeyWith("end", edge, func() { l.Move(StepLast) })
+			bind("up", move, func() { l.Move(StepPrevious) })
+			bind("down", move, func() { l.Move(StepNext) })
+			bind("pageup", move, func() { l.MovePage(-1) })
+			bind("pagedown", move, func() { l.MovePage(1) })
+			bind("home", edge, func() { l.Move(StepFirst) })
+			bind("end", edge, func() { l.Move(StepLast) })
 			return nil
 		},
 	}
