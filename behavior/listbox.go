@@ -224,6 +224,9 @@ type ListboxOptions[K comparable] struct {
 	Score func(query, label string) float64
 	// Loop wraps the arrow keys from the last option to the first.
 	Loop bool
+	// Horizontal moves the highlight with Left and Right, mirrored in
+	// right-to-left layouts, in place of Up and Down, as a row of options.
+	Horizontal bool
 	// Highlighted makes the highlight controlled: it returns the
 	// highlighted key and whether there is one, and OnHighlight must
 	// store what it reports.
@@ -866,26 +869,44 @@ func (l *Listbox[K]) Item(cx *core.Scope, v core.View, key K) core.View {
 		if onKey != nil && onKey(ev) {
 			return true
 		}
-		ch, ok := IsTypeaheadKey(ev)
-		if !ok {
-			return false
-		}
-		nav := l.navigable(l.rows.GetUntracked())
-		current := slices.IndexFunc(nav, func(r ListRow[K]) bool { return r.Key == key })
-		i, found := l.ta.Match(ch, len(nav), func(i int) string { return nav[i].Label },
-			func(i int) bool { return nav[i].Disabled }, current)
-		if found {
-			l.moveTo(nav, i)
-		}
-		return found
+		return l.Typeahead(ev)
 	}
 	return v
 }
 
+// Typeahead moves the highlight, and in real focus the focus, to the next
+// option whose label starts with the letters typed so far, as a key on a
+// focused option or a list host does; it reports whether ev was a
+// typeahead key that found one. Bind it to the OnKeyDown of a host that
+// is not an input.
+func (l *Listbox[K]) Typeahead(ev core.KeyEvent) bool {
+	ch, ok := IsTypeaheadKey(ev)
+	if !ok {
+		return false
+	}
+	nav := l.navigable(l.rows.GetUntracked())
+	current := -1
+	if cur := l.current(); cur.ok {
+		current = slices.IndexFunc(nav, func(r ListRow[K]) bool { return r.Key == cur.key })
+	}
+	i, found := l.ta.Match(ch, len(nav), func(i int) string { return nav[i].Label },
+		func(i int) bool { return nav[i].Disabled }, current)
+	if found {
+		l.moveTo(nav, i)
+	}
+	return found
+}
+
 // Host binds v as the view keeping the focus in virtual focus, the list
-// itself: the keys work while it is focused.
+// itself: the keys and typeahead work while it is focused.
 func (l *Listbox[K]) Host(cx *core.Scope, v core.View) core.View {
-	onFocus, onBlur := v.OnFocus, v.OnBlur
+	onFocus, onBlur, onKey := v.OnFocus, v.OnBlur, v.OnKeyDown
+	v.OnKeyDown = func(ev core.KeyEvent) bool {
+		if onKey != nil && onKey(ev) {
+			return true
+		}
+		return l.Typeahead(ev)
+	}
 	v.OnFocus = func() {
 		l.host.Set(true)
 		if onFocus != nil {
@@ -922,8 +943,9 @@ func (l *Listbox[K]) HostInput(cx *core.Scope, in core.Input) core.Input {
 }
 
 // Keys returns a node binding the navigation keys while the keyboard is in
-// the list: Up, Down, Home, End, Page Up and Page Down, and in virtual
-// focus Enter, which picks the highlighted option.
+// the list: Up and Down (Left and Right when Horizontal), Home, End, Page
+// Up and Page Down, and in virtual focus Enter, which picks the
+// highlighted option.
 func (l *Listbox[K]) Keys() core.Node {
 	return core.Show{
 		When: l.Focused,
@@ -940,8 +962,26 @@ func (l *Listbox[K]) Keys() core.Node {
 				move.When = core.KeyAlways
 				bind("enter", core.KeyOptions{When: core.KeyAlways}, func() { l.Select(ReasonSelect) })
 			}
-			bind("up", move, func() { l.Move(StepPrevious) })
-			bind("down", move, func() { l.Move(StepNext) })
+			if l.opts.Horizontal {
+				rtl := cx.Env().RTL
+				bind("left", move, func() {
+					if core.Untracked(cx, rtl) {
+						l.Move(StepNext)
+					} else {
+						l.Move(StepPrevious)
+					}
+				})
+				bind("right", move, func() {
+					if core.Untracked(cx, rtl) {
+						l.Move(StepPrevious)
+					} else {
+						l.Move(StepNext)
+					}
+				})
+			} else {
+				bind("up", move, func() { l.Move(StepPrevious) })
+				bind("down", move, func() { l.Move(StepNext) })
+			}
 			bind("pageup", move, func() { l.MovePage(-1) })
 			bind("pagedown", move, func() { l.MovePage(1) })
 			bind("home", edge, func() { l.Move(StepFirst) })

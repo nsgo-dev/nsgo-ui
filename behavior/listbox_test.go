@@ -313,3 +313,38 @@ func TestListboxControlledHighlight(t *testing.T) {
 		t.Fatalf("end = %q", k)
 	}
 }
+
+func TestListboxHorizontalMirrorsAndHostTypeahead(t *testing.T) {
+	var lb *behavior.Listbox[string]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		lb = behavior.NewListbox(cx, behavior.ListboxOptions[string]{
+			Items:      func() []behavior.ListItem[string] { return fruit },
+			Focus:      behavior.ListFocusVirtual,
+			Horizontal: true,
+		})
+		return core.View{Children: []core.Node{
+			lb.Host(cx, core.View{Role: core.RoleListbox, TestID: "list", Label: "Fruit", OnPress: func(core.PressEvent) {}, Style: core.Style{Height: core.Pt(40)}}),
+			lb.Keys(),
+		}}
+	}, desktopEnv)
+	app.Focus("id:list")
+	app.Key("right")
+	app.Key("right")
+	if k, _ := lb.Highlighted(); k != "pear" {
+		t.Fatalf("right = %q", k)
+	}
+	app.Key("down")
+	if k, _ := lb.Highlighted(); k != "pear" {
+		t.Fatalf("down moved a horizontal list to %q", k)
+	}
+	app.Key("p")
+	app.Key("l")
+	if k, _ := lb.Highlighted(); k != "plum" || lb.Reason() != behavior.ReasonListNavigation {
+		t.Fatalf("typeahead on the host = %q", k)
+	}
+	app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, RTL: true})
+	app.Key("right")
+	if k, _ := lb.Highlighted(); k != "cherry" {
+		t.Fatalf("right in RTL = %q, want the previous option", k)
+	}
+}
