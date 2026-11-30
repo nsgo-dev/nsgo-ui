@@ -1,14 +1,25 @@
 package behavior_test
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/behavior"
 )
 
+// skipOnTarget skips a test that sets the environment, which a target's
+// platform reports itself.
+func skipOnTarget(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("sets the environment, which the target reports")
+	}
+}
+
 func TestPointerKindFollowsTheEnvironment(t *testing.T) {
+	skipOnTarget(t)
 	app := nsgotest.Start(t, func(s *core.Scope) core.Node {
 		return core.View{TestID: "kind", Style: core.Style{Height: core.Pt(20)}, LabelFunc: func() string {
 			k := behavior.PointerKindOf(s)
@@ -38,6 +49,7 @@ func TestPointerKindFollowsTheEnvironment(t *testing.T) {
 }
 
 func TestAvoidKeyboardLiftsWhatTheKeyboardCovers(t *testing.T) {
+	skipOnTarget(t)
 	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}
 	var bar, note *behavior.AvoidKeyboard
 	var open func() bool
@@ -86,5 +98,57 @@ func TestAvoidKeyboardLiftsWhatTheKeyboardCovers(t *testing.T) {
 	app.SetEnvironment(env)
 	if lift(bar) != 0 || open() {
 		t.Fatal("still lifted once the keyboard hid")
+	}
+}
+
+// TestKeyboardInsetOnDevice runs on a phone under `nsgo test -target
+// android` (or ios_simulator): focusing a field shows the software
+// keyboard, KeyboardInset follows it and a bar at the bottom rises above
+// it.
+func TestKeyboardInsetOnDevice(t *testing.T) {
+	switch nsgotest.Target() {
+	case "android", "ios_simulator":
+	default:
+		t.Skip("needs the software keyboard of a phone target")
+	}
+	var root *core.Scope
+	var bar *behavior.AvoidKeyboard
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		root = cx
+		bar = behavior.NewAvoidKeyboard(cx, behavior.AvoidKeyboardOptions{})
+		return core.View{Style: core.Style{Height: core.Pct(100)}, Children: []core.Node{
+			core.Input{TestID: "field", Label: "Message", Style: core.Style{Height: core.Pt(44)}},
+			bar.Bind(core.View{TestID: "bar", Label: "Status",
+				Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Height: core.Pt(48)}}),
+		}}
+	})
+	read := func() (inset, lift, height core.Points) {
+		app.Post(func() {
+			inset = core.Untracked(root, func() core.Points { return behavior.KeyboardInset(root) })
+			lift = core.Untracked(root, bar.Lift)
+			height = core.Untracked(root, func() core.Size { return root.Env().Window() }).Height
+		})
+		app.Settle()
+		return
+	}
+	if inset, lift, _ := read(); inset != 0 || lift != 0 {
+		t.Fatalf("before the field has the focus: inset %v lift %v", inset, lift)
+	}
+	app.Focus("id:field")
+	app.WaitUntil(10*time.Second, func() bool { inset, _, _ := read(); return inset > 0 })
+	inset, lift, height := read()
+	t.Logf("keyboard %v pt over a window of %v pt, bar lifted %v pt", inset, height, lift)
+	if inset <= 0 || inset >= height {
+		t.Fatalf("keyboard inset %v of a window of %v", inset, height)
+	}
+	// The bar sat on the window's bottom: it rises by the keyboard's
+	// height, to just above it.
+	if math.Abs(float64(lift-inset)) > 1 {
+		t.Fatalf("bar lifted %v for a keyboard of %v", lift, inset)
+	}
+	app.Post(func() { core.FocusedRef(root).Blur() })
+	app.WaitUntil(10*time.Second, func() bool { inset, _, _ := read(); return inset == 0 })
+	if _, lift, _ := read(); lift != 0 {
+		t.Fatalf("still lifted %v once the keyboard hid", lift)
 	}
 }
