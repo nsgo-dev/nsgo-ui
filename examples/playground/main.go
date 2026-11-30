@@ -146,6 +146,7 @@ func Root(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{Content: "Project Workspace", Style: ui.TypeHeading},
 					projectSection(t, s),
+					motionSection(t),
 					core.View{Style: core.Style{Direction: core.Row, Gap: 16}, Children: []core.Node{
 						renewSection(t, "Billing", "billing-renew", s.billingRenew),
 						renewSection(t, "Alerts", "alerts-renew", s.alertsRenew),
