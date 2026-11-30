@@ -165,6 +165,7 @@ func Root(cx *core.Scope) core.Node {
 					releaseSection(t, s),
 					customSection(t, s),
 					focusSection(t),
+					listsSection(t),
 					safetySection(t, s),
 				},
 			},
