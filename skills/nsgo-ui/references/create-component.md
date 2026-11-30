@@ -31,7 +31,8 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Select what a rectangle drawn on a surface touches | `behavior.NewLasso[K]`: `Surface(view)`, `Bind` each item, `Keys`, `LassoRect`; `Hit(key)` and the `lassoed` data state while drawn, one `OnChange(LassoChange{Keys, Added, Reason: ReasonLasso})` as it is let go (below) |
 | Select rectangles of cells; copy and paste them | `behavior.NewCellRange` over its own `GridFocus` (`Bind` each cell, `Keys`): `Area()`, `Bounds()`, `Selected(p)`, `Edges(p)` and the `range-top` / `range-bottom` / `range-start` / `range-end` data states, `Select`, `SelectRows`, `SelectColumns`, `SelectAll`, `Clear`, `Text(read)`; `behavior.CellsToText` / `TextToCells` (below) |
 | Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat`; for small steps, snap points, scrubbing, log scales and a language's digits, `value/number` (see below) |
-| Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button) |
+| Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button): a mouse steps as it goes down, a finger as it lifts or once held, a scroll never; Space and Enter repeat while held; a held mouse off the button pauses |
+| Hold to confirm, long press | `behavior.NewHold` (`Bind`): `Delay` (500 ms), `Repeat`, `Tolerance` (10 points), `OnPress` / `OnHold(HoldEvent{Input, Count})` / `OnEnd(HoldEnd{Held, Canceled, Reason})`; Space or Enter on the focused view, Escape, a scroll or the focus leaving cancel; `holding` / `held` data states |
 | Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
 | Color math for a picker or swatch, cropping an image | `value/color`, `value/image` (see "Colors and cropped images") |
@@ -44,7 +45,13 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Mark a drop target and leave items in place until the drop (before / after / inside) | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`), as `tree` does |
 | Follow a pointer drag yourself; a copy under the pointer; scroll near the edges | `behavior.NewDrag` (`Bind(v, tag)`, `Keys`; 3-point threshold, `OnMove` once a frame, Escape cancels), `behavior.DragPreview{Drag, Content}` (hidden from screen readers), `behavior.NewAutoScroll` (`Follow(at)`, `Stop`) |
 | Show a value the app has not stored yet | `behavior.NewSettleDraft(cx, SettleDraftOptions{Value, Equal, Timeout})`: `Set(draft)`, `Get()` shows it until `Value` catches up |
-| Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`), `behavior.NewSwipe` (`Bind`; `SwipeEvent.Projected` is where a release would coast) |
+| Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`; `Scale` for a zoom, `AltArrows` to leave the plain arrows to the focus), `behavior.NewSwipe` (`Bind`; `SwipeEvent.Projected` is where a release would coast) |
+| Move notes or nodes on a board or canvas | `behavior.NewMoveItems[K]`: render each at `m.Position(key)`, `Bind` it, add `m.Keys()`; `Value`/`Default` positions + `OnChange(MoveChange{Positions, Keys, Delta, Reason})`, `Group` (the selection moves together), `Step` grid, `Scale` (zoom), `Bounds`, `Disabled`; Alt+arrows nudge, Escape puts a drag back, `MoveTo` / `MoveBy` for agents, `MoveMessage` announces |
+| Resize boxes by their edges and corners | `behavior.NewResize[K]`: render each at `r.Box(key)`, `Bind` each handle with `ResizeN` ... `ResizeSW` or `ResizeMove` for the body; `Min`, `Max`, `Aspect` (Shift keeps the shape without one), `Bounds`, `Step`, `Scale`; arrows move an edge, `ResizeTo` / `ResizeBy` for agents, `ResizeMessage`; keys report `ReasonResizeKey` |
+| Actions behind list rows (archive, delete) | `behavior.NewSwipeActions[K]`: `BindRow`, `BindContent` (moved by `Offset`), `BindActions(side)` (hidden while closed), `BindAction`; `SwipeStart` / `SwipeEnd` mirror in RTL, `OnFullSwipe` past `FullSwipe` (60%), one row open, `Show` / `Close`; see "Direct manipulation" below |
+| A value on two axes (a color's saturation and brightness) | `behavior.NewArea`: `BindSurface`, `BindThumb` placed at `a.ThumbAt()`; `X` / `Y` as `number.Range`, `OnChange` live and `OnCommit` at the end, `ValueText`; x follows the text direction, y grows upward; press reports `ReasonTrackPress` |
+| Ranges on tracks (bookings, a timeline) | `behavior.NewSpans[K]`: `BindTrack`, `BindSpan` (render `s.On(track)` at `s.Extent(span)`, moved by `s.Offset(key)`), `BindEdge`; `Min`, `Max`, `Step`, `MinSize`, `MaxSize`, `Overlap`, `Create`, `Size`; keys move, Shift resizes, Delete removes; `Update` / `Remove`; `behavior.StackSpans` lays overlapping spans side by side, `behavior.IsSpanFree` checks a booking |
+| Try an option before choosing it (themes, fonts) | `behavior.NewPreview[K]`: `Bind` each option, `BindSurface` for press and slide, show `p.Current()`; hover, arrows and a slide preview, a press or Enter chooses (`OnChoose`), Escape and the focus leaving clear |
 | Panel that grows open and shrinks closed | `behavior.NewPanel` (`Bind` the panel view with a layout transition; `Height`/`Width` are 0 closed, measured while growing, auto open; `Settled(open)`, `Exited()`, `OnOpenChangeComplete`; `Trigger` gets the focus back); pair it with `DisclosureOptions.Shown: panel.Mounted` |
 | View that enters and exits with transitions | `behavior.NewPresence` (mount while `Mounted()`, `Bind` the view; `data-starting` / `data-ending` classes, `OnComplete`, `Done()` for spring-driven motion); no phases under reduced motion |
 | Fling, spring and edge math | `behavior.NewVelocityTracker` (`Add(at, p)`, `Velocity(now)`: 70 ms horizon, 0 after 40 ms still), `ProjectDistance(v, DecelerationNormal)`, `SolveSpring(response, damping, x, v).At(t)`, `RubberBand(past, size)`, `SectorOf(dx, dy, count, deadZone, start)` for radial picks |
@@ -285,6 +292,67 @@ func Tasks(cx *core.Scope, order func() []string, save func([]string)) core.Node
 	}}
 }
 ```
+
+## Direct manipulation
+
+`MoveItems`, `Resize` and `Spans` hold their values like `Reorder`: render from what they return (`Position`, `Box`, `On`), which shows the drag, and store `OnChange`; a drop lands on the `Step` grid, within its limits, and Escape puts a drag back. On the keyboard Alt and the arrows nudge a moved item, the arrows move a resize handle's edge, and a focused span moves with the arrows along its track, resizes with Shift and changes track across. Each step is announced (`MoveMessage`, `ResizeMessage`, `SpansMessage`, or a `Message` of your own). `Scale` divides a pointer's distance on a zoomed canvas.
+
+`SwipeActions` reveals actions behind a row, the row's content moving by `Offset`; give the row `Overflow: core.Hidden` and lay its actions under the content:
+
+```go
+// Mail is a list whose rows swipe open: Archive behind each row's end,
+// and a long swipe toward the start archives it at once.
+func Mail(cx *core.Scope, rows []string, archive func(string)) core.Node {
+	s := behavior.NewSwipeActions(cx, behavior.SwipeActionsOptions[string]{
+		OnFullSwipe: func(k string, side behavior.SwipeSide) bool {
+			archive(k) // the first action of side
+			return true
+		},
+	})
+	var list []core.Node
+	for _, k := range rows {
+		list = append(list, s.BindRow(cx, core.View{
+			Label: k, TestID: k,
+			Style: core.Style{Width: core.Pt(300), Height: core.Pt(44), Overflow: core.Hidden},
+			Children: []core.Node{
+				// The actions sit behind the content, hidden until shown.
+				s.BindActions(cx, core.View{
+					Style: core.Style{Position: core.Absolute, Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0), Direction: core.Row},
+					Children: []core.Node{s.BindAction(cx, core.View{
+						Label: "Archive", TestID: k + "-archive", Style: core.Style{Width: core.Pt(80)},
+						OnPress: func(core.PressEvent) { archive(k) },
+					}, k, behavior.SwipeEnd)},
+				}, k, behavior.SwipeEnd),
+				// The content moves by Offset as the row swipes.
+				s.BindContent(core.View{
+					Style:    core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)},
+					Children: []core.Node{core.Text{Content: k}},
+				}, k),
+			},
+		}, k))
+	}
+	return core.View{Children: list}
+}
+```
+
+A `Hold` waits for the press to rest before it acts; its view's own `OnPress` runs only for a press released early:
+
+```go
+// Confirm runs remove once its button is held for half a second; a
+// finger moving away, Escape or the focus leaving cancels it.
+func Confirm(cx *core.Scope, remove func()) core.Node {
+	h := behavior.NewHold(cx, behavior.HoldOptions{
+		OnHold: func(behavior.HoldEvent) bool { remove(); return false },
+	})
+	return h.Bind(core.View{
+		Label: "Hold to delete", TestID: "delete",
+		OnPress:  func(core.PressEvent) {}, // a short press: say to hold it
+		Children: []core.Node{core.Text{Content: "Delete"}},
+	})
+}
+```
+
+Register a component for agents next to these behaviors, as `Reorder` does: expose the value with `comp.SetState`, emit each `OnChange` with `primitive.NewDetails(cx, change.Reason)`, and act through the imperative calls (`MoveTo`, `ResizeBy`, `Show`, `Area.Set`, `Spans.Update`, `Preview.Choose`). Wrap bound views with `primitive.TrackInput` so the changes report their device.
 
 ## A container agents can reveal
 

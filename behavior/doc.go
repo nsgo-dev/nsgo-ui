@@ -13,7 +13,11 @@
 // DragPreview, AutoScroll; Reorder for lists, rows and grids, TreeReorder
 // for outlines, Transfer between lists, DragDrop for drop targets, and
 // SettleDraft to show a value until the app stores it), direct
-// manipulation (Move, Swipe), enter and exit motion
+// manipulation (Move, Swipe, MoveItems on a board or canvas, Resize by
+// edges and corners, SwipeActions behind rows, Hold for long presses, Area
+// for a value on two axes, Spans for ranges on tracks with StackSpans and
+// IsSpanFree, Preview for an option tried before it is chosen), enter and
+// exit motion
 // (Presence, Panel), gesture math (VelocityTracker, ProjectDistance,
 // SolveSpring, RubberBand, SectorOf), and lists: options with groups,
 // separators, filtering and real or virtual focus (Listbox, ListRows),
@@ -25,7 +29,8 @@
 // Every primitive binds its reactive effects, timers and cleanups to the
 // *core.Scope passed to its constructor and imports only core and the value
 // packages; NumberRange, NumberFormat, FilterItems, ListRows, PageRange,
-// the tree data and the gesture math are plain functions of their inputs
+// the tree data, StackSpans, IsSpanFree and the gesture math are plain
+// functions of their inputs
 // (VelocityTracker a plain value), the first four built on value/number
 // and value/text.
 package behavior
