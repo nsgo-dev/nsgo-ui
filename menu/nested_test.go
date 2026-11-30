@@ -34,6 +34,7 @@ func TestNestedOverlaysDismissTopDown(t *testing.T) {
 								menu.Trigger{View: core.View{TestID: "menu-trigger", Children: text("Actions")}},
 								menu.Content{View: core.View{TestID: "menu", Children: []core.Node{
 									menu.Item{Value: "copy", View: core.View{TestID: "copy", Label: "Copy", Children: text("Copy")}},
+									menu.Item{Value: "paste", View: core.View{TestID: "paste", Label: "Paste", Children: text("Paste")}},
 								}}},
 							}},
 						}}},
@@ -85,6 +86,20 @@ func TestNestedOverlaysDismissTopDown(t *testing.T) {
 	app.Key("escape")
 	if shown("dialog") {
 		t.Fatal("Escape did not close the dialog")
+	}
+
+	// The menu passes its pattern inside the open popover: Escape closes
+	// it alone.
+	app.Press("id:dialog-trigger")
+	app.Press("id:popover-trigger")
+	contract.CheckPattern(t, app, contract.PatternNestedMenu, contract.PatternOptions{
+		Trigger: "id:menu-trigger", Content: "id:menu", Parent: "id:popover",
+		Items: []string{"id:copy", "id:paste"},
+	})
+	app.Key("escape")
+	app.Key("escape")
+	if shown("dialog") {
+		t.Fatal("Escape did not close the popover and the dialog")
 	}
 
 	// Agents reach the menu inside the closed overlays: activating it

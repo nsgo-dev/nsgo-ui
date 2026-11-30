@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/contract"
 )
 
 func TestNormalizeAndFormatShortcut(t *testing.T) {
@@ -46,6 +47,27 @@ func TestNormalizeAndFormatShortcut(t *testing.T) {
 		return core.Text{Content: "ok"}
 	}, desktopEnv)
 	_ = app
+}
+
+// A shortcut's label follows the platform: Command glyphs on Apple
+// platforms, Ctrl and plus signs elsewhere.
+func TestShortcutLabelPerPlatform(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		sc := behavior.NewShortcut(cx, behavior.ShortcutOptions{Key: "mod+shift+p", OnTrigger: func() {}})
+		return core.Text{TestID: "hint", ContentFunc: func() string { return sc.Label(cx) }}
+	}, contract.Desktop)
+	hint := func() string { return app.Find("id:hint").Text }
+	if got := hint(); got != "⇧⌘P" {
+		t.Fatalf("Apple label = %q, want ⇧⌘P", got)
+	}
+	contract.SetPlatform(app, contract.PlatformOther)
+	if got := hint(); got != "Ctrl+Shift+P" {
+		t.Fatalf("other label = %q, want Ctrl+Shift+P", got)
+	}
+	contract.SetPlatform(app, contract.PlatformApple)
+	if got := hint(); got != "⇧⌘P" {
+		t.Fatalf("label back on Apple = %q, want ⇧⌘P", got)
+	}
 }
 
 func TestShortcutScopeLifetimeAndEditingGuards(t *testing.T) {

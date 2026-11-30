@@ -313,17 +313,17 @@ func TestPointerDragNestsAndReorders(t *testing.T) {
 	app := nsgotest.Start(t, f.render(tree.Root[string]{OnMove: f.move}), contract.Desktop)
 
 	// The middle of a row nests, its edges reorder.
-	app.DragTo("id:readme-row", "id:src-row")
+	contract.Drag(app, "id:readme-row", contract.To("id:src-row"))
 	if !slices.Equal(f.moves, []string{"readme->src[1] drag touch"}) || !shown(app, "src-group", "readme") {
 		t.Fatalf("moves = %v", f.moves)
 	}
-	app.Drag("id:docs-row", core.Point{Y: 100}) // the bottom quarter of readme, last in src
+	contract.Drag(app, "id:docs-row", contract.By(core.Point{Y: 100})) // the bottom quarter of readme, last in src
 	if got := f.moves[len(f.moves)-1]; got != "docs->src[2] drag touch" {
 		t.Fatalf("moves = %v", f.moves)
 	}
 	// An item cannot go inside its own descendants.
 	n := len(f.moves)
-	app.DragTo("id:src-row", "id:main-row")
+	contract.Drag(app, "id:src-row", contract.To("id:main-row"))
 	if len(f.moves) != n {
 		t.Fatalf("moved into a descendant: %v", f.moves)
 	}

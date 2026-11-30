@@ -31,12 +31,14 @@ type Pattern uint8
 
 const (
 	// PatternTabs verifies a single-Tab-stop tablist with horizontal arrow,
-	// Home/End navigation and disabled-tab skipping.
+	// Home/End navigation and disabled-tab skipping; the RoleTabList
+	// holding the tabs must be named.
 	PatternTabs Pattern = iota + 1
 	// PatternRadioGroup verifies a single-Tab-stop radiogroup with arrow
 	// navigation and checked state.
 	PatternRadioGroup
-	// PatternToolbar verifies a single-Tab-stop toolbar with arrow focus movement.
+	// PatternToolbar verifies a single-Tab-stop toolbar with arrow and
+	// Home/End focus movement.
 	PatternToolbar
 	// PatternSwitch verifies a RoleSwitch toggle via Press and checked state.
 	PatternSwitch
@@ -50,8 +52,10 @@ const (
 	// Space opening a closed item.
 	PatternAccordion
 	// PatternDialog verifies a modal dialog: the Trigger opens a RoleDialog
-	// Content that takes focus and keeps it on Tab, and Escape closes it and
-	// returns focus to the Trigger.
+	// Content, marked modal, that takes focus and keeps it on Tab, and
+	// Escape closes it and returns focus to the Trigger. NSGo marks a view
+	// modal for screen readers by its dialog role (RoleDialog or
+	// RoleAlertDialog), which keeps them inside it while it shows.
 	PatternDialog
 	// PatternAlertDialog verifies PatternDialog with a RoleAlertDialog Content.
 	PatternAlertDialog
@@ -140,44 +144,29 @@ const (
 	// picks the focused item up, Escape puts it back, and Down then Enter
 	// moves it, keeping the focus on it.
 	PatternTree
+	// PatternNestedMenu verifies PatternMenu for a menu inside another
+	// overlay, whose open Content (Parent) must be shown: Escape closes the
+	// menu alone, the focus going back to the Trigger inside Parent, which
+	// stays shown.
+	PatternNestedMenu
+	// PatternSheetMenu verifies PatternMenu for a menu presented as a
+	// sheet: its Content is marked modal (inside a RoleDialog), keeps the
+	// focus on Tab, and a swipe down closes it, returning the focus to the
+	// Trigger.
+	PatternSheetMenu
+	// PatternFormControl verifies a named control (Selector) inside a
+	// form whose value starts invalid, as an empty required field: it shows
+	// valid until a submit, pressing the form's Submit part (Trigger) marks
+	// it Invalid and focuses it, and a valid value, Text typed into an
+	// input or a press on the first of Items (the control itself when
+	// none), clears Invalid without another submit.
+	PatternFormControl
 )
-
-var patternNames = map[Pattern]string{
-	PatternTabs:        "tabs",
-	PatternRadioGroup:  "radiogroup",
-	PatternToolbar:     "toolbar",
-	PatternSwitch:      "switch",
-	PatternCheckbox:    "checkbox",
-	PatternDisclosure:  "disclosure",
-	PatternAccordion:   "accordion",
-	PatternDialog:      "dialog",
-	PatternAlertDialog: "alertdialog",
-	PatternPopover:     "popover",
-	PatternMenu:        "menu",
-	PatternListbox:     "listbox",
-	PatternCombobox:    "combobox",
-
-	PatternToggleButton: "togglebutton",
-	PatternToggleGroup:  "togglegroup",
-	PatternSegmented:    "segmented",
-	PatternProgress:     "progress",
-	PatternMeter:        "meter",
-	PatternPagination:   "pagination",
-	PatternSpinButton:   "spinbutton",
-	PatternOTP:          "otp",
-	PatternTokenInput:   "tokeninput",
-	PatternTooltip:      "tooltip",
-	PatternHoverCard:    "hovercard",
-	PatternDrawer:       "drawer",
-	PatternToastRegion:  "toastregion",
-	PatternCommand:      "command",
-	PatternTree:         "tree",
-}
 
 // String returns the pattern's lower-case name.
 func (p Pattern) String() string {
-	if n, ok := patternNames[p]; ok {
-		return n
+	if spec, ok := patterns[p]; ok {
+		return spec.name
 	}
 	return fmt.Sprintf("Pattern(%d)", uint8(p))
 }
@@ -206,12 +195,15 @@ type PatternOptions struct {
 	// or a spin button's increment and decrement buttons.
 	Next     string
 	Previous string
-	// Text is what PatternOTP and PatternTokenInput type, a value the
-	// component accepts.
+	// Text is what PatternOTP, PatternTokenInput and PatternFormControl
+	// type, a value the component accepts.
 	Text string
 	// Shortcut is the key PatternToastRegion presses to reach the toasts;
 	// "f6" when empty.
 	Shortcut string
+	// Parent locates the open overlay Content holding the menu of
+	// PatternNestedMenu.
+	Parent string
 	// Reorder makes PatternTree verify keyboard drag reordering too.
 	Reorder bool
 	// LayoutOnly makes CheckRTL verify the mirrored layout without arrow
@@ -288,60 +280,11 @@ func CheckFocus(t testing.TB, app *nsgotest.App, selector string) {
 // changed; overlay patterns leave their overlay closed.
 func CheckPattern(t testing.TB, app *nsgotest.App, pattern Pattern, opts PatternOptions) {
 	t.Helper()
-	switch pattern {
-	case PatternTabs, PatternRadioGroup, PatternToolbar:
-		checkComposite(t, app, pattern, opts)
-	case PatternSwitch:
-		checkToggle(t, app, core.RoleSwitch, opts)
-	case PatternCheckbox:
-		checkToggle(t, app, core.RoleCheckbox, opts)
-	case PatternDisclosure:
-		checkDisclosure(t, app, opts)
-	case PatternAccordion:
-		checkAccordion(t, app, opts)
-	case PatternDialog:
-		checkDialog(t, app, pattern, core.RoleDialog, true, opts)
-	case PatternAlertDialog:
-		checkDialog(t, app, pattern, core.RoleAlertDialog, true, opts)
-	case PatternPopover:
-		checkDialog(t, app, pattern, core.RoleDialog, false, opts)
-	case PatternMenu:
-		checkMenu(t, app, opts)
-	case PatternListbox:
-		checkListbox(t, app, opts)
-	case PatternCombobox:
-		checkCombobox(t, app, opts)
-	case PatternToggleButton:
-		checkToggleButton(t, app, opts)
-	case PatternToggleGroup:
-		checkToggleGroup(t, app, opts)
-	case PatternSegmented:
-		checkSegmented(t, app, opts)
-	case PatternProgress, PatternMeter:
-		checkRange(t, app, pattern, opts)
-	case PatternPagination:
-		checkPagination(t, app, opts)
-	case PatternSpinButton:
-		checkSpinButton(t, app, opts)
-	case PatternOTP:
-		checkOTP(t, app, opts)
-	case PatternTokenInput:
-		checkTokenInput(t, app, opts)
-	case PatternTooltip:
-		checkHoverOverlay(t, app, pattern, opts)
-	case PatternHoverCard:
-		checkHoverOverlay(t, app, pattern, opts)
-	case PatternDrawer:
-		checkDrawer(t, app, opts)
-	case PatternToastRegion:
-		checkToastRegion(t, app, opts)
-	case PatternCommand:
-		checkCommand(t, app, opts)
-	case PatternTree:
-		checkTree(t, app, opts)
-	default:
+	spec, ok := patterns[pattern]
+	if !ok {
 		t.Fatalf("contract.CheckPattern: unknown pattern %d", pattern)
 	}
+	spec.check(t, app, opts)
 }
 
 func require(t testing.TB, pattern Pattern, field, value string) {
@@ -446,12 +389,42 @@ func checkComposite(t testing.TB, app *nsgotest.App, pattern Pattern, opts Patte
 	checkDisabledItems(t, app, pattern, opts)
 	app.Key(bwd)
 	expectFocus(t, app, pattern, enabled[startIdx], bwd)
-	if pattern == PatternTabs {
+	if pattern == PatternTabs || pattern == PatternToolbar {
 		app.Key("end")
 		expectFocus(t, app, pattern, enabled[len(enabled)-1], "end")
 		app.Key("home")
 		expectFocus(t, app, pattern, enabled[0], "home")
 	}
+	if pattern == PatternTabs {
+		checkTabListName(t, app, opts.Items[0])
+	}
+}
+
+// checkTabListName reports an error unless the tab tab lies in a named
+// RoleTabList.
+func checkTabListName(t testing.TB, app *nsgotest.App, tab string) {
+	t.Helper()
+	list := app.Find(tab).Parent
+	for list != nil && list.Props.Role != core.RoleTabList {
+		list = list.Parent
+	}
+	switch {
+	case list == nil:
+		t.Errorf("CheckPattern(%s): %q is not inside a tab list", PatternTabs, tab)
+	case strings.TrimSpace(list.Props.Label) == "":
+		t.Errorf("CheckPattern(%s): the tab list holding %q has no name", PatternTabs, tab)
+	}
+}
+
+// modalMarked reports whether v, or a view holding it, has a dialog role,
+// which NSGo marks modal for screen readers.
+func modalMarked(v *nsgotest.View) bool {
+	for ; v != nil; v = v.Parent {
+		if v.Props.Role == core.RoleDialog || v.Props.Role == core.RoleAlertDialog {
+			return true
+		}
+	}
+	return false
 }
 
 func checkToggle(t testing.TB, app *nsgotest.App, wantRole core.Role, opts PatternOptions) {
@@ -543,6 +516,9 @@ func checkDialog(t testing.TB, app *nsgotest.App, p Pattern, role core.Role, mod
 		t.Errorf("CheckPattern(%s): focus did not move into %q", p, opts.Content)
 	}
 	if modal {
+		if !modalMarked(app.Find(opts.Content)) {
+			t.Errorf("CheckPattern(%s): the modal %q is not marked modal (no dialog role on or around it)", p, opts.Content)
+		}
 		for range 3 {
 			app.Key("tab")
 		}
@@ -561,7 +537,12 @@ func checkDialog(t testing.TB, app *nsgotest.App, p Pattern, role core.Role, mod
 
 func checkMenu(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	t.Helper()
-	const p = PatternMenu
+	checkMenuAs(t, app, PatternMenu, opts)
+}
+
+// checkMenuAs runs PatternMenu's checks, reporting them as p's.
+func checkMenuAs(t testing.TB, app *nsgotest.App, p Pattern, opts PatternOptions) {
+	t.Helper()
 	require(t, p, "Trigger", opts.Trigger)
 	require(t, p, "Content", opts.Content)
 	fwd, bwd := opts.keys("down", "up")

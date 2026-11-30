@@ -10,7 +10,23 @@ func TestPlaygroundPopups(t *testing.T) {
 	app, _ := start(t)
 
 	contract.CheckPattern(t, app, contract.PatternPopover, contract.PatternOptions{Trigger: "id:share-link", Content: "id:share-panel"})
-	contract.CheckPattern(t, app, contract.PatternMenu, contract.PatternOptions{Trigger: "id:quick", Content: "id:quick-sheet", Items: ids("quick-pin", "quick-copy-id")})
+	contract.CheckPattern(t, app, contract.PatternSheetMenu, contract.PatternOptions{Trigger: "id:quick", Content: "id:quick-sheet", Items: ids("quick-pin", "quick-copy-id")})
+	app.Press("id:share-link")
+	contract.CheckPattern(t, app, contract.PatternNestedMenu, contract.PatternOptions{
+		Trigger: "id:share-access", Content: "id:share-access-menu", Parent: "id:share-panel", Items: ids("access-anyone", "access-members"),
+	})
+	app.Key("escape")
+
+	// The shortcut hint follows the platform.
+	hint := func() string { return app.Find("id:share-link").Children[0].Text }
+	if got := hint(); got != "Share link (⇧⌘L)" {
+		t.Fatalf("Apple hint = %q", got)
+	}
+	contract.SetPlatform(app, contract.PlatformOther)
+	if got := hint(); got != "Share link (Ctrl+Shift+L)" {
+		t.Fatalf("other hint = %q", got)
+	}
+	contract.SetPlatform(app, contract.PlatformApple)
 	contract.CheckPattern(t, app, contract.PatternDialog, contract.PatternOptions{Trigger: "id:note", Content: "id:note-dialog"})
 
 	// The trap-focus popover opens on its shortcut, beside its trigger with

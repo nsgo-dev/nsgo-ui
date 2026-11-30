@@ -68,3 +68,12 @@ func TestPlaygroundInviteForm(t *testing.T) {
 	}
 	contract.CheckPattern(t, app, contract.PatternRadioGroup, contract.PatternOptions{Items: ids("invite-viewer", "invite-editor")})
 }
+
+func TestPlaygroundInviteFormControl(t *testing.T) {
+	app, bridge := start(t)
+	changes := contract.Changes(app, bridge)
+	contract.CheckPattern(t, app, contract.PatternFormControl, contract.PatternOptions{
+		Selector: "id:invite-email", Trigger: "id:invite-send", Text: "ada@example.com",
+	})
+	changes.Expect(t, contract.ChangeCheck{Label: "Member email", Key: "value", After: "ada@example.com", Reason: "inputChange", Source: "keyboard"})
+}
