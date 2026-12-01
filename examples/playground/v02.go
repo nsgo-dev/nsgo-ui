@@ -120,29 +120,44 @@ func controlsSection(t theme, s *state) core.Node {
 			separator.Root{View: core.View{TestID: "controls-separator", Style: core.Style{Height: core.Pt(1), Background: t.Border()}}},
 			hstack(16,
 				core.View{Style: core.Style{Width: core.Pt(220), Gap: 6}, Children: []core.Node{
-					core.Text{Content: "Deploy (progress)", Style: t.caption()},
-					progress.Root{Value: s.deploy.Get, View: core.View{TestID: "deploy-progress", Label: "Deploy progress", Style: core.Style{Gap: 4}, Children: []core.Node{
-						core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
-							progress.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
+					progress.Root{
+						Value: s.deploy.Get,
+						GetValueLabel: func(formatted string, raw float64) string {
+							return fmt.Sprintf("%s (%g/100)", formatted, raw)
+						},
+						View: core.View{TestID: "deploy-progress", Style: core.Style{Gap: 4}, Children: []core.Node{
+							progress.Label{View: core.View{Children: []core.Node{core.Text{Content: "Deploy progress", Style: t.caption()}}}},
+							progress.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
+								progress.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
+							}}},
+							progress.Value{Text: core.Text{TestID: "deploy-progress-text", Style: t.caption()}},
 						}},
-						progress.Value{Text: core.Text{TestID: "deploy-progress-text", Style: t.caption()}},
-					}}},
+					},
 				}},
 				core.View{Style: core.Style{Width: core.Pt(220), Gap: 6}, Children: []core.Node{
-					core.Text{Content: "Storage (meter)", Style: t.caption()},
-					meter.Root{Value: s.storage.Get, Max: 50, High: new(40.0), Optimum: new(0.0), View: core.View{TestID: "storage", Label: "Storage", Style: core.Style{Gap: 4}, Children: []core.Node{
-						core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
-							meter.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
+					meter.Root{
+						Value: s.storage.Get, Max: 50, High: new(40.0), Optimum: new(0.0),
+						GetValueLabel: func(formatted string, raw float64) string {
+							return fmt.Sprintf("%s (%g / 50 GB)", formatted, raw)
+						},
+						View: core.View{TestID: "storage", Style: core.Style{Gap: 4}, Children: []core.Node{
+							meter.Label{View: core.View{Children: []core.Node{core.Text{Content: "Storage", Style: t.caption()}}}},
+							meter.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
+								meter.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
+							}}},
+							meter.Value{Text: core.Text{Style: t.caption()}},
 						}},
-						meter.Value{Text: core.Text{Style: t.caption()}},
-					}}},
+					},
 				}},
 			),
 			labelled(t, "Deployments (pagination)", pagination.Root{
 				Page:         s.page.Get,
 				OnPageChange: func(p int, _ *primitive.Details) { s.page.Set(p) },
-				Count:        func() int { return 12 },
+				Total:        func() int { return 118 },
+				PageSize:     10,
+				Boundaries:   1,
 				View: core.View{TestID: "deployments", Label: "Deployments", Style: core.Style{Direction: core.Row, Gap: 4, AlignItems: core.AlignCenter}, Children: []core.Node{
+					pagination.First{View: pageButton("page-first", "«")},
 					pagination.Previous{View: pageButton("page-prev", "‹")},
 					pagination.Pages{Item: func(cx *core.Scope, item behavior.PageItem) core.Node {
 						if item.Ellipsis {
@@ -151,6 +166,7 @@ func controlsSection(t theme, s *state) core.Node {
 						return pagination.Page{Page: item.Page, View: pageButton(fmt.Sprint("page-", item.Page), fmt.Sprint(item.Page))}
 					}},
 					pagination.Next{View: pageButton("page-next", "›")},
+					pagination.Last{View: pageButton("page-last", "»")},
 				}},
 			}),
 		},

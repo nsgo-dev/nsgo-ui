@@ -218,7 +218,7 @@ func TestPlaygroundAgentReady(t *testing.T) {
 			{Ref: "Alignment", Kind: "togglegroup", State: map[string]any{"value": []string{"left"}}, Items: []string{"left", "center", "justify", "right"}},
 			{Ref: "Deploy progress", Kind: "progress", State: map[string]any{"value": 60, "status": "progressing"}, Actions: []string{}},
 			{Ref: "Storage", Kind: "meter", State: map[string]any{"value": 18, "level": "optimum"}, Actions: []string{}},
-			{Ref: "Deployments", Kind: "pagination", State: map[string]any{"page": 1, "count": 12}, Actions: []string{"setPage", "next", "previous"}},
+			{Ref: "Deployments", Kind: "pagination", State: map[string]any{"page": 1, "count": 12}, Actions: []string{"setPage", "next", "previous", "first", "last"}},
 			{Ref: "Replicas", Kind: "numberinput", State: map[string]any{"value": 2, "min": 1, "max": 10}},
 			{Ref: "Database password", Kind: "passwordinput", State: map[string]any{"visible": false}},
 			{Ref: "Verification code", Kind: "otpinput", State: map[string]any{"length": 6, "complete": false}, Actions: []string{"setValue", "clear"}},
