@@ -32,10 +32,10 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `dialog` | `Root` > `Trigger{Payload, Shortcut}`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `Modal` (modal by default, `ModalityTrapFocus`, `ModalityNone`), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `CloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay; `pending`, `error` of a slow `Close` |
 | `alertdialog` | as `dialog`, plus `Cancel` and `Action`; `Confirmations{Confirmer, Dialog}` | as `dialog` without the outside and backdrop options, plus `Confirm string`; `NewConfirmer(cx)` with `Confirm(Request, done)` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel`, `Close` or `Action` |
 | `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) > `Handle`; `SwipeArea`; `Provider` > `Indent` | as `dialog`, plus `NoCloseOnSwipe`, `SnapPoints` (`Fraction`, `Pt`, `SnapContent`), `SnapPoint`/`DefaultSnapPoint`/`OnSnapPointChange`, `SnapController`, `ModalAbove`; `OutletOf(cx)` (`Open`, `Dragging`, `Progress`) | as `dialog`; with `SnapPoints` also `snapPoint` / `setSnapPoint` (`"35%"`, `"200pt"`, `"content"`) |
-| `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`, `OnOpenChangeComplete`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
-| `hovercard` | `Root` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
+| `tooltip` | `Group` > `Root{Label}` > `Trigger{Payload}`, `Content{Side, Align, SideOffset, ...}` > `Arrow`, `Shortcut` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`, `Type` (`TypeDescription`, `TypeLabel`), `Shortcut`, `Toggleable`, `NoCloseOnPress`, `Controller`, `OnPayloadChange`, `OnOpenChangeComplete`; `Label` is the tooltip text | `Label` becomes the `description` (or with `TypeLabel` the missing label) of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
+| `hovercard` | `Root` > `Trigger{Payload}`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | as `tooltip`'s timing, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress`, `Controller`, `OnPayloadChange`; Tab moves into the open card | overlay |
 | `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Cancel`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Promise`, `Dismiss`, `Clear`), `Message` (`Type`, `Priority`, `Cancel`, `Dismissible`), `Limit`, `Duration`, `Side`, `Align`, `Expanded`, `Gap`, `Shortcut`, `SwipeDirections`, `NoSwipe`, `StateOf(cx)`, `StackOf(cx)` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `type`, `action`, `cancel`, `pending`, `error` / `act`, `cancel`, `dismiss` |
-| `popover` | `Root` > `Trigger{Payload, Shortcut}`, `Content{Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor, ArrowPadding, Presentation}` > `Arrow`, `Close` | `Open`/`DefaultOpen`, `Modal` (none by default), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay |
+| `popover` | `Root` > `Trigger{Payload, Shortcut, OpenOnHover, Delay, CloseDelay}`, `Content{Side, Align, SideOffset, AlignOffset, CollisionPadding, Anchor, ArrowPadding, Presentation}` > `Arrow`, `Title`, `Description`, `Close{ReturnValue, OnAction}` | `Open`/`DefaultOpen`, `Modal` (none by default), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay |
 | `menu` | `Root` > `Trigger{Payload, Shortcut}` or `ContextTrigger{Payload}`, `Content{...as popover}` > `Arrow`, `Item{Value, OnSelect, OnAction, KeepOpen, Destructive, Shortcut}`, `CheckboxItem`, `RadioGroup` > `RadioItem`, `Separator`, `Group` > `GroupLabel`, `Sub` > `SubTrigger`, `SubContent`, `Entries`; inside items `ItemIndicator`, `ItemIcon`, `Shortcut` | `Open`/`DefaultOpen`, `OnSelect`, `Items []Entry`, `NoWrap`, `Modal`, `Dismissible`/`OnDismissAttempt`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange`; `CheckboxItem` `Checked`/`DefaultChecked`, `CloseOnSelect`; `RadioGroup` `Value`/`DefaultValue`; `Sub` `Open`, `OpenDelay` | overlay, items plus `activate` (value or label, submenu items too); each `Sub` a `menu`; `CheckboxItem` a `checkbox` (`checked` / `setChecked`, `toggle`); `RadioGroup` a `radiogroup` (`value` / `setValue`) |
 | `listbox` | `Root[K]` > `Option[K]{Value}` (> `ItemIndicator`, `ItemIcon`), `Group` > `GroupLabel`, `VirtualList[K]{Row, Heading}` | `Value`/`DefaultValue []K`, `Multiple`, `Orientation`, `VirtualFocus`, `Deselectable`, `ReadOnly`, `PageSize`, `Items`, `OnLoadMore`, `Loop`, `Format` | `value`, `orientation`, items / `setValue`, `toggle`, `clear` |
 | `combobox` | `Root[K]{Items}` > `Label`, `Input`, `Trigger`, `Clear`, `Value[K]`, `Chips[K]` > `Chip[K]` > `ChipRemove`, `ChipsOverflow`, `Content{Presentation}` > `Status`, `Empty`, `SelectAll`, `Create`, `List[K]{Row, Heading}` or `VirtualList[K]` > `Option[K]` (> `ItemText`, `ItemIndicator`), `GroupLabel` | `Value []K`, `InputValue`, `Open`, `Multiple`, `MaxSelected`, `KeepQuery`, `AllowCustomValue`, `FilterMode`, `Score`, `Filter`, `NoFilter`, `Highlight`, `EmptyItems`, `OnCreate`, `Loading`, `Error`, `OnLoadMore` | `value`, `inputValue`, `open`, `loading`, `error`, items / `setValue`, `toggle`, `clear`, `selectAll`, `create` |
@@ -257,6 +257,77 @@ func Editor(cx *core.Scope, dirty func() bool, attempts *[]string) core.Node {
 }
 ```
 
+## Tooltips and cards
+
+- **Tooltip text:** `tooltip.Root.Label` describes the trigger by default (`TypeDescription`): screen readers read it after the trigger's name and agents as its `description`. `Type: tooltip.TypeLabel` makes it the name of an icon button instead, and of the agent components inside the `Trigger` that have no label.
+- **Shortcut hint:** `Root.Shortcut` (`"mod+b"`) is shown by a `tooltip.Shortcut` part inside the `Content` as the platform writes it (⌘B, Ctrl+B) and read with the text — as the trigger's description with `TypeLabel`, else after the text in parentheses. It is a hint: bind the key yourself.
+- **Pressing the trigger** closes a tooltip and keeps it closed while the pointer stays; `NoCloseOnPress` leaves it open. `Toggleable` makes a press open and close it (`ReasonTriggerPress`), so a tap opens it on touch screens, where nothing hovers; a tap outside or Escape closes it.
+- **Shared triggers** (`tooltip`, `hovercard`): several `Trigger{Payload}` share one Root, which renders no element, so it can wrap a whole row or list. The overlay opens beside the trigger the pointer or focus came to, moves to the next at once while open (focus moving between them keeps it open), and the `Content` reads `Root.Controller.Payload()`; `OnPayloadChange` can refuse a payload. Inside a `tooltip.Group` the next tooltip or card opens without its delay.
+- **Hover cards and the keyboard:** the card follows the view rendered right before its `Content` in the Tab order, so Tab from the trigger moves into the open card, which stays open while the focus is inside and closes as the focus leaves both; with shared triggers Tab moves the card along them and into it after the last. Escape inside the card closes it and gives the focus back.
+- **Popover on hover:** `popover.Trigger{OpenOnHover: true, Delay, CloseDelay}` opens the popover after the pointer rests on the trigger (600 ms, at once when negative) without moving the focus, and closes it `CloseDelay` (300 ms) after the pointer leaves both trigger and content; a press on the trigger then keeps it open. `Title` names the content, `Description` adds supporting text, and any number of `Close` parts return their own `ReturnValue`, an `OnAction` closing only once it succeeds.
+
+```go
+// Formatting is an icon button its tooltip names, with its shortcut, a
+// row of alignment buttons sharing one tooltip, a popover the pointer
+// opens, and one hover card for a list of people.
+func Formatting(cx *core.Scope, people []string) core.Node {
+	align := tooltip.NewController()
+	icon := func(id, glyph string) core.View {
+		return core.View{TestID: id, Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: text(glyph)}
+	}
+	card := hovercard.NewController()
+	var handles []core.Node
+	for _, p := range people {
+		handles = append(handles, hovercard.Trigger{Payload: p, View: core.View{TestID: p, Role: core.RoleLink, Label: "@" + p, OnPress: func(core.PressEvent) {}, Children: text("@" + p)}})
+	}
+	return core.View{Style: core.Style{Gap: 8, Padding: core.All(40)}, Children: []core.Node{
+		tooltip.Group{Children: []core.Node{
+			core.View{Class: "flex-row gap-1", Children: []core.Node{
+				// The text names the icon button; Shortcut shows ⌘B or Ctrl+B.
+				tooltip.Root{Label: "Bold", Type: tooltip.TypeLabel, Shortcut: "mod+b", Children: []core.Node{
+					tooltip.Trigger{View: icon("bold", "B")},
+					tooltip.Content{View: core.View{TestID: "bold-tip", Children: []core.Node{
+						tooltip.Arrow{View: core.View{Class: "size-2 bg-black"}},
+						core.Text{Content: "Bold "},
+						tooltip.Shortcut{},
+					}}},
+				}},
+				// One tooltip moves along the buttons, reading their payload.
+				tooltip.Root{Label: "Alignment", Type: tooltip.TypeLabel, Controller: align, Children: []core.Node{
+					tooltip.Trigger{Payload: "Align left", View: icon("left", "⇤")},
+					tooltip.Trigger{Payload: "Align right", View: icon("right", "⇥")},
+					tooltip.Content{View: core.View{TestID: "align-tip", Children: []core.Node{
+						core.Text{ContentFunc: func() string { s, _ := align.Payload().(string); return s }},
+					}}},
+				}},
+			}},
+		}},
+		// A tap opens it on touch screens, where nothing hovers.
+		tooltip.Root{Label: "Synced a minute ago", Toggleable: true, Children: []core.Node{
+			tooltip.Trigger{View: icon("sync", "ⓘ")},
+			tooltip.Content{View: core.View{TestID: "sync-tip", Children: text("Synced a minute ago")}},
+		}},
+		popover.Root{Label: "Release notes", Children: []core.Node{
+			popover.Trigger{OpenOnHover: true, Delay: 300 * time.Millisecond, View: core.View{TestID: "notes", Children: text("Notes")}},
+			popover.Content{View: core.View{TestID: "notes-panel", Children: []core.Node{
+				popover.Title{View: core.View{Children: text("v0.5")}},
+				popover.Description{View: core.View{Children: text("What changed")}},
+				popover.Close{ReturnValue: "read", View: core.View{Children: text("Got it")}},
+				popover.Close{View: core.View{Children: text("Later")}},
+			}}},
+		}},
+		hovercard.Root{Label: "Profile", Controller: card, Children: []core.Node{
+			core.View{Class: "flex-row gap-2", Children: handles},
+			// Tab from the last person moves into the card.
+			hovercard.Content{View: core.View{TestID: "card", Children: []core.Node{
+				core.Text{ContentFunc: func() string { s, _ := card.Payload().(string); return "Profile of " + s }},
+				core.View{TestID: "follow", Role: core.RoleButton, Label: "Follow", OnPress: func(core.PressEvent) {}, Children: text("Follow")},
+			}}},
+		}},
+	}}
+}
+```
+
 ## Menus
 
 - **Items:** `Item` runs `OnSelect` and closes the menu (`KeepOpen` keeps it); `CheckboxItem` and `RadioItem` (inside a `RadioGroup`) toggle and choose and keep it open unless `CloseOnSelect`. `ItemIndicator` shows inside them only while checked, `ItemIcon` is decorative, `Shortcut` shows the item's `Shortcut` as the platform writes it, and `Destructive` adds `data-destructive`. `GroupLabel` names its `Group` or `RadioGroup`.
@@ -444,7 +515,7 @@ func Cleanup(cx *core.Scope, files []string, remove func(name string) primitive.
 
 ## Slow actions
 
-Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel`, `Close` and `Action` (and `Request.OnConfirm`), `menu.Item`, `toast.MessageAction` and `toast.Close` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
+Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `popover.Close`, `alertdialog.Cancel`, `Close` and `Action` (and `Request.OnConfirm`), `menu.Item`, `toast.MessageAction` and `toast.Close` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
 
 ```go
 // Rename is a dialog whose Save closes it only once save succeeds, and a
