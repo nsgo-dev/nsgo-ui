@@ -22,11 +22,11 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | --- | --- | --- | --- |
 | `form` | `Root` > fields and controls, `Submit`, `ResetButton` | `OnSubmit(values, details)`, `OnReset`, `Errors` (by name), `Controller` (`Submit`, `Reset`, `Values`, `Validate`) | `attempted` / `submit`, `reset`, `validate`; its controls add `invalid` and `validity` once shown |
 | `field` | `Root` > `Label`, control, `Description`, `Error{Match}`, `Group`, `Control`; `FieldSet` > `Legend`, fields | `Label`, `Description`, `Error` (or `…Func`), `Invalid` (nil follows validation), `Required`, `Disabled`, `ReadOnly`, `Name` and the constraints `Type`, `Pattern`, `MinLength`, `MaxLength`, `Min`, `Max`, `Step`, `Validate` on Root | none of its own: the nested control is named by `Label` and gains `required`/`invalid` |
-| `tabs` | `Root` > `List` > `Tab`; `Root` > `Panel` | `Value`/`DefaultValue string`, `Orientation`, `Manual` | `value`, tabs as items / `setValue` |
-| `radiogroup` | `Root` > `Item` | `Value`/`DefaultValue string` | `value`, items / `setValue` |
-| `segmented` | `Root` > `Item` | `Value`/`DefaultValue string`, `Orientation` | `value`, `orientation`, items / `setValue` (cannot clear) |
-| `toggle` | `Root`; `Group` > `Item` | `Pressed`/`DefaultPressed bool`; Group `Value`/`DefaultValue []string`, `Multiple`, `Orientation` | `toggle`: `pressed` / `toggle`, `setPressed`; `togglegroup`: `value`, items / `setValue` (values) |
-| `toolbar` | `Root` > `Item` | `Orientation` | its label becomes a section; an `Item` with `OnPress` is a `button` |
+| `tabs` | `Root` > `List` > `Tab` (> `TabIcon{Mirror}`), `Indicator{FollowHover}`; `Root` > `Panel{Lazy}` | `Value`/`DefaultValue string`, `Orientation`, `Manual`, `ReadOnly` | `value`, tabs as items / `setValue` |
+| `radiogroup` | `Root` > `Item` > `Indicator{KeepMounted}` | `Value`/`DefaultValue string`, `Name`, `ReadOnly`, `NoLoop` | `value`, items / `setValue` |
+| `segmented` | `Root` > `Indicator{FollowHover}`, `Item` | `Value`/`DefaultValue string`, `Orientation`, `Name`, `ReadOnly` | `value`, `orientation`, items / `setValue` (cannot clear) |
+| `toggle` | `Root`; `Group` > `Item{OnPressedChange}`; inside either `Icon` | `Pressed`/`DefaultPressed bool`; Group `Value`/`DefaultValue []string`, `Multiple`, `Deselectable`, `Name`, `Orientation`; both `FocusableWhenDisabled` | `toggle`: `pressed` / `toggle`, `setPressed`; `togglegroup`: `value`, items / `setValue` (values; none only with `Multiple` or `Deselectable`) |
+| `toolbar` | `Root` > `Item{As}`, `Link{URL}`, `Input{As, Steps}`, `Group`, `Separator` | `Orientation`, `FocusableWhenDisabled` | its label becomes a section; an `Item` with `OnPress` is a `button`, a `Link` a `link` (`press`) |
 | `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool`, `OnOpenChangeComplete`, `Size`, `PanelOf(cx)` | `open` / `setOpen`, `open`, `close`, `toggle` |
 | `accordion` | `Root` > `Item{Value}` > `Header` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible`, `Size`, `Item.OnOpenChange` / `OnOpenChangeComplete`, `NewController()` (`OpenAll`, `CloseAll`, `Open`, `Close`, `Toggle`, `IsOpen`), `PanelOf(cx)` | `value`, items / `open`, `close`, `toggle`, `setValue` |
 | `dialog` | `Root` > `Trigger{Payload, Shortcut}`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `Modal` (modal by default, `ModalityTrapFocus`, `ModalityNone`), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `CloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay; `pending`, `error` of a slow `Close` |
@@ -302,6 +302,66 @@ func FileList(cx *core.Scope, hidden *core.Signal[bool], sort *core.Signal[strin
 }
 ```
 
+## Tabs, toggles and toolbars
+
+- **Indicators:** `tabs.Indicator` inside the `List` and `segmented.Indicator` inside the `Root` take the selected item's box in it (`Left`, `Top`, `Width`, `Height`); draw an underline as a child at its bottom edge, and give them a transition to slide. `FollowHover` follows the hovered item and shows `data-hovering`. They, and tab panels, show `data-activation-left`, `-right`, `-up` or `-down`, where the new selection lies from the old; views inside read `primitive.IndicatorOf(cx)` (`Rect`, `HoverRect`, `Direction`). `radiogroup.Indicator` is a radio's dot: mounted while checked, with `data-starting` and `data-ending` for its transitions.
+- **Tabs:** removing the selected tab selects the next enabled one, or the previous, for `ReasonItemRemoved`. A `Lazy` panel an agent or the app switches away from stays mounted, hidden, until shown again, so drafts survive. `TabIcon{Mirror}` flips in RTL.
+- **Toggles:** a single-press `Group` keeps its pressed item unless `Deselectable`. `Item.OnPressedChange` runs before `Group.OnValueChange` with the same Details and can cancel. With `Name` a group submits one entry per pressed value. `toggle.Icon` shows `data-pressed` or `data-unpressed`.
+- **Read-only:** `ReadOnly` on `segmented` and `radiogroup` lets the arrows move the focus without changing the value.
+- **Toolbars:** `Item.As` hands the bound view to another part, such as `menu.Trigger` (Down opens it) or a popover trigger. `Input` keeps the caret keys and leaves at the caret's edge; `As` wraps a `numberinput.Input`, which keeps Up and Down (set `Steps` in a vertical toolbar). `Group.View.Disabled` disables the items inside; `Separator` runs across the toolbar; `FocusableWhenDisabled` keeps disabled items on the arrows.
+
+```go
+// EditorChrome is a tab strip with a sliding underline, a formatting
+// toolbar and a view switch with a sliding thumb, all in one form.
+func EditorChrome(cx *core.Scope, onSubmit func(form.Values, *primitive.Details)) core.Node {
+	tab := func(value, label string) core.Node {
+		return tabs.Tab{Value: value, View: core.View{TestID: "tab-" + value, Label: label, Class: "px-3 py-2",
+			Children: []core.Node{core.Text{Content: label}, tabs.TabIcon{Mirror: true, View: core.View{Children: text("›")}}}}}
+	}
+	format := func(value, label string) core.Node {
+		return toggle.Item{Value: value, View: core.View{TestID: value, Label: label, Children: []core.Node{
+			// One glyph per state, picked by data-pressed and data-unpressed.
+			toggle.Icon{View: core.View{Class: "opacity-40 data-pressed:opacity-100", Children: text(label[:1])}},
+		}}}
+	}
+	return form.Root{OnSubmit: onSubmit, View: core.View{Label: "Editor", Children: []core.Node{
+		tabs.Root{DefaultValue: "draft", View: core.View{Label: "Document", Children: []core.Node{
+			tabs.List{View: core.View{Class: "flex-row", Children: []core.Node{
+				tab("draft", "Draft"), tab("review", "Review"),
+				// Takes the selected tab's box and slides; its child is the line.
+				tabs.Indicator{View: core.View{TestID: "underline", Class: "justify-end transition-all duration-200",
+					Children: []core.Node{core.View{Class: "h-[2px] bg-blue-600"}}}},
+			}}},
+			// Lazy, yet an agent switching tabs keeps what was typed here.
+			tabs.Panel{Value: "draft", Lazy: true, View: core.View{Children: []core.Node{
+				toolbar.Root{View: core.View{Label: "Formatting", Class: "flex-row gap-1", Children: []core.Node{
+					toggle.Group{Name: "format", Multiple: true, View: core.View{Label: "Style", Class: "flex-row", Children: []core.Node{
+						format("bold", "Bold"), format("italic", "Italic"),
+					}}},
+					toolbar.Separator{View: core.View{Class: "w-px bg-gray-300"}},
+					toolbar.Input{View: core.Input{TestID: "find", Label: "Find"}},
+					menu.Root{Label: "Insert", Children: []core.Node{
+						// Down opens the menu from the toolbar.
+						toolbar.Item{View: core.View{TestID: "insert", Children: text("Insert")},
+							As: func(v core.View) core.Node { return menu.Trigger{View: v} }},
+						menu.Content{View: core.View{Children: []core.Node{
+							menu.Item{Value: "table", View: core.View{Label: "Table", Children: text("Table")}},
+						}}},
+					}},
+					toolbar.Link{URL: "https://example.com/help", View: core.View{Label: "Help", Children: text("Help")}},
+				}}},
+			}}},
+			tabs.Panel{Value: "review", View: core.View{Children: text("Comments")}},
+		}}},
+		segmented.Root{Name: "layout", DefaultValue: "page", View: core.View{Label: "Layout", Class: "flex-row", Children: []core.Node{
+			segmented.Indicator{FollowHover: true, View: core.View{Class: "rounded bg-white shadow transition-all duration-200"}},
+			segmented.Item{Value: "page", View: core.View{TestID: "page", Label: "Page", Children: text("Page")}},
+			segmented.Item{Value: "web", View: core.View{TestID: "web", Label: "Web", Children: text("Web")}},
+		}}},
+	}}}
+}
+```
+
 ## Sheets and confirmations
 
 - **Snap points:** `drawer.Root.SnapPoints` are how much of the panel shows from its `Side`: `Fraction(0.5)` of the window, `Pt(200)` or `SnapContent`, its content's size. An uncontrolled drawer opens at `DefaultSnapPoint` (the first) and goes back to it as it closes; at rest the panel is moved toward its side with a `Transform`, so give it the full size (`h-[90%]`) and transition `transform`.
@@ -421,5 +481,6 @@ func Rename(cx *core.Scope, save func(done func(error)), sync func() error) core
 - `Panel.Lazy` and `Content.Lazy` unmount closed content, so agents can no longer reveal it. Use them only for expensive content agents never need.
 - `progress`, `meter` and `separator` draw nothing themselves: style `Indicator` (its width is set to the filled percent) and the line. Agents only read progress and meter.
 - `pagination.Pages.Item` returns a `Page` or an `Ellipsis` per `behavior.PageItem`; `Siblings`/`Boundaries` of 0 mean 1, negative none.
-- `toolbar.Root`'s label becomes a section, so its items are addressed as `"Formatting > Bold"`.
+- `toolbar.Root`'s label becomes a section, so its items are addressed as `"Formatting > Bold"`. A `toolbar.Input` stays a Tab stop of its own, as text fields are.
+- Render `tabs.Indicator` directly inside the `tabs.List` and `segmented.Indicator` inside the `segmented.Root`: they are positioned absolutely in it.
 - Use `TestID` on parts you will select in tests (`"id:<TestID>"`).
