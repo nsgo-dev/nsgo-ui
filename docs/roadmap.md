@@ -69,7 +69,7 @@
 
 ## Phase 7 — v0.7：新组件（展示、布局与专业控件）与收尾
 
-- `Avatar`、`ScrollArea`、`Resizable`、`Carousel`、`Timeline`、`Preferences`。
+- `Avatar`、`ScrollArea`、`Resizable`（已完成：`avatar` 的 `Image`、带延迟的 `Fallback`、idle / loading / loaded / error 四种加载状态与换图时保留旧图；`scrollarea` 的 `Viewport`（单轴或 `Both`）、`Content`、`Scrollbar`、`Thumb`、`Corner`、`ScrollToEnd`，hover / scroll / auto / always 四种 `Type` 与隐藏延迟、溢出与边缘数据状态、滚动进度信号、`StickToEnd`、拖动滑块与点击轨道翻页、`Controller` 的 `ScrollToStart` / `ScrollToEnd`；`resizable` 的 `Panel`、`Handle`，百分比布局与 `OnLayoutCommit`、百分比或点数的最小与最大尺寸、可折叠面板（Enter 或双击切换、Home 折叠）、方向键按步长与 Shift 大步、拖动中 Escape 恢复、`AutoSaveID` 持久化，遵循新增的 window-splitter 模式）、`Carousel`、`Timeline`、`Preferences`。
 - `ColorPicker`、`ImageCropper`、`TriggerMenu`、`Waterfall`。
 - **收尾**：技能文档与 Playground 覆盖全部新增项，在 macOS、Linux 与 Windows 上验证焦点、快捷键与触控，整理对照表。
 
