@@ -10,6 +10,11 @@
 // skipped. Once a segment is selected the choice cannot be cleared: pressing
 // the selected segment keeps it.
 //
+// An Indicator inside the Root follows the selected segment's rectangle, as
+// a sliding thumb, or the hovered segment's with FollowHover, and shows
+// which way the selection moved. With ReadOnly the arrow keys move the
+// focus only. Inside a form.Root the value is submitted under Name.
+//
 // Root registers a "segmented" component with the active agent.Bridge
 // exposing "value", the segments as Items and a "setValue" action.
 package segmented
@@ -29,6 +34,8 @@ type rootCtx struct {
 	choice *primitive.Choice
 	items  *primitive.ItemSet
 	roving *behavior.RovingFocus
+	ind    *primitive.Indicator
+	refs   map[string]*core.Ref
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/segmented.Root", nil)
@@ -100,7 +107,12 @@ func (s Root) Render(cx *core.Scope) core.Node {
 
 			FocusableWhenDisabled: s.FocusableWhenDisabled,
 		}),
+		refs: map[string]*core.Ref{},
 	}
+	r.ind = primitive.NewIndicator(cx, primitive.IndicatorOptions{
+		Container: v.Ref,
+		Selected:  func() *core.Ref { return r.refs[state.Get()] },
+	})
 	comp.SetState(func() map[string]any {
 		return map[string]any{"orientation": s.Orientation.String()}
 	})
@@ -125,7 +137,7 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		Focus:   func() { items.FocusFirst(r.roving) },
 	})
 	rootKey.Provide(cx, r)
-	v = comp.Root(v)
+	v = r.ind.BindContainer(comp.Root(v))
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
 	return v
 }
@@ -163,7 +175,41 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
-	return v
+	ref := v.Ref
+	r.refs[it.Value] = ref
+	r.ind.Measure()
+	cx.Cleanup(func() {
+		if r.refs[it.Value] == ref {
+			delete(r.refs, it.Value)
+		}
+	})
+	return r.ind.BindItem(v)
+}
+
+// Indicator follows the selected segment, as a sliding thumb: render it
+// inside the Root, which positions it, and it takes the selected segment's
+// rectangle in the Root (Left, Top, Width and Height, which its own style
+// may override), hidden while none is selected. Give it a transition to
+// slide. It shows the "activation-left", "-right", "-up" and "-down" data
+// states, where the selected segment lies from the one selected before,
+// and the views inside it read the rectangles through
+// primitive.IndicatorOf.
+type Indicator struct {
+	View core.View
+	// FollowHover moves it to the segment the pointer rests on, back to
+	// the selected one as the pointer leaves, with the "hovering" data
+	// state.
+	FollowHover bool
+}
+
+// Render implements core.Node.
+func (i Indicator) Render(cx *core.Scope) core.Node {
+	r := rootKey.Use(cx)
+	if r == nil {
+		panic("segmented.Indicator must be rendered inside segmented.Root")
+	}
+	r.ind.Provide(cx)
+	return r.ind.Bind(i.View, i.FollowHover)
 }
 
 // choiceEntries submits the chosen value, nothing while none is.

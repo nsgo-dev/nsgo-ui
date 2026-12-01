@@ -110,15 +110,16 @@ func (p Part) Bind(v core.View) core.View {
 	v.NoFocus = v.NoFocus || p.NoFocus
 	v.PartStates = mergeStates(mergeStates(p.PartStates, readOnlyState(p.ReadOnly)), v.PartStates)
 	v.Disabled = Any(p.Disabled, v.Disabled)
-	if p.FocusableWhenDisabled && v.Disabled != nil {
-		v = focusableWhenDisabled(v)
-	}
 	v.Invalid = Any(p.Invalid, v.Invalid)
 	v.AccessibilityElementsHidden = Any(p.Hidden, v.AccessibilityElementsHidden)
 	v.OnPress = Chain(p.OnPress, v.OnPress)
 	v.OnFocus = Chain0(p.OnFocus, v.OnFocus)
 	v.OnBlur = Chain0(p.OnBlur, v.OnBlur)
 	v.OnKeyDown = FirstKey(v.OnKeyDown, p.OnKeyDown)
+	if p.FocusableWhenDisabled && v.Disabled != nil {
+		// After the handlers merge, so the part's own ignore presses too.
+		v = focusableWhenDisabled(v)
+	}
 	if p.Scope != nil {
 		v = TrackInput(p.Scope, v)
 	}
@@ -239,6 +240,10 @@ func (p Part) BindInput(in core.Input) core.Input {
 	in.OnBlur = Chain0(p.OnBlur, in.OnBlur)
 	return in
 }
+
+// MergeStates returns part states holding a's and b's: each flag holds
+// when either's does and Data joins both lists. Either may be nil.
+func MergeStates(a, b func() core.PartStates) func() core.PartStates { return mergeStates(a, b) }
 
 func mergeStates(a, b func() core.PartStates) func() core.PartStates {
 	switch {

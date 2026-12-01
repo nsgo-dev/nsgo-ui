@@ -14,9 +14,16 @@
 // Group.Orientation move the focus between enabled items (Left and Right
 // mirrored in RTL), Home and End jump to the ends, and pressing an item
 // flips it. Without Multiple pressing an item releases the pressed one, and
-// pressing the pressed item releases it. The Group registers a "togglegroup"
-// component exposing the pressed values as "value", the items as Items and a
+// pressing the pressed item releases it only with Deselectable. An Item's
+// OnPressedChange runs before the Group's OnValueChange and can cancel the
+// change too. Inside a form.Root the Group submits one entry per pressed
+// value under Name, and a reset presses its default values again for
+// behavior.ReasonReset. The Group registers a "togglegroup" component
+// exposing the pressed values as "value", the items as Items and a
 // "setValue" action taking the values to press.
+//
+// Icon is the decorative icon of a Root or an Item, showing the "pressed"
+// or "unpressed" data state, so one icon can be drawn for each state.
 package toggle
 
 import (
@@ -94,11 +101,55 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		}
 		return set(pressed)
 	})
-	return primitive.Part{
+	pressedKey.Provide(cx, &pressedCtx{pressed: state.Get, disabled: comp.Disabled})
+	// The press goes in first, so a disabled button kept focusable
+	// stays a Tab stop and ignores it.
+	return comp.Root(primitive.Part{
 		Scope:   cx,
 		Pressed: state.Get,
 		OnPress: func(core.PressEvent) { state.Set(!state.Peek(), behavior.ReasonTriggerPress) },
-	}.Bind(comp.Root(v))
+	}.Bind(v))
+}
+
+type pressedCtx struct {
+	pressed  func() bool
+	disabled func() bool
+}
+
+var pressedKey = core.NewKey[*pressedCtx]("nsgo-ui/toggle.pressed", nil)
+
+// Icon is a decorative icon inside a Root or an Item, skipped by assistive
+// technology, which hears the button's pressed state. It shows the
+// "pressed" or "unpressed" data state and the button's disabled state, so
+// its style can draw an outline icon for one and a filled one for the
+// other; Mirror flips it in right-to-left layouts, with the "mirror" data
+// state.
+type Icon struct {
+	View   core.View
+	Mirror bool
+}
+
+// Render implements core.Node.
+func (i Icon) Render(cx *core.Scope) core.Node {
+	b := pressedKey.Use(cx)
+	if b == nil {
+		panic("toggle.Icon must be rendered inside toggle.Root or toggle.Item")
+	}
+	v := i.View
+	if i.Mirror {
+		v = primitive.Mirror(cx, v)
+	}
+	return primitive.Part{
+		NoFocus: true,
+		Hidden:  func() bool { return true },
+		PartStates: func() core.PartStates {
+			data := "unpressed"
+			if b.pressed() {
+				data = "pressed"
+			}
+			return core.PartStates{Disabled: b.disabled != nil && b.disabled(), Data: []string{data}}
+		},
+	}.Bind(v)
 }
 
 type groupCtx struct {
@@ -107,6 +158,10 @@ type groupCtx struct {
 	items    *primitive.ItemSet
 	roving   *behavior.RovingFocus
 	multiple bool
+	// deselectable lets a single-press group release its pressed item.
+	deselectable bool
+	// hooks are the Items' OnPressedChange by value.
+	hooks map[string]func(bool, *primitive.Details)
 }
 
 var groupKey = core.NewKey[*groupCtx]("nsgo-ui/toggle.Group", nil)
@@ -137,6 +192,14 @@ type Group struct {
 	FocusableWhenDisabled bool
 	// Multiple lets several items be pressed at once.
 	Multiple bool
+	// Deselectable lets a single-press group release its pressed item, by
+	// pressing it again or by an agent's setValue with no values; without
+	// it, once an item is pressed one stays pressed. Multiple groups can
+	// always release every item.
+	Deselectable bool
+	// Name is what an enclosing form.Root submits the pressed values under,
+	// one entry each; empty takes the enclosing field.Root's Name.
+	Name string
 	// Orientation picks the arrow keys that move between items.
 	Orientation primitive.Orientation
 }
@@ -145,7 +208,12 @@ type Group struct {
 func (g Group) Render(cx *core.Scope) core.Node {
 	v := g.View
 	v.Ref = primitive.RefOr(v.Ref)
-	r := &groupCtx{multiple: g.Multiple, items: primitive.NewItemSet(cx)}
+	r := &groupCtx{
+		multiple:     g.Multiple,
+		deselectable: g.Deselectable || g.Multiple,
+		items:        primitive.NewItemSet(cx),
+		hooks:        map[string]func(bool, *primitive.Details){},
+	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "togglegroup",
 		Label:     v.Label,
@@ -163,7 +231,12 @@ func (g Group) Render(cx *core.Scope) core.Node {
 		Default:  slices.Clone(g.DefaultValue),
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
-		OnChange: g.OnValueChange,
+		OnChange: func(next []string, d *primitive.Details) {
+			r.itemsChange(next, d)
+			if !d.Canceled() && g.OnValueChange != nil {
+				g.OnValueChange(next, d)
+			}
+		},
 		OnCommit: g.OnValueCommit,
 	}, slices.Equal[[]string])
 	g.Controller.Attach(cx, r.state)
@@ -180,6 +253,17 @@ func (g Group) Render(cx *core.Scope) core.Node {
 		return map[string]any{"multiple": g.Multiple, "orientation": g.Orientation.String()}
 	})
 	r.comp.Action("setValue", r.setValue)
+	primitive.RegisterState(r.comp, r.state, primitive.FormValue{
+		Name: g.Name,
+		Entries: func() []any {
+			var out []any
+			for _, v := range r.state.Get() {
+				out = append(out, v)
+			}
+			return out
+		},
+		Focus: func() { r.items.FocusFirst(r.roving) },
+	})
 	groupKey.Provide(cx, r)
 	v = r.comp.Root(v)
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
@@ -195,6 +279,9 @@ func (r *groupCtx) setValue(args []any) (any, error) {
 	}
 	if !r.multiple && len(wants) > 1 {
 		return nil, fmt.Errorf("togglegroup %q presses one item at a time", r.comp.Label())
+	}
+	if len(wants) == 0 && !r.deselectable && len(r.state.Peek()) > 0 {
+		return nil, fmt.Errorf("togglegroup %q keeps one item pressed", r.comp.Label())
 	}
 	items := r.items.Items()
 	var picked []string
@@ -239,6 +326,8 @@ func (r *groupCtx) ordered(values []string) []string {
 func (r *groupCtx) flip(value string, reason behavior.Reason) {
 	r.state.Update(func(cur []string) []string {
 		switch {
+		case slices.Contains(cur, value) && !r.deselectable:
+			return cur
 		case slices.Contains(cur, value):
 			return slices.DeleteFunc(slices.Clone(cur), func(v string) bool { return v == value })
 		case r.multiple:
@@ -248,12 +337,33 @@ func (r *groupCtx) flip(value string, reason behavior.Reason) {
 	}, reason)
 }
 
+// itemsChange runs the OnPressedChange of each Item next presses or
+// releases, in item order, until one cancels d.
+func (r *groupCtx) itemsChange(next []string, d *primitive.Details) {
+	cur := r.state.Peek()
+	for _, v := range r.items.Values() {
+		hook := r.hooks[v]
+		was, now := slices.Contains(cur, v), slices.Contains(next, v)
+		if hook == nil || was == now {
+			continue
+		}
+		hook(now, d)
+		if d.Canceled() {
+			return
+		}
+	}
+}
+
 // Item is one toggle button of a Group, pressed while Value is in the
 // group's value. Its View defaults to RoleButton; View.Label names it for
 // agents (Value when empty) and View.Disabled skips it.
 type Item struct {
 	View  core.View
 	Value string
+	// OnPressedChange runs before the Group's OnValueChange whenever a
+	// change presses or releases this item, with the same Details;
+	// Details.Cancel keeps the group's value.
+	OnPressedChange func(pressed bool, details *primitive.Details)
 }
 
 // Render implements core.Node.
@@ -276,5 +386,10 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	}.Bind(it.View)
 	v = r.roving.Bind(cx, v, behavior.RovingItem{Current: pressed, Disabled: disabled})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
+	if hook := it.OnPressedChange; hook != nil {
+		r.hooks[it.Value] = hook
+		cx.Cleanup(func() { delete(r.hooks, it.Value) })
+	}
+	pressedKey.Provide(cx, &pressedCtx{pressed: pressed, disabled: disabled})
 	return v
 }
