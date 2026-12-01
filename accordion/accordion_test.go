@@ -223,7 +223,7 @@ func TestAgentActionsItemsAndReveals(t *testing.T) {
 
 func TestContentAnimatesAndReturnsFocus(t *testing.T) {
 	grow := core.Style{Transition: core.Transition{Duration: 200 * time.Millisecond, Properties: core.TransitionLayout}}
-	ctl := primitive.NewStateController[[]string]()
+	ctl := accordion.NewController()
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		item := func(value, title string) core.Node {
 			return accordion.Item{Value: value, View: core.View{Children: []core.Node{
