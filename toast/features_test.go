@@ -59,8 +59,7 @@ func TestToastPromise(t *testing.T) {
 	}
 	// done may come from another goroutine.
 	go done[0](nil)
-	app.Advance(10 * time.Millisecond)
-	app.Settle()
+	app.WaitUntil(3*time.Second, func() bool { return !app.Find("id:" + id).Props.Busy })
 	msg := func(id string) (m toast.Message) {
 		app.Post(func() { m, _ = h.m.Get(id) })
 		app.Settle()
