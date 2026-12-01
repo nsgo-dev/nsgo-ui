@@ -19,8 +19,9 @@ type countdown struct {
 }
 
 // timers closes a Toaster's shown toasts as their time runs out. Each pause
-// reason (the pointer on the region, focus in it) is cleared on its own, and
-// the countdowns run only while none is left.
+// reason (the pointer on the region, focus in it, the window inactive, an
+// action running) is cleared on its own, and the countdowns run only while
+// none is left.
 type timers struct {
 	cx       *core.Scope
 	m        *Manager
@@ -96,7 +97,7 @@ func (t *timers) apply() {
 			if d == 0 {
 				d = t.duration
 			}
-			c = &countdown{version: e.version, remaining: d, forever: d < 0}
+			c = &countdown{version: e.version, remaining: d, forever: d < 0 || e.msg.Type == TypeLoading}
 			t.counts[id] = c
 		}
 		if len(t.paused) > 0 || c.forever {

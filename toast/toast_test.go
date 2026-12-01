@@ -37,6 +37,7 @@ func start(t *testing.T, toaster toast.Toaster) *harness {
 				toast.Title{View: core.View{TestID: id + "-title"}},
 				toast.Description{View: core.View{TestID: id + "-desc"}},
 				toast.Action{View: core.View{TestID: id + "-action"}},
+				toast.Cancel{View: core.View{TestID: id + "-cancel"}},
 				toast.Close{View: core.View{TestID: id + "-close", Children: []core.Node{core.Text{Content: "×"}}}},
 			}}}
 		}
@@ -250,7 +251,7 @@ func TestToastAgents(t *testing.T) {
 			{Ref: "Alerts", Kind: "toaster", State: map[string]any{"count": 2}, Items: []string{del, saved},
 				Actions: []string{"act", "clear", "dismiss"}},
 			{Ref: "Deleted", Kind: "toast", State: map[string]any{"description": "3 files", "action": "Undo"},
-				Actions: []string{"act", "dismiss"}},
+				Actions: []string{"act", "cancel", "dismiss"}},
 		},
 	})
 	app.Post(func() {
