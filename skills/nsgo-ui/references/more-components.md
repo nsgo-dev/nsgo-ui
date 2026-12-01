@@ -91,7 +91,7 @@ func SignUp(cx *core.Scope) core.Node {
 
 ## Feedback
 
-A tooltip's `Label` describes the control inside its `Trigger`. A drawer closes on Escape, a backdrop press, `Close` or a swipe toward its `Side`. Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`. A `MessageAction.OnAction` that finishes later holds its toast, and the timers, until it succeeds ([build-interface.md](build-interface.md#slow-actions)):
+A tooltip's `Label` describes the control inside its `Trigger`. A drawer closes on Escape, a backdrop press, `Close` or a drag toward its `Side`; snap points, a handle and an edge to pull it in from are in [build-interface.md](build-interface.md#sheets-and-confirmations). Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`. A `MessageAction.OnAction` that finishes later holds its toast, and the timers, until it succeeds ([build-interface.md](build-interface.md#slow-actions)):
 
 ```go
 // Feedback shows a tooltip, a drawer and a toast with an action.
@@ -396,7 +396,7 @@ func IssueSearch(cx *core.Scope, load behavior.AsyncLoad[command.Entry]) core.No
 
 ## Traps
 
-- Swipe-to-dismiss comes with `drawer` and `toast`; `drawer.Root.NoCloseOnSwipe`, `toast.Toaster.NoSwipe` and `SwipeDirections` change it. Use `behavior.NewSwipe` for your own swipeable views.
+- Swipe-to-dismiss comes with `drawer` (dragged, snapping between `SnapPoints`) and `toast`; `drawer.Root.NoCloseOnSwipe`, `toast.Toaster.NoSwipe` and `SwipeDirections` change it. Use `behavior.NewSwipe` for your own swipeable views.
 - Render the `Toaster` once, near the app root: it lays its region over the app and its modals, and its toasts stay reachable (F6) while a modal is open.
 - `tooltip.Content` never takes focus: put actions in a `hovercard` instead. Both stay closed under the pointer after Escape until it leaves.
 - `tree.Move.Index` counts the new parent's other children; insert at it after removing the item. Disabled items take no drops inside them.
