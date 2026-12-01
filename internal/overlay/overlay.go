@@ -42,6 +42,11 @@ type Options struct {
 	// ModalityTrapFocus only keeps the focus inside. ModalityDefault is
 	// ModalityNone.
 	Modality behavior.Modality
+	// ModalWhen, when set, makes a ModalityModal overlay modal only while it
+	// returns true, as a drawer resting below its ModalAbove snap point
+	// leaves the page usable: then no inert layer covers the page, the
+	// Backdrop hides and the focus is free.
+	ModalWhen func() bool
 	// NoCloseOnEscape, NoCloseOnOutsidePress and NoCloseOnBackdropPress
 	// refuse those dismissals; a press on the inert layer is a backdrop
 	// press.
@@ -144,6 +149,9 @@ type Root struct {
 	// ReasonAnchorHidden as its anchor goes away.
 	anchored  bool
 	backdrops *core.Signal[int]
+	// preview shows the closed content, as a drawer dragged in from the
+	// edge of the window before it opens.
+	preview *core.Signal[bool]
 }
 
 var parentKey = core.NewKey[*Root]("nsgo-ui/overlay.parent", nil)
@@ -158,7 +166,8 @@ func New(cx *core.Scope, o Options) *Root {
 		payload: core.NewSignalFunc[any](cx, nil, func(a, b any) bool { return false }), fwd: o.FocusableWhenDisabled,
 		o: o, modality: o.Modality.Or(behavior.ModalityNone), parent: parentKey.Use(cx),
 		nested: core.NewSignal(cx, 0),
-		pos:    core.NewSignal(cx, behavior.Position{}), sheet: core.NewSignal(cx, false), backdrops: core.NewSignal(cx, 0)}
+		pos:    core.NewSignal(cx, behavior.Position{}), sheet: core.NewSignal(cx, false), backdrops: core.NewSignal(cx, 0),
+		preview: core.NewSignal(cx, false)}
 	parentKey.Provide(cx, r)
 	if p := r.parent; p != nil {
 		p.children = append(p.children, r)
@@ -636,11 +645,25 @@ func (r *Root) inert() core.Node {
 	}
 }
 
-// modal reports whether the overlay is modal now: ModalityModal, or
-// presented as a sheet. Tracked.
+// modal reports whether the overlay is modal now: ModalityModal while
+// ModalWhen holds, or presented as a sheet. Tracked.
 func (r *Root) modal() bool {
-	return r.modality == behavior.ModalityModal || r.sheet.Get()
+	return r.modality == behavior.ModalityModal && r.modalNow() || r.sheet.Get()
 }
+
+// modalNow reports whether ModalWhen, when set, holds. Tracked.
+func (r *Root) modalNow() bool { return r.o.ModalWhen == nil || r.o.ModalWhen() }
+
+// Modal reports whether the overlay is modal now, tracked.
+func (r *Root) Modal() bool { return r.modal() }
+
+// SetPreview shows the closed content while on is true, as a drawer being
+// dragged in from the window's edge shows before it opens; the content
+// stays hidden from assistive technology and agents until it opens.
+func (r *Root) SetPreview(on bool) { r.preview.Set(on) }
+
+// Previewing reports whether SetPreview shows the closed content, tracked.
+func (r *Root) Previewing() bool { return r.preview.Get() }
 
 // Backdrop binds v as a modal backdrop covering the host behind the panel:
 // it takes presses, which ask to close with ReasonBackdropPress, and is
@@ -662,9 +685,15 @@ func (r *Root) Backdrop(cx *core.Scope, v core.View) core.Node {
 		return core.PartStates{Data: r.presence.Data()}
 	}}.Bind(v)
 	return core.Overlay{
-		Style:     Cover,
-		StyleFunc: r.hide(nil),
-		Children:  []core.Node{primitive.TrackInput(r.cx, r.dismiss.BindBackdrop(v))},
+		Style: Cover,
+		StyleFunc: r.hide(func() core.Style {
+			var s core.Style
+			if !r.modalNow() {
+				s.Display = core.DisplayNone
+			}
+			return s
+		}),
+		Children: []core.Node{primitive.TrackInput(r.cx, r.dismiss.BindBackdrop(v))},
 	}
 }
 
@@ -768,7 +797,7 @@ func (r *Root) hide(style func() core.Style) func() core.Style {
 		if style != nil {
 			s = style()
 		}
-		if !r.presence.Mounted() {
+		if !r.presence.Mounted() && !r.preview.Get() {
 			s.Display = core.DisplayNone
 		}
 		return s
