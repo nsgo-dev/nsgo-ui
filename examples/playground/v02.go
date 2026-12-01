@@ -305,25 +305,6 @@ func feedbackSection(t theme, s *state) core.Node {
 	}
 }
 
-// toaster renders the toasts s.toasts holds.
-func toaster(t theme, s *state) core.Node {
-	return toast.Toaster{
-		Manager:    s.toasts,
-		View:       core.View{TestID: "toasts", Style: core.Style{Gap: 8}},
-		LayerStyle: core.Style{Padding: core.All(16)},
-		Toast: func(cx *core.Scope, msg func() toast.Message) core.Node {
-			return toast.Toast{View: core.View{TestID: "toast-" + msg().ID, Style: t.panel().Merge(core.Style{Width: core.Pt(280)}), Children: []core.Node{
-				toast.Title{View: core.View{Style: ui.TypeTitle}},
-				toast.Description{View: core.View{Style: t.caption()}},
-				hstack(8,
-					toast.Action{View: core.View{Style: t.control()}},
-					toast.Close{View: core.View{Style: t.control(), Children: text("Dismiss")}},
-				),
-			}}}
-		},
-	}
-}
-
 // commandItem is one command of the palette.
 type commandItem struct{ id, label string }
 

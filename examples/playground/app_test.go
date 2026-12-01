@@ -17,7 +17,8 @@ var desktopOpts = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 4000)}
 func start(t *testing.T) (*nsgotest.App, *agent.Bridge) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		bridge = agent.New(cx, agent.Options{})
+		// The whole workspace fits in one snapshot.
+		bridge = agent.New(cx, agent.Options{MaxSnapshot: 400})
 		return Root(cx)
 	}, desktopOpts...)
 	return app, bridge
