@@ -92,6 +92,9 @@ const (
 	// the arrows, Home and End do during a keyboard reorder, and the key
 	// that drops it there.
 	ReasonMoveKey
+	// ReasonItemRemoved is a selection moving to another item because the
+	// selected one was removed, as a closed tab's.
+	ReasonItemRemoved
 
 	reasonShared
 )
@@ -114,7 +117,7 @@ var (
 		"paste", "blur", "incrementPress", "decrementPress", "timeout",
 		"itemPress", "closePress", "focusOut", "listNavigation", "stepKey",
 		"back", "reset", "restore", "imperative", "anchorHidden",
-		"submit", "moveKey",
+		"submit", "moveKey", "itemRemoved",
 	}
 )
 

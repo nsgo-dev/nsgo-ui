@@ -12,16 +12,25 @@
 // skipped. With automatic activation (the default) moving focus selects the
 // tab; with Manual, Enter or Space selects it.
 //
+// An Indicator inside the List follows the selected tab's rectangle, or the
+// hovered tab's with FollowHover, and shows which way the selection moved;
+// TabIcon is a tab's decorative icon, mirrored in RTL with Mirror. When the
+// selected tab is removed the next enabled tab, or else the previous one,
+// is selected for behavior.ReasonItemRemoved.
+//
 // Root registers a "tabs" component with the active agent.Bridge exposing
 // "value", the tabs as Items and a "setValue" action. Inactive panels stay
 // mounted but hidden, so an agent acting on a control inside one switches to
-// its tab first through Reveals; set Panel.Lazy to unmount them instead.
+// its tab first through Reveals; set Panel.Lazy to unmount them instead. A
+// Lazy panel an agent or the app switches away from stays mounted, hidden,
+// until it is shown again, so what a person typed in it is kept.
 package tabs
 
 import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
@@ -29,9 +38,35 @@ import (
 type rootCtx struct {
 	comp   *primitive.Component
 	choice *primitive.Choice
+	state  *primitive.State[string]
 	items  *primitive.ItemSet
 	roving *behavior.RovingFocus
 	refs   map[string]*core.Ref
+	ind    *primitive.Indicator
+	// source is the device of the last applied selection change.
+	source agent.ChangeSource
+	// kept are the Lazy panels an agent or the app switched away from.
+	kept *core.Signal[map[string]bool]
+	// gone is set as the Root unmounts, when its tabs leave with it.
+	gone bool
+}
+
+// keep marks value's panel kept while it is left or not, by value.
+func (r *rootCtx) keep(value string, on bool) {
+	cur := r.kept.GetUntracked()
+	if cur[value] == on {
+		return
+	}
+	next := map[string]bool{}
+	for k := range cur {
+		next[k] = true
+	}
+	if on {
+		next[value] = true
+	} else {
+		delete(next, value)
+	}
+	r.kept.Set(next)
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/tabs.Root", nil)
@@ -103,19 +138,39 @@ func (t Root) Render(cx *core.Scope) core.Node {
 
 		FocusableWhenDisabled: t.FocusableWhenDisabled,
 	})
+	var r *rootCtx
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    t.Value,
 		Default:  t.DefaultValue,
 		Disabled: comp.Disabled,
 		ReadOnly: comp.ReadOnly,
-		OnChange: t.OnValueChange,
+		OnChange: func(next string, d *primitive.Details) {
+			// Kept before a controlled owner stores next, which may unmount
+			// the panel at once.
+			left, source := r.state.Peek(), r.source
+			keep := d.Source == agent.SourceAgent || d.Source == agent.SourceProgrammatic
+			r.source = d.Source
+			if keep {
+				r.keep(left, true)
+			}
+			if t.OnValueChange != nil {
+				t.OnValueChange(next, d)
+			}
+			if d.Canceled() {
+				r.source = source
+				if keep {
+					r.keep(left, false)
+				}
+			}
+		},
 		OnCommit: t.OnValueCommit,
 	})
 	t.Controller.Attach(cx, state)
 	items := primitive.NewItemSet(cx)
-	r := &rootCtx{
+	r = &rootCtx{
 		comp:   comp,
 		choice: primitive.NewChoice(comp, state, items.Items),
+		state:  state,
 		items:  items,
 		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
 			Axis:     t.Orientation.Axis(),
@@ -125,7 +180,11 @@ func (t Root) Render(cx *core.Scope) core.Node {
 			FocusableWhenDisabled: t.FocusableWhenDisabled,
 		}),
 		refs: map[string]*core.Ref{},
+		kept: core.NewSignalFunc(cx, map[string]bool{}, func(a, b map[string]bool) bool { return len(a) == 0 && len(b) == 0 }),
 	}
+	r.ind = primitive.NewIndicator(cx, primitive.IndicatorOptions{
+		Selected: func() *core.Ref { return r.refs[state.Get()] },
+	})
 	comp.SetState(func() map[string]any {
 		return map[string]any{"orientation": t.Orientation.String()}
 	})
@@ -138,6 +197,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 		}
 		return false
 	})
+	cx.Cleanup(func() { r.gone = true })
 	rootKey.Provide(cx, r)
 	return comp.Root(v)
 }
@@ -151,7 +211,9 @@ type List struct {
 // Render implements core.Node.
 func (l List) Render(cx *core.Scope) core.Node {
 	r := use(cx, "List")
-	v := primitive.Part{Role: core.RoleTabList, LabelFunc: r.comp.Label}.Bind(l.View)
+	v := primitive.Part{Role: core.RoleTabList, LabelFunc: r.comp.Label, Ref: new(core.Ref)}.Bind(l.View)
+	r.ind.SetContainer(v.Ref)
+	v = r.ind.BindContainer(v)
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
 	return v
 }
@@ -185,15 +247,114 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 		Activate: func() { _, _ = r.choice.Select(t.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, t.Value, primitive.LabelOf(t.View, t.Value), disabled)
-	return v
+	r.removed(cx, t.Value)
+	tabKey.Provide(cx, &tabCtx{selected: selected, disabled: disabled})
+	return r.ind.BindItem(v)
+}
+
+// removed selects a neighbor for behavior.ReasonItemRemoved when value's
+// tab leaves while it is selected: the next enabled tab, else the previous
+// one, else none.
+func (r *rootCtx) removed(cx *core.Scope, value string) {
+	cx.Cleanup(func() {
+		order := r.items.Values()
+		at := slices.Index(order, value)
+		cx.Untrack(func() {
+			if r.choice.Value() != value {
+				return
+			}
+			r.comp.Scope().Post(func() {
+				if r.gone || core.Untracked(r.comp.Scope(), r.choice.Value) != value || slices.Contains(r.items.Values(), value) {
+					return
+				}
+				live := map[string]bool{}
+				for _, it := range r.items.Items() {
+					live[it.Value] = !it.Disabled
+				}
+				next := ""
+				for i := at + 1; i < len(order) && next == ""; i++ {
+					if live[order[i]] {
+						next = order[i]
+					}
+				}
+				for i := at - 1; i >= 0 && next == ""; i-- {
+					if live[order[i]] {
+						next = order[i]
+					}
+				}
+				r.state.Set(next, behavior.ReasonItemRemoved)
+			})
+		})
+	})
+}
+
+type tabCtx struct {
+	selected func() bool
+	disabled func() bool
+}
+
+var tabKey = core.NewKey[*tabCtx]("nsgo-ui/tabs.Tab", nil)
+
+// TabIcon is a decorative icon inside a Tab, styled by the tab's selected
+// and disabled states and skipped by assistive technology. Mirror flips it
+// in right-to-left layouts, with the "mirror" data state, for arrows and
+// chevrons.
+type TabIcon struct {
+	View   core.View
+	Mirror bool
+}
+
+// Render implements core.Node.
+func (i TabIcon) Render(cx *core.Scope) core.Node {
+	t := tabKey.Use(cx)
+	if t == nil {
+		panic("tabs.TabIcon must be rendered inside tabs.Tab")
+	}
+	v := i.View
+	if i.Mirror {
+		v = primitive.Mirror(cx, v)
+	}
+	return primitive.Part{
+		NoFocus: true,
+		Hidden:  func() bool { return true },
+		PartStates: func() core.PartStates {
+			return core.PartStates{Selected: t.selected(), Disabled: t.disabled != nil && t.disabled()}
+		},
+	}.Bind(v)
+}
+
+// Indicator follows the selected tab: render it inside the List, which
+// positions it, and it takes the selected tab's rectangle in the List
+// (Left, Top, Width and Height, which its own style may override), hidden
+// while no tab is selected; an underline is a child at its bottom edge.
+// Give it a transition to slide. It shows the "activation-left", "-right", "-up" and
+// "-down" data states, where the selected tab lies from the one selected
+// before, and the views inside it read the rectangles through
+// primitive.IndicatorOf.
+type Indicator struct {
+	View core.View
+	// FollowHover moves it to the tab the pointer rests on, back to the
+	// selected one as the pointer leaves, with the "hovering" data state.
+	FollowHover bool
+}
+
+// Render implements core.Node.
+func (i Indicator) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Indicator")
+	r.ind.Provide(cx)
+	return r.ind.Bind(i.View, i.FollowHover)
 }
 
 // Panel shows its View while Value is selected. It is labelled by its Tab
-// and stays mounted but hidden while inactive unless Lazy is set.
+// and stays mounted but hidden while inactive unless Lazy is set. It shows
+// the "activation-*" data states the Indicator does, so panels can slide
+// in from the side the new tab lies on.
 type Panel struct {
 	View  core.View
 	Value string
-	// Lazy mounts the panel only while it is active. Agents cannot reveal
+	// Lazy mounts the panel only while it is active, and keeps it mounted
+	// but hidden after an agent or the app switches away from it until it
+	// is shown again, so their switch loses no draft. Agents cannot reveal
 	// controls inside an unmounted panel.
 	Lazy bool
 }
@@ -202,6 +363,11 @@ type Panel struct {
 func (p Panel) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Panel")
 	active := func() bool { return r.choice.Is(p.Value) }
+	v := p.View
+	v.PartStates = primitive.MergeStates(v.PartStates, func() core.PartStates {
+		return core.PartStates{Data: r.ind.Direction().Data()}
+	})
+	p.View = v
 	d := behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:       active,
 		TriggerRef: r.tabRef(p.Value, nil),
@@ -212,7 +378,20 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 		return d.BindPanel(p.View)
 	}
 	if p.Lazy {
-		return core.Show{When: active, Then: render}
+		// Kept, once an agent or the app switched away from it, until it
+		// is shown again or a person leaves it.
+		cx.Effect(func() {
+			now := active()
+			cx.Untrack(func() {
+				switch {
+				case now:
+					r.keep(p.Value, false)
+				case r.source != agent.SourceAgent && r.source != agent.SourceProgrammatic:
+					r.keep(p.Value, false)
+				}
+			})
+		})
+		return core.Show{When: func() bool { return active() || r.kept.Get()[p.Value] }, Then: render}
 	}
 	return render(cx)
 }

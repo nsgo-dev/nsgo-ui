@@ -44,11 +44,12 @@ func (d *Details) IsDismissal() bool { return behavior.IsDismissal(d.Reason) }
 //
 // The source is the one active on cx's window (agent.WithSource): the
 // device of the press or key whose handler is running, as Part.Bind and
-// SourceOf record it, or SourceAgent inside Bridge.Act. ReasonProgrammatic
-// and ReasonImperative outside an agent action are SourceProgrammatic. User
-// input of no recorded device takes the device its reason implies (Escape,
-// arrows and typing are keyboard, hover and the wheel are the mouse) or the
-// window's last input, and stays agent.SourceUser when neither tells.
+// SourceOf record it, or SourceAgent inside Bridge.Act. ReasonProgrammatic,
+// ReasonImperative and ReasonItemRemoved outside an agent action are
+// SourceProgrammatic. User input of no recorded device takes the device
+// its reason implies (Escape, arrows and typing are keyboard, hover and the
+// wheel are the mouse) or the window's last input, and stays
+// agent.SourceUser when neither tells.
 func NewDetails(cx *core.Scope, reason behavior.Reason) *Details {
 	if reason == 0 {
 		reason = behavior.ReasonProgrammatic
@@ -59,7 +60,7 @@ func NewDetails(cx *core.Scope, reason behavior.Reason) *Details {
 func sourceFor(cx *core.Scope, reason behavior.Reason) agent.ChangeSource {
 	src := agent.Source(cx)
 	switch {
-	case reason == behavior.ReasonProgrammatic || reason == behavior.ReasonImperative:
+	case reason == behavior.ReasonProgrammatic || reason == behavior.ReasonImperative || reason == behavior.ReasonItemRemoved:
 		if src != agent.SourceAgent {
 			src = agent.SourceProgrammatic
 		}

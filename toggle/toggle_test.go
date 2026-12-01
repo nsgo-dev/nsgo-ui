@@ -163,8 +163,8 @@ func TestToggleGroupSingle(t *testing.T) {
 		t.Fatal("pressing an item must release the pressed one")
 	}
 	app.Press("id:left")
-	if app.Find("id:left").Props.Pressed {
-		t.Fatal("pressing the pressed item must release it")
+	if !app.Find("id:left").Props.Pressed {
+		t.Fatal("without Deselectable pressing the pressed item must keep it")
 	}
 	if app.Enabled("id:justify") {
 		t.Fatal("disabled item takes presses")
@@ -187,13 +187,13 @@ func TestToggleGroupSingle(t *testing.T) {
 		t.Fatal("agent change not rendered")
 	}
 	app.Post(func() {
-		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Alignment", Action: "setValue"}}); !res.OK {
-			t.Fatalf("setValue without values should release every item: %+v", res)
+		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Alignment", Action: "setValue"}}); res.OK {
+			t.Fatalf("setValue without values must keep one item pressed: %+v", res)
 		}
 	})
 	app.Settle()
-	if app.Find("id:right").Props.Pressed {
-		t.Fatal("clear not rendered")
+	if !app.Find("id:right").Props.Pressed {
+		t.Fatal("a refused clear must keep the item")
 	}
 }
 
