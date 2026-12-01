@@ -183,6 +183,7 @@ func Root(cx *core.Scope) core.Node {
 					treesSection(t),
 					noticesSection(t, s),
 					switchesSection(t),
+					floatingSection(t),
 				},
 			},
 		},
