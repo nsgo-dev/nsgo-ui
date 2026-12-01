@@ -175,6 +175,7 @@ func Root(cx *core.Scope) core.Node {
 					safetySection(t, s),
 					menusSection(t),
 					palettesSection(t),
+					sheetsSection(t),
 				},
 			},
 		},
