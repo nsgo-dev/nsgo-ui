@@ -20,6 +20,9 @@ type Meta struct {
 	// Description says more about the components of the subtree, as a
 	// tooltip does about its trigger; empty when nothing describes them.
 	Description func() string
+	// Label names the components of the subtree that have no label of
+	// their own, as a tooltip names an icon button; nil when nothing does.
+	Label func() string
 	// shown holds, for each of Regions, whether that pane is shown now; nil
 	// for a pane always shown.
 	shown []func() bool
@@ -184,6 +187,18 @@ func ProvideDescription(cx *core.Scope, desc func() string) {
 	metaKey.Provide(cx, m)
 }
 
+// ProvideLabel names the components registered below cx that have no
+// label of their own with label, as a tooltip names the icon button it is
+// the name of. The nearest label wins; a nil label is ignored.
+func ProvideLabel(cx *core.Scope, label func() string) {
+	if label == nil {
+		return
+	}
+	m := MetaOf(cx)
+	m.Label = func() string { return core.Untracked(cx, label) }
+	metaKey.Provide(cx, m)
+}
+
 // ProvideRegion marks the components registered below cx as lying inside
 // token, so a container's Reveals can ask InRegion which of its panes holds a
 // target. Tokens should be unique per container, such as its ref ID plus a
@@ -235,6 +250,17 @@ func Register(cx *core.Scope, entry Entry) string {
 	}
 	if entry.Hidden {
 		meta.Hidden = true
+	}
+	if named := meta.Label; named != nil {
+		own := entry.Label
+		entry.Label = func() string {
+			if own != nil {
+				if l := strings.TrimSpace(own()); l != "" {
+					return l
+				}
+			}
+			return named()
+		}
 	}
 	label := ""
 	if entry.Label != nil {

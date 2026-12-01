@@ -3,7 +3,9 @@
 // after the pointer rests on the trigger or at once on keyboard focus, stays
 // open while the pointer is on the card, and closes after the pointer leaves
 // both, on a press of the trigger, on Escape and on a press outside. Opening
-// never moves focus into the card.
+// never moves focus into the card, but the card follows its trigger in the
+// Tab order: Tab from the trigger moves into the open card, which stays
+// open while the focus is inside it and closes as the focus leaves both.
 //
 //	hovercard.Root{Label: "Ada Lovelace", Children: []core.Node{
 //		hovercard.Trigger{View: core.View{Children: []core.Node{
@@ -68,8 +70,25 @@ type Root struct {
 	Disabled              func() bool
 	NoCloseOnEscape       bool
 	NoCloseOnOutsidePress bool
-	Children              []core.Node
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
+	// Controller, when set, opens and closes the card from outside and
+	// gives its Payload, which the Content reads to show what the Trigger
+	// it opened from points at.
+	Controller *Controller
+	Children   []core.Node
 }
+
+// Controller opens the card from outside with a payload and hears how it
+// closed: pass one from NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a card opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (p Root) Render(cx *core.Scope) core.Node {
@@ -86,10 +105,12 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		OnDismiss:             func(behavior.Reason) { r.hover.Cancel() },
 		Transient:             true,
 		OnOpenChangeComplete:  p.OnOpenChangeComplete,
+		OnPayloadChange:       p.OnPayloadChange,
+		Controller:            p.Controller,
 	})
 	r.hover = behavior.NewHoverIntent(cx, behavior.HoverIntentOptions{
 		Open:         r.Open,
-		OnOpenChange: func(open bool, reason behavior.Reason) { _ = r.SetOpen(open, reason) },
+		OnOpenChange: r.SetHoverOpen,
 		OpenDelay:    p.OpenDelay,
 		CloseDelay:   p.CloseDelay,
 		Disabled:     p.Disabled,
@@ -100,12 +121,25 @@ func (p Root) Render(cx *core.Scope) core.Node {
 
 // Trigger is the view the card previews and opens from, usually around a
 // link or button. Place it before Content.
-type Trigger struct{ View core.View }
+//
+// Several triggers can share one card, each with its own Payload, as the
+// user names of a list do: the card opens beside the one the pointer or
+// focus came to and moves to the next at once while it is open, and the
+// Content reads the payload from Controller.Payload. Root renders no
+// element, so it can hold the triggers wherever they lie. The card follows
+// the view rendered right before the Content in the Tab order, so Tab
+// moves the card along the triggers and into it after the last.
+type Trigger struct {
+	View core.View
+	// Payload is what the card opens with from this trigger; comparable
+	// values only.
+	Payload any
+}
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	return overlay.Hover(r.hover, r.Anchor(t.View))
+	return r.HoverTrigger(cx, r.hover, t.View, overlay.HoverOptions{Payload: t.Payload})
 }
 
 // Content is the card, laid in an overlay beside the trigger; below it
@@ -143,6 +177,7 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	}
 	p := c.placement()
 	p.Wrap = r.hover.BindContent
+	p.FollowsTrigger = true
 	return r.Anchored(cx, p, v, core.RoleGroup)
 }
 
