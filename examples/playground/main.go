@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/nsgo-ui/fileinput"
 	"github.com/oneo-me/nsgo-ui/toast"
 )
 
@@ -141,6 +142,7 @@ func Root(cx *core.Scope) core.Node {
 	t := newTheme(cx)
 	s := newState(cx)
 	console := newConsole(cx)
+	uploads := fileinput.NewController()
 
 	workspace := core.Scroll{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
@@ -186,12 +188,15 @@ func Root(cx *core.Scope) core.Node {
 					floatingSection(t),
 					formInputsSection(t),
 					navMenusSection(t),
+					uploadsSection(t, uploads),
 				},
 			},
 		},
 	}
 
-	return core.View{
+	// The window is a drop target for the Uploads section's attachments.
+	return fileinput.Dropzone{Target: uploads, View: core.View{
+		TestID: "window",
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:      core.Pct(100),
@@ -202,5 +207,5 @@ func Root(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{workspace, console.view(t), toaster(t, s)},
-	}
+	}}
 }
