@@ -5,7 +5,11 @@
 //	  radiogroup.Item{Value: "free", View: core.View{Label: "Free", ...}}
 //
 // Arrow keys move focus to the previous or next enabled radio and check it,
-// Left and Right mirrored in RTL; disabled radios are skipped.
+// Left and Right mirrored in RTL, wrapping around unless NoLoop; disabled
+// radios are skipped. With ReadOnly the arrows move the focus only. An
+// Indicator inside an Item shows while it is checked, with "starting" and
+// "ending" motion phases for its transitions. Inside a form.Root the value
+// is submitted under Name.
 //
 // Root registers a "radiogroup" component with the active agent.Bridge
 // exposing "value", the radios as Items and a "setValue" action.
@@ -55,6 +59,9 @@ type Root struct {
 	// FocusableWhenDisabled keeps disabled items reachable with the
 	// keyboard; pressing them still does nothing.
 	FocusableWhenDisabled bool
+	// NoLoop stops the arrow keys at the first and last radios instead of
+	// wrapping around.
+	NoLoop bool
 }
 
 // Render implements core.Node.
@@ -87,7 +94,11 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		comp:   comp,
 		choice: primitive.NewChoice(comp, state, items.Items),
 		items:  items,
-		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{FocusableWhenDisabled: g.FocusableWhenDisabled}),
+		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
+			NoWrap: g.NoLoop,
+
+			FocusableWhenDisabled: g.FocusableWhenDisabled,
+		}),
 	}
 	primitive.RegisterState(comp, state, primitive.FormValue{
 		Name:    g.Name,
@@ -132,7 +143,55 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		Activate: func() { _, _ = r.choice.Select(it.Value, behavior.ReasonListNavigation) },
 	})
 	r.items.Add(cx, v.Ref, it.Value, primitive.LabelOf(it.View, it.Value), disabled)
+	itemKey.Provide(cx, &itemCtx{checked: checked, disabled: disabled})
 	return v
+}
+
+type itemCtx struct {
+	checked  func() bool
+	disabled func() bool
+}
+
+var itemKey = core.NewKey[*itemCtx]("nsgo-ui/radiogroup.Item", nil)
+
+// Indicator is the mark inside an Item, as a radio's dot: it is mounted
+// while the item is checked, or always with KeepMounted, and skipped by
+// assistive technology, which hears the radio's own state. As the item is
+// checked it shows the "starting" data state for one commit, so a
+// transition starts from those styles, and as it is unchecked it stays
+// mounted in "ending" until its transition ends (behavior.Presence). It
+// shows "checked" or "unchecked" and the item's disabled state.
+type Indicator struct {
+	View core.View
+	// KeepMounted keeps it mounted while unchecked, for styles of its own
+	// for the unchecked state.
+	KeepMounted bool
+}
+
+// Render implements core.Node.
+func (i Indicator) Render(cx *core.Scope) core.Node {
+	it := itemKey.Use(cx)
+	if it == nil {
+		panic("radiogroup.Indicator must be rendered inside radiogroup.Item")
+	}
+	p := behavior.NewPresence(cx, behavior.PresenceOptions{Present: it.checked})
+	part := primitive.Part{
+		NoFocus: true,
+		Hidden:  func() bool { return true },
+		PartStates: func() core.PartStates {
+			s := core.PartStates{Checked: it.checked(), Disabled: it.disabled != nil && it.disabled()}
+			if s.Checked {
+				s.Data = []string{"checked"}
+			} else {
+				s.Data = []string{"unchecked"}
+			}
+			return s
+		},
+	}
+	return core.Show{
+		When: func() bool { return i.KeepMounted || p.Mounted() },
+		Then: func(cx *core.Scope) core.Node { return p.Bind(cx, part.Bind(i.View)) },
+	}
 }
 
 // choiceEntries submits the chosen value, nothing while none is.
