@@ -14,7 +14,10 @@
 // Content is a behavior.Panel: give its View a layout transition and it
 // grows open from zero height and shrinks closed, staying shown until its
 // transition ends, with the "starting" and "ending" data states in those
-// phases. Closing it with the focus inside sends the focus to the Trigger.
+// phases; Root.OnOpenChangeComplete runs once it has. PanelOf gives the
+// parts inside Root its Panel, whose Height, Width and Measured size drive
+// an animation of their own. Closing it with the focus inside sends the
+// focus to the Trigger.
 package collapsible
 
 import (
@@ -64,6 +67,9 @@ type Root struct {
 	// FocusableWhenDisabled keeps the disabled Trigger a Tab stop; pressing
 	// it still does nothing.
 	FocusableWhenDisabled bool
+	// Size is the size the Content animates; behavior.PanelHeight when
+	// zero.
+	Size behavior.PanelSize
 }
 
 // Render implements core.Node.
@@ -105,6 +111,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	r.panel = behavior.NewPanel(cx, behavior.PanelOptions{
 		Open:                 r.state.Get,
 		Trigger:              r.disclosure.TriggerRef,
+		Size:                 c.Size,
 		OnOpenChangeComplete: c.OnOpenChangeComplete,
 	})
 	primitive.Expose(r.comp, "open", r.state)
@@ -137,6 +144,11 @@ func (r *rootCtx) set(open bool, reason behavior.Reason) bool {
 	r.disclosure.Set(open, reason)
 	return r.state.Peek() == open
 }
+
+// PanelOf returns the Panel of the Root cx is in: its Open, Phase, Height,
+// Width and Measured size, tracked, follow the Content as it opens and
+// closes.
+func PanelOf(cx *core.Scope) *behavior.Panel { return use(cx, "PanelOf").panel }
 
 // Trigger toggles the collapsible when pressed. Its View defaults to
 // RoleButton and reports the expanded state.

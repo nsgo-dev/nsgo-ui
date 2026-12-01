@@ -7,6 +7,9 @@
 //	    accordion.Trigger{View: core.View{Label: "Shipping", Children: ...}}
 //	    accordion.Content{View: core.View{Children: ...}}
 //
+// Wrap a Trigger in a Header to give it a heading of its own (level 3
+// unless Header.Level says).
+//
 // Up and Down move the focus between enabled triggers, wrapping around, and
 // Home and End jump to the first and last; Enter or Space toggles the
 // focused item.
@@ -20,8 +23,13 @@
 // Content is a behavior.Panel: give its View a layout transition and it
 // grows open from zero height and shrinks closed, staying shown until its
 // transition ends, with the "starting" and "ending" data states in those
-// phases. Closing an item with the focus inside its Content sends the focus
-// to its Trigger.
+// phases; Item.OnOpenChangeComplete runs once it has. PanelOf gives the
+// parts inside an Item its Panel, whose Height, Width and Measured size
+// drive an animation of their own. Closing an item with the focus inside
+// its Content sends the focus to its Trigger.
+//
+// A Controller from NewController, passed in Root.Controller, reads and
+// sets the open items from outside and opens or closes them all.
 package accordion
 
 import (
@@ -43,6 +51,7 @@ type rootCtx struct {
 	roving      *behavior.RovingFocus
 	multiple    bool
 	collapsible bool
+	size        behavior.PanelSize
 }
 
 type itemCtx struct {
@@ -51,6 +60,7 @@ type itemCtx struct {
 	label      func() string
 	disclosure *behavior.Disclosure
 	panel      *behavior.Panel
+	onChange   func(open bool, details *primitive.Details)
 }
 
 var (
@@ -74,7 +84,7 @@ type Root struct {
 	// cancel it.
 	OnValueCommit func(value []string, details *primitive.Details)
 	// Controller, when set, reads and sets the open items from outside.
-	Controller *primitive.StateController[[]string]
+	Controller *Controller
 	// FocusableWhenDisabled keeps disabled triggers reachable with the
 	// arrow keys; pressing them still does nothing.
 	FocusableWhenDisabled bool
@@ -83,12 +93,15 @@ type Root struct {
 	Multiple bool
 	// Collapsible lets the only open item close when Multiple is false.
 	Collapsible bool
+	// Size is the size the items' Content animates; behavior.PanelHeight
+	// when zero.
+	Size behavior.PanelSize
 }
 
 // Render implements core.Node.
 func (a Root) Render(cx *core.Scope) core.Node {
 	v := a.View
-	r := &rootCtx{byValue: map[string]*itemCtx{}, multiple: a.Multiple, collapsible: a.Collapsible}
+	r := &rootCtx{byValue: map[string]*itemCtx{}, multiple: a.Multiple, collapsible: a.Collapsible, size: a.Size}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "accordion",
 		Label:     v.Label,
@@ -106,7 +119,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		OnChange: a.OnValueChange,
 		OnCommit: a.OnValueCommit,
 	}, slices.Equal[[]string])
-	a.Controller.Attach(cx, r.state)
+	a.Controller.attach(cx, r)
 	r.items = primitive.NewItemSet(cx)
 	r.roving = behavior.NewRovingFocus(cx, behavior.RovingOptions{
 		Axis:     behavior.AxisVertical,
@@ -133,7 +146,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 			}
 			next = []string{it.value}
 		}
-		if !r.state.Set(next, behavior.ReasonImperative) && !slices.Equal(r.state.Peek(), next) {
+		if !r.change(next, behavior.ReasonImperative) {
 			return nil, primitive.ErrCanceled
 		}
 		return next, nil
@@ -201,20 +214,80 @@ func (r *rootCtx) action(name string, next func(*itemCtx) bool) agent.ActionFunc
 
 // request asks for value's item to open or close for reason.
 func (r *rootCtx) request(value string, open bool, reason behavior.Reason) {
-	r.state.Update(func(cur []string) []string {
-		has := slices.Contains(cur, value)
-		switch {
-		case open == has:
-			return cur
-		case open && r.multiple:
-			return append(slices.Clone(cur), value)
-		case open:
-			return []string{value}
-		case !r.multiple && !r.collapsible:
-			return cur
+	cur := r.state.Peek()
+	has := slices.Contains(cur, value)
+	var next []string
+	switch {
+	case open == has:
+		return
+	case open && r.multiple:
+		next = append(slices.Clone(cur), value)
+	case open:
+		next = []string{value}
+	case !r.multiple && !r.collapsible:
+		return
+	default:
+		next = slices.DeleteFunc(slices.Clone(cur), func(v string) bool { return v == value })
+	}
+	r.change(next, reason)
+}
+
+// change asks for next to be the open items for reason: each item it opens
+// or closes hears it first through its OnOpenChange, and an item that
+// cancels keeps its state. It reports whether the open items are next
+// afterwards.
+func (r *rootCtx) change(next []string, reason behavior.Reason) bool {
+	cur := r.state.Peek()
+	want := slices.Clone(next)
+	cx := r.comp.Scope()
+	without := func(list []string, value string) []string {
+		return slices.DeleteFunc(slices.Clone(list), func(v string) bool { return v == value })
+	}
+	// Closing items hear it first: one that stays open in a single
+	// accordion keeps the item that would replace it closed.
+	for _, opening := range []bool{false, true} {
+		for _, value := range r.items.Values() {
+			it := r.byValue[value]
+			if it == nil || it.onChange == nil {
+				continue
+			}
+			was, open := slices.Contains(cur, value), slices.Contains(next, value)
+			if was == open || open != opening {
+				continue
+			}
+			d := primitive.NewDetails(cx, reason)
+			it.onChange(open, d)
+			switch {
+			case !d.Canceled():
+			case open:
+				next = without(next, value)
+			case r.multiple:
+				next = append(slices.Clone(next), value)
+			default:
+				next = []string{value}
+			}
 		}
-		return slices.DeleteFunc(slices.Clone(cur), func(v string) bool { return v == value })
-	}, reason)
+	}
+	if !slices.Equal(next, cur) {
+		r.state.Set(next, reason)
+	}
+	return slices.Equal(r.state.Peek(), want)
+}
+
+// all asks for every enabled item open, or every item closed, for reason.
+func (r *rootCtx) all(open bool, reason behavior.Reason) bool {
+	if !open {
+		return r.change([]string{}, reason)
+	}
+	cx := r.comp.Scope()
+	var next []string
+	for _, value := range r.items.Values() {
+		it := r.byValue[value]
+		if slices.Contains(r.state.Peek(), value) || it != nil && !core.Untracked(cx, it.disclosure.Disabled) {
+			next = append(next, value)
+		}
+	}
+	return r.change(next, reason)
 }
 
 func (it *itemCtx) open() bool { return slices.Contains(it.r.state.Get(), it.value) }
@@ -233,6 +306,12 @@ type Item struct {
 	View core.View
 	// Value identifies the item in Root's value; it must be unique.
 	Value string
+	// OnOpenChange runs before the item opens or closes, before Root's
+	// OnValueChange; Details.Cancel keeps it as it is.
+	OnOpenChange func(open bool, details *primitive.Details)
+	// OnOpenChangeComplete runs once the item's Content has opened or
+	// closed and its transition has ended.
+	OnOpenChangeComplete func(open bool)
 }
 
 // Render implements core.Node.
@@ -241,7 +320,7 @@ func (i Item) Render(cx *core.Scope) core.Node {
 	if r == nil {
 		panic("accordion.Item must be rendered inside accordion.Root")
 	}
-	it := &itemCtx{r: r, value: i.Value, label: primitive.LabelOf(i.View, i.Value)}
+	it := &itemCtx{r: r, value: i.Value, label: primitive.LabelOf(i.View, i.Value), onChange: i.OnOpenChange}
 	it.disclosure = behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:         it.open,
 		Disabled:     primitive.Any(r.comp.Disabled, i.View.Disabled),
@@ -249,8 +328,10 @@ func (i Item) Render(cx *core.Scope) core.Node {
 		OnOpenChange: func(open bool, reason behavior.Reason) { r.request(it.value, open, reason) },
 	})
 	it.panel = behavior.NewPanel(cx, behavior.PanelOptions{
-		Open:    it.open,
-		Trigger: it.disclosure.TriggerRef,
+		Open:                 it.open,
+		Trigger:              it.disclosure.TriggerRef,
+		Size:                 r.size,
+		OnOpenChangeComplete: i.OnOpenChangeComplete,
 		FocusTrigger: func(ref *core.Ref) {
 			if !r.roving.Focus(ref) {
 				ref.Focus()
@@ -273,6 +354,42 @@ func use(cx *core.Scope, part string) *itemCtx {
 		panic("accordion." + part + " must be rendered inside accordion.Item")
 	}
 	return it
+}
+
+// PanelOf returns the Panel of the Item cx is in: its Open, Phase, Height,
+// Width and Measured size, tracked, follow the item's Content as it opens
+// and closes.
+func PanelOf(cx *core.Scope) *behavior.Panel { return use(cx, "PanelOf").panel }
+
+// Header is the heading around an item's Trigger, a RoleHeader of Level (3
+// when 0) showing the "open" data state while its item is open and the
+// disabled state while it is disabled.
+type Header struct {
+	View  core.View
+	Level int
+}
+
+// Render implements core.Node.
+func (h Header) Render(cx *core.Scope) core.Node {
+	it := use(cx, "Header")
+	level := h.Level
+	if level <= 0 {
+		level = 3
+	}
+	v := h.View
+	if v.AccessibilityLevel == nil {
+		v.AccessibilityLevel = func() int { return level }
+	}
+	return primitive.Part{
+		Role: core.RoleHeader,
+		PartStates: func() core.PartStates {
+			st := core.PartStates{Disabled: it.disclosure.Disabled()}
+			if it.open() {
+				st.Data = []string{"open"}
+			}
+			return st
+		},
+	}.Bind(v)
 }
 
 // Trigger toggles its item when pressed. Its View defaults to RoleButton,
