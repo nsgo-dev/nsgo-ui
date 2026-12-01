@@ -60,6 +60,7 @@ type state struct {
 
 	envOpen, previews, messaged, undone *core.Signal[bool]
 	toasts                              *toast.Manager
+	toastsTop, toastsExpanded           *core.Signal[bool]
 
 	lastCommand  *core.Signal[string]
 	commandQuery *core.Signal[string]
@@ -121,6 +122,9 @@ func newState(cx *core.Scope) *state {
 		undone:   core.NewSignal(cx, false),
 		toasts:   toast.NewManager(cx),
 
+		toastsTop:      core.NewSignal(cx, false),
+		toastsExpanded: core.NewSignal(cx, false),
+
 		lastCommand:  core.NewSignal(cx, ""),
 		commandQuery: core.NewSignal(cx, ""),
 		files:        newFiles(cx),
@@ -177,6 +181,7 @@ func Root(cx *core.Scope) core.Node {
 					palettesSection(t),
 					sheetsSection(t),
 					treesSection(t),
+					noticesSection(t, s),
 				},
 			},
 		},
