@@ -99,6 +99,13 @@ func (lv *level) bind(cx *core.Scope, it *item, v core.View, role core.Role, des
 				case lv.parent != nil && ev.Key == closeKey(cx):
 					lv.closeToTrigger(behavior.ReasonKeyboard)
 					return true
+				case lv.m.bar != nil && lv.m.bar.Vertical() && lv.parent == nil && ev.Key == closeKey(cx):
+					_ = lv.SetOpen(false, behavior.ReasonKeyboard)
+					return true
+				case lv.m.bar != nil && !lv.m.bar.Vertical() && ev.Key == openKey(cx):
+					return lv.m.bar.Move(lv.m.barEntry, 1, behavior.ReasonKeyboard)
+				case lv.m.bar != nil && !lv.m.bar.Vertical() && lv.parent == nil && ev.Key == closeKey(cx):
+					return lv.m.bar.Move(lv.m.barEntry, -1, behavior.ReasonKeyboard)
 				}
 			}
 			ch, ok := behavior.IsTypeaheadKey(ev)

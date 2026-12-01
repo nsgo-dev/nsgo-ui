@@ -175,6 +175,22 @@ const (
 	// back, and pressing each of Radios (RoleMenuItemRadio items of one
 	// group) checks it alone; the menu stays open throughout.
 	PatternMenuCheckItems
+	// PatternMenubar verifies a RoleMenu menubar (Selector) whose
+	// RoleMenuItem triggers (Items) form a single Tab stop remembering the
+	// last focused trigger: ForwardKey/BackwardKey (Right/Left by default)
+	// and Home/End move between enabled triggers skipping Disabled,
+	// Down (or Right when vertical) opens Content (RoleMenu) focusing the
+	// first of SubItems, ForwardKey switches to SubContent when provided,
+	// and Escape closes the open menu and returns focus to its trigger.
+	PatternMenubar
+	// PatternNavigationDisclosure verifies a RoleNavigation landmark
+	// (Selector) following the disclosure-navigation pattern: every
+	// enabled top-level item in Items is a Tab stop, Trigger (RoleButton)
+	// starts collapsed with Content hidden, Enter opens Content and marks
+	// Trigger Expanded, SubItems inside Content are focusable RoleLinks,
+	// Escape closes Content and returns focus to Trigger, and pressing
+	// Trigger toggles Content.
+	PatternNavigationDisclosure
 )
 
 // String returns the pattern's lower-case name.
