@@ -121,6 +121,91 @@ func Feedback(cx *core.Scope) core.Node {
 }
 ```
 
+## Accordion headings and toast kinds
+
+Wrap an accordion `Trigger` in a `Header` (a heading of `Level` 3 by default, `data-open:` while its item is open). Each `Item` hears its own change first through `OnOpenChange`, which can cancel it, and `OnOpenChangeComplete` once its panel settles. `accordion.NewController()` reads and sets the open items and adds `Open`, `Close`, `Toggle`, `IsOpen`, `OpenAll` (with `Multiple`, else `ErrNotMultiple`) and `CloseAll`, all through those callbacks:
+
+```go
+// ReleaseNotes is an accordion of headed notes that a button opens all at
+// once; the draft refuses to close.
+func ReleaseNotes(cx *core.Scope) core.Node {
+	ctl := accordion.NewController()
+	note := func(value, label string, keepOpen bool) core.Node {
+		return accordion.Item{
+			Value: value,
+			OnOpenChange: func(open bool, d *primitive.Details) {
+				if !open && keepOpen {
+					d.Cancel() // before Root.OnValueChange
+				}
+			},
+			View: core.View{Children: []core.Node{
+				accordion.Header{View: core.View{Children: []core.Node{ // a level 3 heading
+					accordion.Trigger{View: core.View{TestID: value, Label: label, Children: text(label)}},
+				}}},
+				accordion.Content{View: core.View{TestID: value + "-body", Children: text(label + " notes")}},
+			}},
+		}
+	}
+	return core.View{Children: []core.Node{
+		nsgoui.Button{TestID: "open-all", Text: "Expand all", OnPress: func() { _ = ctl.OpenAll() }},
+		accordion.Root{Multiple: true, Controller: ctl, View: core.View{Label: "Release notes", Children: []core.Node{
+			note("v1", "Version 1", false),
+			note("draft", "Draft", true),
+		}}},
+	}}
+}
+```
+
+A toast's `Type` (`TypeSuccess`, `TypeInfo`, `TypeWarning`, `TypeError`, `TypeLoading`) shows as `data-type-*:`; a loading toast is busy and stays until it is updated. `Manager.Promise` shows `Loading`, then `Success` or `Error` once the work calls `done`, from any goroutine; a toast dismissed meanwhile stays dismissed:
+
+```go
+// Save shows a toast that loads while the save runs, then says it is saved
+// or why it failed.
+func Save(toasts *toast.Manager, save func() error) {
+	toasts.Promise(toast.PromiseMessages{
+		Loading: toast.Message{Title: "Saving"},
+		Success: toast.Message{Title: "Saved"},
+		Error: func(err error) toast.Message {
+			return toast.Message{Title: "Not saved", Description: err.Error()} // read out at once
+		},
+	}, func(done func(error)) {
+		go func() { done(save()) }()
+	})
+}
+```
+
+`PriorityHigh` toasts, errors unless their `Priority` says, are read out at once and take a place ahead of low ones past `Limit`. `Message.Cancel` adds a button that closes the toast with `toast.ReasonCancel`; `Dismissible` returning false keeps swipes, Escape and `Close` from closing it. A `Close{OnAction}` holds the toast until its action succeeds, and the timers also hold while the window is inactive. `Side` (bottom, or `behavior.SideTop`, newest on top) and `Align` place the region, and swipes go toward the side or the aligned edge. `toast.StateOf(cx)` gives a toast's `Index`, `Front`, `Height` and `Offset` and the stack's `FrontHeight`, `StackHeight` and `Expanded` (under the pointer or the focus, or always with `Expanded`); `toast.StackOf(cx)` gives the stack to the region's own children:
+
+```go
+// Notices lays toasts at the top center, each showing its type, with a
+// Cancel part, and fading behind the newest until the stack expands.
+func Notices(toasts *toast.Manager) core.Node {
+	return toast.Toaster{
+		Manager: toasts,
+		Side:    behavior.SideTop,
+		Align:   core.AlignCenter,
+		View:    core.View{TestID: "notices", Style: core.Style{Gap: 8}},
+		Toast: func(cx *core.Scope, msg func() toast.Message) core.Node {
+			st := toast.StateOf(cx)
+			return toast.Toast{View: core.View{
+				TestID: msg().ID,
+				Class:  "data-type-error:border-red-600 data-type-success:border-green-600",
+				StyleFunc: func() core.Style {
+					if st.Expanded() || st.Front() {
+						return core.Style{}
+					}
+					return core.Style{Opacity: core.Alpha(1 - 0.2*float32(st.Index()))}
+				},
+				Children: []core.Node{
+					toast.Title{}, toast.Description{}, toast.Action{}, toast.Cancel{},
+					toast.Close{View: core.View{Children: text("×")}}, // not for a toast that is not Dismissible
+				},
+			}}
+		},
+	}
+}
+```
+
 ## Listbox and combobox
 
 `listbox.Root` lays its options along `Orientation` (`listbox.Horizontal` takes Left and Right, mirrored in RTL). `VirtualFocus` keeps the focus on the Root and marks the highlighted option; `Deselectable` lets a press clear a single selection. `ItemIndicator` renders inside an `Option` while it is selected (`KeepMounted` to style it instead), and `ItemIcon` is a decorative picture. Page Up and Page Down move `PageSize` options (10); a multiple listbox takes Shift ranges, mod+Shift+Home and End, and mod+A, which clears once everything is selected:
