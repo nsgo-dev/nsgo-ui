@@ -17,8 +17,8 @@
 // technology.
 //
 // Root registers a "pagination" component with the active agent.Bridge
-// exposing "page" and "count" with the "setPage" (a page number), "next"
-// and "previous" actions.
+// exposing "page" and "count" with the "setPage" (a page number), "next",
+// "previous", "first" and "last" actions.
 package pagination
 
 import (
@@ -32,11 +32,15 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
+const defaultPageSize = 10
+
 type rootCtx struct {
 	comp                 *primitive.Component
 	state                *primitive.State[int]
 	count                func() int
 	siblings, boundaries int
+	link                 bool
+	pageRefs             map[int]*core.Ref
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/pagination.Root", nil)
@@ -65,11 +69,20 @@ type Root struct {
 	// OnPageCommit reports each page change once it is applied; it cannot
 	// cancel it.
 	OnPageCommit func(page int, details *primitive.Details)
-	// Controller, when set, reads and sets the page from outside.
-	Controller *primitive.StateController[int]
-	// Count returns the number of pages, at least 1; nil is 1.
-	// behavior.PageCount turns an item total into one.
+	// OnNavigate, when set, makes Page, First, Previous, Next and Last
+	// link-like controls (defaulting to RoleLink instead of RoleButton) and
+	// runs with the target page once a page change commits.
+	OnNavigate func(page int, details *primitive.Details)
+	// Controller, when set, reads and moves the page from outside.
+	Controller *Controller
+	// Count returns the number of pages, at least 1. When nil, Total and
+	// PageSize determine the page count (or 1 when Total is also nil).
 	Count func() int
+	// Total returns the total number of items when Count is nil; PageSize
+	// items fill each page through behavior.PageCount.
+	Total func() int
+	// PageSize is the items per page when Total is used; 0 or less is 10.
+	PageSize int
 	// Siblings is the pages shown on each side of the current one and
 	// Boundaries those at each end, as behavior.PageRange takes them; 0 is
 	// 1 and a negative value none.
@@ -93,12 +106,25 @@ func (p Root) Render(cx *core.Scope) core.Node {
 	if label == "" && v.LabelFunc == nil {
 		label = "Pagination"
 	}
-	r := &rootCtx{siblings: orOne(p.Siblings), boundaries: orOne(p.Boundaries)}
+	pageSize := p.PageSize
+	if pageSize <= 0 {
+		pageSize = defaultPageSize
+	}
+	r := &rootCtx{
+		siblings:   orOne(p.Siblings),
+		boundaries: orOne(p.Boundaries),
+		link:       p.OnNavigate != nil,
+		pageRefs:   make(map[int]*core.Ref),
+	}
 	r.count = func() int {
-		if p.Count == nil {
+		switch {
+		case p.Count != nil:
+			return max(p.Count(), 1)
+		case p.Total != nil:
+			return behavior.PageCount(p.Total(), pageSize)
+		default:
 			return 1
 		}
-		return max(p.Count(), 1)
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "pagination",
@@ -108,14 +134,25 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		Role:      core.RoleNavigation,
 		Disabled:  v.Disabled,
 	})
+	var onCommit func(int, *primitive.Details)
+	if p.OnPageCommit != nil || p.OnNavigate != nil {
+		onCommit = func(page int, d *primitive.Details) {
+			if p.OnPageCommit != nil {
+				p.OnPageCommit(page, d)
+			}
+			if p.OnNavigate != nil {
+				p.OnNavigate(page, d)
+			}
+		}
+	}
 	r.state = primitive.NewState(cx, primitive.StateOptions[int]{
 		Value:    p.Page,
 		Default:  max(p.DefaultPage, 1),
 		Disabled: r.comp.Disabled,
 		OnChange: p.OnPageChange,
-		OnCommit: p.OnPageCommit,
+		OnCommit: onCommit,
 	})
-	p.Controller.Attach(cx, r.state)
+	p.Controller.attach(cx, r)
 	primitive.ExposeAs(r.comp, "page", r.state, func(page int) any {
 		return min(max(page, 1), core.Untracked(cx, r.count))
 	})
@@ -143,6 +180,12 @@ func (p Root) Render(cx *core.Scope) core.Node {
 			return nil, fmt.Errorf("pagination %q is on its first page", r.comp.Label())
 		}
 		return r.act(page - 1)
+	})
+	r.comp.Action("first", func([]any) (any, error) {
+		return r.act(1)
+	})
+	r.comp.Action("last", func([]any) (any, error) {
+		return r.act(core.Untracked(cx, r.count))
 	})
 	rootKey.Provide(cx, r)
 	return r.comp.Root(v)
@@ -193,12 +236,19 @@ func (r *rootCtx) act(page int) (any, error) {
 	return page, nil
 }
 
+func (r *rootCtx) itemRole() core.Role {
+	if r.link {
+		return core.RoleLink
+	}
+	return core.RoleButton
+}
+
 // step binds a button moving to the page target returns, disabled while
 // target gives the current page.
 func (r *rootCtx) step(v core.View, label string, target func() int) core.View {
 	return primitive.Part{
 		Scope:    r.comp.Scope(),
-		Role:     core.RoleButton,
+		Role:     r.itemRole(),
 		Label:    label,
 		Disabled: primitive.Any(r.comp.Disabled, func() bool { return target() == r.page() }),
 		OnPress: func(core.PressEvent) {
@@ -281,8 +331,10 @@ func (l Pages) Render(cx *core.Scope) core.Node {
 	})
 }
 
-// Page moves to its page when pressed. Its View defaults to RoleButton
-// labelled "Page N" and reports the current page as selected.
+// Page moves to its page when pressed. Its View defaults to RoleButton (or
+// RoleLink when Root.OnNavigate is set) labelled "Page N" and reports the
+// current page as selected. When moving to this page shifts the visible range,
+// focus stays on this page's view.
 type Page struct {
 	View core.View
 	// Page is the 1-based page number.
@@ -292,14 +344,26 @@ type Page struct {
 // Render implements core.Node.
 func (b Page) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Page")
+	v := b.View
+	ref := primitive.RefOr(v.Ref)
+	v.Ref = ref
+	r.pageRefs[b.Page] = ref
+	cx.Cleanup(func() {
+		if r.pageRefs[b.Page] == ref {
+			delete(r.pageRefs, b.Page)
+		}
+	})
 	return primitive.Part{
 		Scope:    cx,
-		Role:     core.RoleButton,
+		Role:     r.itemRole(),
 		Label:    fmt.Sprintf("Page %d", b.Page),
 		Selected: func() bool { return r.page() == b.Page },
 		Disabled: r.comp.Disabled,
-		OnPress:  func(core.PressEvent) { r.goTo(b.Page, behavior.ReasonItemPress) },
-	}.Bind(b.View)
+		OnPress: func(core.PressEvent) {
+			behavior.KeepFocus(r.comp.Scope(), func() *core.Ref { return r.pageRefs[b.Page] })
+			r.goTo(b.Page, behavior.ReasonItemPress)
+		},
+	}.Bind(v)
 }
 
 // Ellipsis stands for the pages hidden in a gap. It takes no focus and is

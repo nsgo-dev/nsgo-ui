@@ -1,13 +1,16 @@
 // Package gauge holds the parts shared by the progress and meter packages: a
-// read-only value in a range, an indicator filling the fraction it covers and
-// the text naming it.
+// read-only value in a range, an indicator filling the fraction it covers,
+// track and label parts, and the text naming the value.
 package gauge
 
 import (
 	"math"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/value/number"
 )
 
 // Max returns max, or 100 when it is 0, the default of a range starting at
@@ -19,13 +22,16 @@ func Max(max float64) float64 {
 	return max
 }
 
-// Percent formats the share of r that value covers, "40%".
-func Percent(r behavior.NumberRange, value float64) string {
-	return behavior.NumberFormat{Percent: true}.Format(r.Fraction(value))
+// Percent formats the clamped share of r that value covers in locale, such as
+// "40%" when locale is "" (locale-neutral).
+func Percent(r behavior.NumberRange, value float64, locale string) string {
+	return number.FormatNumber(r.Fraction(value), locale, number.FormatOptions{Percent: true})
 }
 
 // Value returns the AccessibilityValue of value in r with text; a NaN value
-// leaves the range without its current value.
+// leaves the range without its current value. Now is clamped to the range so
+// assistive technology stays within Min and Max while raw values stay
+// available on the component state.
 func Value(r behavior.NumberRange, value float64, text string) core.AccessibilityValue {
 	lo, hi := r.Bounds()
 	av := core.AccessibilityValue{Min: float32(lo), Max: float32(hi), Text: text}
@@ -37,10 +43,58 @@ func Value(r behavior.NumberRange, value float64, text string) core.Accessibilit
 	return av
 }
 
+// Label binds v as a visible label for a gauge, adopting ref when v has none
+// and merging states.
+func Label(v core.View, ref *core.Ref, states func() core.PartStates) core.View {
+	return primitive.Part{
+		Ref:        ref,
+		NoFocus:    true,
+		PartStates: states,
+	}.Bind(v)
+}
+
+// LabelText extracts a readable label from a Label part's View: its LabelFunc,
+// Label, or child core.Text nodes.
+func LabelText(v core.View) func() string {
+	return func() string {
+		if v.LabelFunc != nil {
+			if l := v.LabelFunc(); l != "" {
+				return l
+			}
+		}
+		if v.Label != "" {
+			return v.Label
+		}
+		var parts []string
+		for _, child := range v.Children {
+			t, ok := child.(core.Text)
+			if !ok {
+				continue
+			}
+			s := t.Content
+			if t.ContentFunc != nil {
+				s = t.ContentFunc()
+			}
+			if s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+}
+
+// Track binds v as the background track holding a gauge's Indicator.
+func Track(v core.View, states func() core.PartStates) core.View {
+	return primitive.Part{
+		NoFocus:    true,
+		PartStates: states,
+	}.Bind(v)
+}
+
 // Fill sets v's width to the percent of its container that fraction
 // returns, after the caller's style; fraction reporting false leaves the
 // caller's width, as for an indeterminate progress bar.
-func Fill(v core.View, fraction func() (float64, bool)) core.View {
+func Fill(v core.View, fraction func() (float64, bool), states func() core.PartStates) core.View {
 	style, styleFunc := v.Style, v.StyleFunc
 	v.Style = core.Style{}
 	v.StyleFunc = func() core.Style {
@@ -53,9 +107,11 @@ func Fill(v core.View, fraction func() (float64, bool)) core.View {
 		}
 		return s
 	}
-	v.NoFocus = true
 	v.ImportantForAccessibility = core.ImportantNoHideDescendants
-	return v
+	return primitive.Part{
+		NoFocus:    true,
+		PartStates: states,
+	}.Bind(v)
 }
 
 // Text sets t's content to text.
