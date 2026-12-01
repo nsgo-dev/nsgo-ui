@@ -30,8 +30,8 @@ The agent kind is the package name. In the table, "overlay" means the `open` sta
 | `collapsible` | `Root` > `Trigger`, `Content` | `Open`/`DefaultOpen bool`, `OnOpenChangeComplete` | `open` / `setOpen`, `open`, `close`, `toggle` |
 | `accordion` | `Root` > `Item{Value}` > `Trigger`, `Content` | `Value`/`DefaultValue []string`, `Multiple`, `Collapsible` | `value`, items / `open`, `close`, `toggle`, `setValue` |
 | `dialog` | `Root` > `Trigger{Payload, Shortcut}`, `Backdrop`, `Content` > `Title`, `Description`, `Close` | `Open`/`DefaultOpen`, `Modal` (modal by default, `ModalityTrapFocus`, `ModalityNone`), `Dismissible`/`OnDismissAttempt`, `NoCloseOnEscape`, `NoCloseOnBackdropPress`, `CloseOnOutsidePress`, `InitialFocus`, `FinalFocus`, `OnOpenChangeComplete`, `OnPayloadChange` | overlay; `pending`, `error` of a slow `Close` |
-| `alertdialog` | as `dialog`, plus `Cancel` and `Action` (no `Close`) | as `dialog` without `Modal` and the outside and backdrop options, plus `Confirm string` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel` or `Action` |
-| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) | as `dialog`, plus `NoCloseOnSwipe` | as `dialog` |
+| `alertdialog` | as `dialog`, plus `Cancel` and `Action`; `Confirmations{Confirmer, Dialog}` | as `dialog` without the outside and backdrop options, plus `Confirm string`; `NewConfirmer(cx)` with `Confirm(Request, done)` | overlay plus `cancel`, `confirm` (press `Cancel`, `Action`); `pending`, `error` of a slow `Cancel`, `Close` or `Action` |
+| `drawer` | as `dialog`, with `Content{Side}` (`SideEnd` default, `SideStart`, `SideTop`, `SideBottom`; start/end mirror in RTL) > `Handle`; `SwipeArea`; `Provider` > `Indent` | as `dialog`, plus `NoCloseOnSwipe`, `SnapPoints` (`Fraction`, `Pt`, `SnapContent`), `SnapPoint`/`DefaultSnapPoint`/`OnSnapPointChange`, `SnapController`, `ModalAbove`; `OutletOf(cx)` (`Open`, `Dragging`, `Progress`) | as `dialog`; with `SnapPoints` also `snapPoint` / `setSnapPoint` (`"35%"`, `"200pt"`, `"content"`) |
 | `tooltip` | `Group` > `Root{Label}` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | `Open`/`DefaultOpen`, `OpenDelay`, `CloseDelay`, `Disabled`, `OnOpenChangeComplete`; `Label` is the tooltip text | `Label` becomes the `description` of components inside `Trigger`; the `tooltip` itself shows only while open, overlay |
 | `hovercard` | `Root` > `Trigger`, `Content{Side, Align, SideOffset, ...}` > `Arrow` | as `tooltip`, plus `NoCloseOnEscape`, `NoCloseOnOutsidePress` | overlay |
 | `toast` | `Toaster{Manager, Toast}` > `Toast` > `Title`, `Description`, `Action`, `Close` | `Manager` (`NewManager`, `Add`, `Update`, `Dismiss`, `Clear`), `Limit`, `Duration`, `Shortcut`, `SwipeDirections`, `NoSwipe` | `toaster`: `count`, toasts as items / `act`, `dismiss`, `clear`; each `toast`: `description`, `action`, `pending`, `error` / `act`, `dismiss` |
@@ -302,9 +302,89 @@ func FileList(cx *core.Scope, hidden *core.Signal[bool], sort *core.Signal[strin
 }
 ```
 
+## Sheets and confirmations
+
+- **Snap points:** `drawer.Root.SnapPoints` are how much of the panel shows from its `Side`: `Fraction(0.5)` of the window, `Pt(200)` or `SnapContent`, its content's size. An uncontrolled drawer opens at `DefaultSnapPoint` (the first) and goes back to it as it closes; at rest the panel is moved toward its side with a `Transform`, so give it the full size (`h-[90%]`) and transition `transform`.
+- **Dragging:** a finger dragging the panel moves it along its axis and stretches past the largest snap point; let go, it settles at the snap point nearest to where it would coast (`ReasonDrag`) or closes when that is more than a quarter below the smallest, or when flicked toward its side below it (`ReasonSwipe`; `NoCloseOnSwipe` only snaps). The panel shows `data-dragging` meanwhile: drop its transition then. A scroll view inside scrolls first, and the drag moves the sheet once it is at its top.
+- **Handle:** a press goes to the next larger snap point and from the largest to the smallest; the arrow keys toward and away from the side step one at a time, Home and End go to the ends (`ReasonStepKey`). It is an adjustable control named "Resize" with a "2 of 3" value.
+- **ModalAbove:** a modal drawer is modal only while it rests at or above that snap point; below, no inert layer covers the page, the `Backdrop` hides and the focus is free.
+- **Edge:** a `SwipeArea` (24 points along the side by default, its `View.Style` placing it otherwise) drags the closed drawer in; let go at less than three quarters of the smallest snap point, it slides back. Keep it off the system's gesture areas on phones.
+- **Outlets:** inside a `drawer.Provider`, `OutletOf(cx).Progress()` is how far open its drawers are (0 closed, 1 at the largest snap point, following a drag), and `Indent` shows `data-active` and `data-dragging` for a page that shrinks back.
+- **Alert dialogs** focus their first `Cancel` or `Close` part as they open, never the `Action`; several `Close` parts may sit beside the `Cancel`, each with its `ReturnValue`. A `Confirmer` queues `Confirm(Request{Title, Description, ConfirmLabel, CancelLabel, OnConfirm}, done)` calls from anywhere and its `Confirmations` shows them one at a time; `done(true)` only once the `Action` closed the dialog, after a slow `OnConfirm` succeeded.
+
+```go
+// Comments is a bottom sheet resting at a third of the window or almost
+// whole: the page stays usable beside the small one, a pull from the
+// bottom edge brings it in, and the page fades as it opens.
+func Comments(cx *core.Scope, snap *core.Signal[drawer.SnapPoint], rows []core.Node) core.Node {
+	return drawer.Provider{Children: []core.Node{
+		core.Func(func(cx *core.Scope) core.Node {
+			outlet := drawer.OutletOf(cx)
+			return drawer.Indent{View: core.View{TestID: "page", Class: "data-active:rounded-xl", StyleFunc: func() core.Style {
+				return core.Style{Opacity: core.Alpha(1 - 0.3*float32(outlet.Progress()))}
+			}, Children: []core.Node{
+				core.View{Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: text("Page")},
+			}}}
+		}),
+		drawer.Root{Label: "Comments",
+			SnapPoints: []drawer.SnapPoint{drawer.Fraction(0.35), drawer.Fraction(0.9)},
+			SnapPoint:  snap.Get, OnSnapPointChange: func(p drawer.SnapPoint, _ *primitive.Details) { snap.Set(p) },
+			// Below 90% the page stays usable.
+			ModalAbove: drawer.Fraction(0.9),
+			Children: []core.Node{
+				drawer.Trigger{View: core.View{TestID: "comments", Children: text("Comments")}},
+				drawer.SwipeArea{View: core.View{TestID: "edge"}},
+				drawer.Backdrop{},
+				drawer.Content{Side: drawer.SideBottom, View: core.View{TestID: "sheet",
+					// No transition while a finger drags it.
+					Class: "h-[90%] transition-transform duration-300 data-dragging:duration-0 data-starting:translate-y-full data-ending:translate-y-full",
+					Children: []core.Node{
+						drawer.Handle{View: core.View{TestID: "handle", Class: "h-6 self-center w-12"}},
+						drawer.Title{View: core.View{Children: text("Comments")}},
+						// Scrolls first; at its top a drag moves the sheet.
+						core.Scroll{TestID: "list", Style: core.Style{FlexGrow: 1}, Children: rows},
+					}}},
+			}},
+	}}
+}
+```
+
+```go
+// Cleanup asks before deleting each file, one dialog at a time; a confirm
+// that removes the file keeps its dialog pending until remove is done.
+func Cleanup(cx *core.Scope, files []string, remove func(name string) primitive.AsyncAction, kept *[]string) core.Node {
+	c := alertdialog.NewConfirmer(cx)
+	return core.View{Children: []core.Node{
+		core.View{TestID: "clean", Role: core.RoleButton, Label: "Clean up", OnPress: func(core.PressEvent) {
+			for _, name := range files {
+				c.Confirm(alertdialog.Request{
+					Title: "Delete " + name + "?", ConfirmLabel: "Delete", CancelLabel: "Keep",
+					OnConfirm: remove(name),
+				}, func(ok bool) {
+					if !ok {
+						*kept = append(*kept, name)
+					}
+				})
+			}
+		}, Children: text("Clean up")},
+		// The parts of the request showing; DefaultConfirmation when nil.
+		alertdialog.Confirmations{Confirmer: c, Dialog: func(cx *core.Scope, req alertdialog.Request) core.Node {
+			return core.Group{
+				alertdialog.Backdrop{},
+				alertdialog.Content{View: core.View{TestID: "confirm", Children: []core.Node{
+					alertdialog.Title{View: core.View{Children: text(req.Title)}},
+					alertdialog.Cancel{View: core.View{TestID: "keep", Children: text(req.CancelLabel)}},
+					alertdialog.Action{View: core.View{TestID: "delete", Children: text(req.ConfirmLabel)}, OnAction: req.OnConfirm},
+				}}},
+			}
+		}},
+	}}
+}
+```
+
 ## Slow actions
 
-Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel` and `Action`, `menu.Item` and `toast.MessageAction` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
+Work that finishes later — saving, deleting, syncing — goes in an `OnAction primitive.AsyncAction` instead of `OnPress`: `nsgoui.Button`, `dialog.Close`, `drawer.Close`, `alertdialog.Cancel`, `Close` and `Action` (and `Request.OnConfirm`), `menu.Item` and `toast.MessageAction` take one. It gets the press's `*primitive.Details` and a `done(err)` to call once, at once or later from any goroutine; `primitive.Go(fn)` runs `fn` on a goroutine of its own. Until `done` the part is pending: it reports busy (`aria-busy:` styles), ignores presses and stays focusable, and after about a second screen readers hear `PendingAnnouncement` ("Loading" by default, nothing with `NoPendingAnnouncement`). A `Close` closes, and a toast goes, only once the action succeeds; a failure keeps them open and leaves the part in the error state (`data-error:` styles, the agent's `error` state) until its next press:
 
 ```go
 // Rename is a dialog whose Save closes it only once save succeeds, and a
