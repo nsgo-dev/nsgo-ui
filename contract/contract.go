@@ -191,6 +191,16 @@ const (
 	// Escape closes Content and returns focus to Trigger, and pressing
 	// Trigger toggles Content.
 	PatternNavigationDisclosure
+	// PatternWindowSplitter verifies a window splitter (Selector), a
+	// RoleAdjustable Tab stop between two panes whose value, with a value
+	// text, is the size of the primary pane before it: ForwardKey ("right"
+	// by default, "down" for panes one above the other) raises it and
+	// BackwardKey lowers it, Home moves it to its minimum and End to its
+	// maximum. With Items, the primary and the secondary pane, the primary
+	// pane's size along the keys' axis follows the value and the panes
+	// share their room. With Collapsible, Enter at the minimum Home left
+	// expands the pane and Enter again collapses it back to the minimum.
+	PatternWindowSplitter
 )
 
 // String returns the pattern's lower-case name.
@@ -247,6 +257,9 @@ type PatternOptions struct {
 	Radios     []string
 	// Reorder makes PatternTree verify keyboard drag reordering too.
 	Reorder bool
+	// Collapsible makes PatternWindowSplitter verify that Enter collapses
+	// and expands the primary pane.
+	Collapsible bool
 	// LayoutOnly makes CheckRTL verify the mirrored layout without arrow
 	// keys, for components whose items are each a Tab stop.
 	LayoutOnly bool
@@ -676,7 +689,10 @@ func checkCombobox(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 // CheckRTL switches app to RTL layout, verifies the horizontal items in
 // opts.Items lay out mirrored and Left moves focus forward across them
 // (mirroring LTR Right), and restores LTR before returning. With
-// LayoutOnly it verifies the layout alone. With Content and no Items it
+// LayoutOnly it verifies the layout alone. With a window splitter
+// (Selector, a RoleAdjustable) between the panes in Items it verifies the
+// panes mirror and Left, toward the secondary pane, raises the splitter's
+// value while Right lowers it. With Content and no Items it
 // verifies that the shown Content, such as a drawer's panel against its
 // start or end side or a tooltip beside its trigger, mirrors across the
 // window.
@@ -726,6 +742,10 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 		t.Errorf("CheckRTL: %q should lay out right of %q in RTL (x %v vs %v)", first, second, a.Frame.Origin.X, b.Frame.Origin.X)
 	}
 	if opts.LayoutOnly {
+		return
+	}
+	if opts.Selector != "" && app.Find(opts.Selector).Props.Role == core.RoleAdjustable {
+		checkSplitterRTL(t, app, opts.Selector)
 		return
 	}
 
