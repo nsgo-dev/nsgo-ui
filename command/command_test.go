@@ -237,7 +237,7 @@ func TestAgentRunsByLabel(t *testing.T) {
 		Components: []contract.ComponentCheck{{
 			Ref:     "Commands",
 			Kind:    "command",
-			Actions: []string{"run"},
+			Actions: []string{"back", "run"},
 			State:   map[string]any{"query": "paste", "value": "Edit > Paste"},
 			Items:   all,
 		}},
@@ -371,7 +371,7 @@ func TestDialogAgentRunsWithoutOpening(t *testing.T) {
 	contract.CheckAgentReady(t, app, h.bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Commands", "Command palette"},
 		Components: []contract.ComponentCheck{
-			{Ref: "Commands", Kind: "command", Actions: []string{"run"}, State: map[string]any{"query": ""}},
+			{Ref: "Commands", Kind: "command", Actions: []string{"back", "run"}, State: map[string]any{"query": ""}},
 			{Ref: "Command palette", Kind: "dialog", State: map[string]any{"open": false}},
 		},
 	})
