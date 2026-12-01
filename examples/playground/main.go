@@ -190,6 +190,7 @@ func Root(cx *core.Scope) core.Node {
 					navMenusSection(t),
 					uploadsSection(t, uploads),
 					layoutsSection(t),
+					triggersSection(t),
 				},
 			},
 		},
