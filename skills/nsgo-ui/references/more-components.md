@@ -91,7 +91,7 @@ func SignUp(cx *core.Scope) core.Node {
 
 ## Feedback
 
-A tooltip's `Label` describes the control inside its `Trigger`. A drawer closes on Escape, a backdrop press, `Close` or a drag toward its `Side`; snap points, a handle and an edge to pull it in from are in [build-interface.md](build-interface.md#sheets-and-confirmations). Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`. A `MessageAction.OnAction` that finishes later holds its toast, and the timers, until it succeeds ([build-interface.md](build-interface.md#slow-actions)):
+A tooltip's `Label` describes the control inside its `Trigger`, or names it with `Type: tooltip.TypeLabel`; shortcut hints, tap-to-open on touch screens and shared triggers are in [build-interface.md](build-interface.md#tooltips-and-cards). A drawer closes on Escape, a backdrop press, `Close` or a drag toward its `Side`; snap points, a handle and an edge to pull it in from are in [build-interface.md](build-interface.md#sheets-and-confirmations). Toasts come from a `toast.Manager`; render one `Toaster` for them, which agents see as `"Notifications"` unless you give a `Label`. A `MessageAction.OnAction` that finishes later holds its toast, and the timers, until it succeeds ([build-interface.md](build-interface.md#slow-actions)):
 
 ```go
 // Feedback shows a tooltip, a drawer and a toast with an action.
@@ -532,7 +532,8 @@ func Uploads(cx *core.Scope) core.Node {
 
 - Swipe-to-dismiss comes with `drawer` (dragged, snapping between `SnapPoints`) and `toast`; `drawer.Root.NoCloseOnSwipe`, `toast.Toaster.NoSwipe` and `SwipeDirections` change it. Use `behavior.NewSwipe` for your own swipeable views.
 - Render the `Toaster` once, near the app root: it lays its region over the app and its modals, and its toasts stay reachable (F6) while a modal is open.
-- `tooltip.Content` never takes focus: put actions in a `hovercard` instead. Both stay closed under the pointer after Escape until it leaves.
+- `tooltip.Content` never takes focus: put actions in a `hovercard` instead, which Tab moves into. Both stay closed under the pointer after Escape until it leaves.
+- A trigger View wrapping a button is a Tab stop of its own for the press handlers the tooltip binds; give the button itself as the trigger (`Role`, `Label`, `OnPress` on the `Trigger`'s View) to keep one stop.
 - `tree.Move.Index` counts the new parent's other children; insert at it after removing the item. Disabled items take no drops inside them.
 - A `Checkable` tree checks with Space, so its keyboard no longer picks items up to drag; pointers and the agent `move` still do. `SetChecked` stores the keys as given, without spreading them through `CheckStrategy`.
 - A failed `LoadChildren` leaves the item expanded with `data-failed:`; Right, or collapsing and expanding it, tries again. `ExpandAll` skips items whose children are still to load, and loaded children render through `RenderItem` even in a tree of `Item` nodes.

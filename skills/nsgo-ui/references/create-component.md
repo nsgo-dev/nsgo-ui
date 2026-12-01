@@ -33,7 +33,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat`; for small steps, snap points, scrubbing, log scales and a language's digits, `value/number` (see below) |
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button): a mouse steps as it goes down, a finger as it lifts or once held, a scroll never; Space and Enter repeat while held; a held mouse off the button pauses |
 | Hold to confirm, long press | `behavior.NewHold` (`Bind`): `Delay` (500 ms), `Repeat`, `Tolerance` (10 points), `OnPress` / `OnHold(HoldEvent{Input, Count})` / `OnEnd(HoldEnd{Held, Canceled, Reason})`; Space or Enter on the focused view, Escape, a scroll or the focus leaving cancel; `holding` / `held` data states |
-| Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent`, `Keys`), `behavior.NewHoverGroup` |
+| Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent` — the popup stays open while the pointer or the focus is inside it — `Keys`), `behavior.NewHoverGroup` |
 | Submenu kept open while the pointer travels to it | `behavior.NewSafeArea` (`Start(exit, submenuBounds)`, `Contains(p)`, `Stop`, `OnExpire` after `Timeout`, 300 ms), `behavior.InSafeArea` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
 | Color math for a picker or swatch, cropping an image | `value/color`, `value/image` (see "Colors and cropped images") |
