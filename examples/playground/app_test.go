@@ -226,7 +226,10 @@ func TestPlaygroundAgentReady(t *testing.T) {
 			{Ref: "Environment", Kind: "drawer", State: open, Actions: disclosure},
 			{Ref: "Notifications", Kind: "toaster", State: map[string]any{"count": 0}, Actions: []string{"act", "clear", "dismiss"}},
 			{Ref: "Commands", Kind: "command", Actions: []string{"back", "run"}},
-			{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "move"}},
+			{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "move"}},
+			{Ref: "Upload", Kind: "tree", State: map[string]any{"checked": []string{}}, Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "check", "setChecked"}},
+			{Ref: "Documentation", Kind: "tree", State: map[string]any{"current": "guide/install"}, Actions: []string{"expand", "collapse", "expandAll", "collapseAll", "activate"}},
+			{Ref: "Server", Kind: "tree", Items: []string{"/srv", "/logs", "/README"}},
 			{Ref: "Delete project", Kind: "alertdialog", State: open, Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"}},
 		},
 		Reveals: []contract.RevealCheck{
