@@ -10,6 +10,52 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
+// Type is the kind of news a toast brings, which its Toast part shows as
+// the "type-success", "type-info", ... data state.
+type Type string
+
+const (
+	TypeDefault Type = ""
+	TypeSuccess Type = "success"
+	TypeInfo    Type = "info"
+	TypeWarning Type = "warning"
+	// TypeError toasts are PriorityHigh unless their Priority says.
+	TypeError Type = "error"
+	// TypeLoading toasts stay until they are updated or dismissed, busy
+	// for assistive technology.
+	TypeLoading Type = "loading"
+)
+
+// Priority is how urgently a toast is shown and read out.
+type Priority uint8
+
+const (
+	// PriorityDefault is PriorityHigh for TypeError toasts and PriorityLow
+	// for the others.
+	PriorityDefault Priority = iota
+	// PriorityLow toasts are read out politely, once what is being said
+	// ends, and wait for room behind the Toaster's Limit.
+	PriorityLow
+	// PriorityHigh toasts are read out at once, interrupting, and take a
+	// place among the shown toasts at once, ahead of low ones however old.
+	PriorityHigh
+)
+
+// String returns "default", "low" or "high".
+func (p Priority) String() string {
+	switch p {
+	case PriorityLow:
+		return "low"
+	case PriorityHigh:
+		return "high"
+	}
+	return "default"
+}
+
+// ReasonCancel is the reason a toast closes for after its Cancel part is
+// pressed.
+var ReasonCancel = behavior.NewReason("cancel")
+
 // Message is what one toast shows and does.
 type Message struct {
 	// ID names the toast; Add makes one ("t1", "t2", ...) when empty, and
@@ -17,16 +63,52 @@ type Message struct {
 	ID          string
 	Title       string
 	Description string
+	// Type is the kind of news, shown as a data state; a TypeLoading toast
+	// stays until it is updated or dismissed.
+	Type Type
+	// Priority is how urgently the toast shows and is read out; by its
+	// Type when PriorityDefault.
+	Priority Priority
 	// Action is the toast's one action button, or nil.
 	Action *MessageAction
+	// Cancel is the toast's button that closes it with ReasonCancel, such
+	// as "Not now", or nil.
+	Cancel *MessageCancel
 	// Duration is how long the toast shows before it closes on its own:
 	// the Toaster's Duration when 0, and until dismissed when negative.
 	Duration time.Duration
+	// Dismissible, when it returns false, keeps people from dismissing the
+	// toast: it does not swipe away, Escape leaves it and its Close part
+	// shows nothing. Its timer, its Action and Cancel, Manager.Dismiss and
+	// agents still close it.
+	Dismissible func() bool
 	// OnDismiss runs as the toast goes, with ReasonTimeout, ReasonSelect
-	// after its action, ReasonClosePress after its Close part, ReasonSwipe
-	// after a swipe or ReasonImperative after Manager.Dismiss, Clear or an
-	// agent's "dismiss".
+	// after its action, ReasonClosePress after its Close part, ReasonCancel
+	// after its Cancel part, ReasonSwipe after a swipe, ReasonEscapeKey
+	// after Escape on it or ReasonImperative after Manager.Dismiss, Clear
+	// or an agent's "dismiss".
 	OnDismiss func(reason behavior.Reason)
+}
+
+// priority is the message's Priority, from its Type when PriorityDefault.
+func (msg Message) priority() Priority {
+	switch {
+	case msg.Priority != PriorityDefault:
+		return msg.Priority
+	case msg.Type == TypeError:
+		return PriorityHigh
+	}
+	return PriorityLow
+}
+
+// dismissible reports whether people may dismiss the toast.
+func (msg Message) dismissible() bool { return msg.Dismissible == nil || msg.Dismissible() }
+
+// MessageCancel is a toast's cancel button, which its Cancel part shows.
+type MessageCancel struct {
+	Label string
+	// OnCancel runs as the button is pressed, before the toast closes.
+	OnCancel func()
 }
 
 // MessageAction is a toast's action, such as "Undo", which its Action part
@@ -102,6 +184,61 @@ func (m *Manager) Update(id string, msg Message) bool {
 	entries[i] = entry{msg: msg, version: entries[i].version + 1}
 	m.entries.Set(entries)
 	return true
+}
+
+// PromiseMessages are the messages of a toast following work that
+// finishes later: Loading while it runs, then Success or Error.
+type PromiseMessages struct {
+	// Loading shows while the work runs, as a TypeLoading toast unless its
+	// Type says.
+	Loading Message
+	// Success replaces it once the work succeeds, as a TypeSuccess toast
+	// unless its Type says.
+	Success Message
+	// Error returns the message that replaces it once the work fails, as
+	// a TypeError toast unless its Type says; the error's text as the
+	// title when nil.
+	Error func(err error) Message
+}
+
+// Promise shows msgs.Loading and runs work, which calls done once it ends,
+// from any goroutine; the toast then shows msgs.Success, or msgs.Error for
+// a non-nil error, with its timer started anew. A toast dismissed while the
+// work runs stays dismissed. Promise returns the toast's ID.
+func (m *Manager) Promise(msgs PromiseMessages, work func(done func(err error))) string {
+	loading := msgs.Loading
+	if loading.Type == TypeDefault {
+		loading.Type = TypeLoading
+	}
+	id := m.Add(loading)
+	var once bool
+	finish := func(err error) {
+		if once {
+			return
+		}
+		once = true
+		var next Message
+		switch {
+		case err == nil:
+			next = msgs.Success
+			if next.Type == TypeDefault {
+				next.Type = TypeSuccess
+			}
+		case msgs.Error != nil:
+			next = msgs.Error(err)
+		default:
+			next = Message{Title: err.Error()}
+		}
+		if err != nil && next.Type == TypeDefault {
+			next.Type = TypeError
+		}
+		if cur, ok := m.Get(id); ok && next.OnDismiss == nil {
+			next.OnDismiss = cur.OnDismiss
+		}
+		m.Update(id, next)
+	}
+	work(func(err error) { m.cx.Post(func() { finish(err) }) })
+	return id
 }
 
 // Dismiss removes toast id and reports whether it was there.

@@ -4,8 +4,20 @@
 // inside it, keep the time left, and stop as the Toaster unmounts. Only the
 // newest Limit toasts show; older ones wait, their time held, until room
 // frees. A keyboard shortcut, F6 by default, moves focus to the newest toast.
-// Swiping a toast toward the region's end edge dismisses it, through
-// behavior.Swipe; its timer holds while the swipe lasts.
+// Swiping a toast toward the region's Side or the edge it is aligned to
+// dismisses it, through behavior.Swipe; its timer holds while the swipe
+// lasts. The timers also hold while the window is inactive and while a
+// toast's action, or a Close part's OnAction, runs.
+//
+// A message's Type (success, info, warning, error, loading) shows as a data
+// state; loading toasts stay until updated, as Manager.Promise does once its
+// work ends. High Priority toasts, errors unless they say, are read out at
+// once and take a shown place ahead of low ones. The toasts gather at the
+// bottom end corner unless the Toaster's Side and Align say, and StateOf
+// gives the parts inside a toast its Index, Offset and Height and the
+// stack's FrontHeight, StackHeight and Expanded state (expanded while the
+// pointer or the focus is in the region, or always with Expanded) to lay
+// out a stack.
 //
 //	toasts := toast.NewManager(cx)
 //	...
@@ -20,11 +32,14 @@
 // Agents see a "toaster" component named by Label, whose items are the
 // toasts and whose "dismiss", "act" and "clear" actions take a toast's ID or
 // title, and a "toast" component for each shown toast, named by its title,
-// with "description" and "action" states and "dismiss" and "act" actions.
+// with "description", "type" and "action" states and "dismiss", "act" and
+// "cancel" actions.
 package toast
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -61,10 +76,25 @@ type Toaster struct {
 	// the end edge, Right or Left in RTL, when zero, and none with NoSwipe.
 	SwipeDirections behavior.SwipeDirection
 	NoSwipe         bool
-	// View is the region's own view, around the toasts.
+	// Side is the window edge the toasts gather at: the bottom when
+	// behavior.SideDefault, or behavior.SideTop, where the newest shows on
+	// top.
+	Side behavior.Side
+	// Align places the toasts along that edge: core.AlignEnd when zero,
+	// or core.AlignStart or core.AlignCenter; start and end follow the
+	// text direction.
+	Align core.Align
+	// Expanded keeps the stack expanded; otherwise it expands while the
+	// pointer is on the region or the focus is in it.
+	Expanded bool
+	// Gap is the space between two toasts that a toast's Offset and the
+	// stack's StackHeight count.
+	Gap core.Points
+	// View is the region's own view, around the toasts; it shows the
+	// "expanded" data state while the stack is expanded.
 	View core.View
 	// LayerStyle styles the layer holding the region over its default,
-	// which covers the app and lays the region in its bottom end corner.
+	// which covers the app and lays the region at Side and Align.
 	LayerStyle core.Style
 	// Toast renders one toast from its message; a Toast of its Title,
 	// Description and Action when nil.
@@ -80,15 +110,144 @@ type region struct {
 	refs    map[string]*core.Ref
 	swipe   behavior.SwipeDirection
 	noSwipe bool
+	side    behavior.Side
+	align   core.Align
+	gap     core.Points
+	shown   *core.Memo[[]entry]
+	// heights are the shown toasts' heights, by toast ID.
+	heights  *core.Signal[map[string]core.Points]
+	hovered  *core.Signal[bool]
+	focused  *core.Signal[bool]
+	expanded bool
+}
+
+// Stack is the state of a Toaster's shown toasts, tracked inside reactive
+// computations.
+type Stack interface {
+	// Count is how many toasts show.
+	Count() int
+	// Expanded reports whether the stack is expanded: always with the
+	// Toaster's Expanded, else while the pointer is on the region or the
+	// focus is in it.
+	Expanded() bool
+	// FrontHeight is the height of the newest shown toast.
+	FrontHeight() core.Points
+	// StackHeight is the height of every shown toast, with a Gap between
+	// each two.
+	StackHeight() core.Points
+}
+
+// State is the state of one toast, tracked inside reactive computations.
+type State interface {
+	Stack
+	// Message is the toast's message.
+	Message() Message
+	// Index is the toast's place in the stack: 0 for the newest shown.
+	Index() int
+	// Front reports whether it is the newest shown toast.
+	Front() bool
+	// Height is its laid-out height.
+	Height() core.Points
+	// Offset is the height of the toasts in front of it, newer ones, with
+	// a Gap after each.
+	Offset() core.Points
+}
+
+var stackKey = core.NewKey[*region]("nsgo-ui/toast.Toaster", nil)
+
+// StackOf returns the stack of the Toaster cx renders in, for the region's
+// own children to size it. Call it inside the Toaster.
+func StackOf(cx *core.Scope) Stack {
+	r := stackKey.Use(cx)
+	if r == nil {
+		panic("toast.StackOf called outside a Toaster")
+	}
+	return r
+}
+
+// StateOf returns the state of the toast cx renders in, which its parts'
+// views read to lay out a stack. Call it inside a toast.
+func StateOf(cx *core.Scope) State { return use(cx) }
+
+func (r *region) Count() int { return len(r.shown.Get()) }
+
+func (r *region) Expanded() bool { return r.expanded || r.hovered.Get() || r.focused.Get() }
+
+func (r *region) FrontHeight() core.Points {
+	s := r.shown.Get()
+	if len(s) == 0 {
+		return 0
+	}
+	return r.heights.Get()[s[len(s)-1].msg.ID]
+}
+
+func (r *region) StackHeight() core.Points {
+	s := r.shown.Get()
+	h := r.heights.Get()
+	var sum core.Points
+	for i, e := range s {
+		if i > 0 {
+			sum += r.gap
+		}
+		sum += h[e.msg.ID]
+	}
+	return sum
+}
+
+// pick returns the toasts to show out of entries, oldest first: the newest
+// limit of them, high priority ones first.
+func pick(entries []entry, limit int) []entry {
+	if len(entries) <= limit {
+		return entries
+	}
+	keep := make([]bool, len(entries))
+	n := 0
+	for _, want := range []Priority{PriorityHigh, PriorityLow} {
+		for i := len(entries) - 1; i >= 0 && n < limit; i-- {
+			if !keep[i] && entries[i].msg.priority() == want {
+				keep[i] = true
+				n++
+			}
+		}
+	}
+	out := make([]entry, 0, limit)
+	for i, e := range entries {
+		if keep[i] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 type item struct {
 	r     *region
+	id    string
 	msg   func() Message
+	ver   func() int
+	pos   func() int
 	title *core.Ref
 }
 
 var itemKey = core.NewKey[*item]("nsgo-ui/toast.item", nil)
+
+func (it *item) Count() int               { return it.r.Count() }
+func (it *item) Expanded() bool           { return it.r.Expanded() }
+func (it *item) FrontHeight() core.Points { return it.r.FrontHeight() }
+func (it *item) StackHeight() core.Points { return it.r.StackHeight() }
+func (it *item) Message() Message         { return it.msg() }
+func (it *item) Index() int               { return it.r.Count() - 1 - it.pos() }
+func (it *item) Front() bool              { return it.Index() == 0 }
+func (it *item) Height() core.Points      { return it.r.heights.Get()[it.id] }
+
+func (it *item) Offset() core.Points {
+	s := it.r.shown.Get()
+	h := it.r.heights.Get()
+	var sum core.Points
+	for i := it.pos() + 1; i < len(s); i++ {
+		sum += h[s[i].msg.ID] + it.r.gap
+	}
+	return sum
+}
 
 func use(cx *core.Scope) *item {
 	it := itemKey.Use(cx)
@@ -116,15 +275,22 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 	if duration == 0 {
 		duration = defaultDuration
 	}
-	r := &region{cx: cx, m: m, actions: map[string]*primitive.Action{}, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{}, swipe: t.SwipeDirections, noSwipe: t.NoSwipe}
-	shown := func() []entry {
-		entries := m.entries.Get()
-		return entries[max(0, len(entries)-limit):]
-	}
+	r := &region{cx: cx, m: m, actions: map[string]*primitive.Action{}, timers: newTimers(cx, m, duration), refs: map[string]*core.Ref{},
+		swipe: t.SwipeDirections, noSwipe: t.NoSwipe, side: t.Side, align: t.Align, gap: t.Gap, expanded: t.Expanded,
+		heights: core.NewSignalFunc(cx, map[string]core.Points{}, func(a, b map[string]core.Points) bool { return false }),
+		hovered: core.NewSignal(cx, false), focused: core.NewSignal(cx, false)}
+	r.shown = core.NewMemoFunc(cx, func() []entry { return pick(m.entries.Get(), limit) }, func(a, b []entry) bool { return false })
+	shown := r.shown.Get
 	cx.Effect(func() {
 		s := shown()
 		cx.Untrack(func() { r.timers.update(s) })
 	})
+	env := cx.Env()
+	cx.Effect(func() {
+		inactive := env.Lifecycle() != core.LifecycleActive
+		cx.Untrack(func() { r.timers.pause("inactive", inactive) })
+	})
+	stackKey.Provide(cx, r)
 
 	v := t.View
 	v.Ref = primitive.RefOr(v.Ref)
@@ -182,39 +348,66 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 	render := t.Toast
 	if render == nil {
 		render = func(*core.Scope, func() Message) core.Node {
-			return Toast{View: core.View{Children: []core.Node{Title{}, Description{}, Action{}}}}
+			return Toast{View: core.View{Children: []core.Node{Title{}, Description{}, Action{}, Cancel{}}}}
 		}
+	}
+	if t.Side == behavior.SideTop && v.Style.Direction == 0 {
+		// The newest toast, the region's last child, shows on top.
+		v.Style.Direction = core.ColumnReverse
 	}
 	v = primitive.Part{
 		Role:   core.RoleRegion,
 		Label:  label,
 		Hidden: func() bool { return len(shown()) == 0 },
+		PartStates: func() core.PartStates {
+			if r.Expanded() {
+				return core.PartStates{Data: []string{"expanded"}}
+			}
+			return core.PartStates{}
+		},
 	}.Bind(v)
-	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) { r.timers.pause("hover", true) })
-	v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) { r.timers.pause("hover", false) })
-	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, func() { r.timers.pause("focus", true) })
-	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, func() { r.timers.pause("focus", false) })
-	v.Children = append(v.Children, core.Each(shown, func(e entry) string { return e.msg.ID },
-		func(cx *core.Scope, e func() entry, _ func() int) core.Node {
-			it := &item{r: r, msg: func() Message { return e().msg }, title: new(core.Ref)}
+	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) { r.timers.pause("hover", true); r.hovered.Set(true) })
+	v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) { r.timers.pause("hover", false); r.hovered.Set(false) })
+	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, func() { r.timers.pause("focus", true); r.focused.Set(true) })
+	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, func() { r.timers.pause("focus", false); r.focused.Set(false) })
+	v.Children = append(slices.Clone(v.Children), core.Each(shown, func(e entry) string { return e.msg.ID },
+		func(cx *core.Scope, e func() entry, pos func() int) core.Node {
 			id := core.Untracked(cx, e).msg.ID
+			it := &item{r: r, id: id, msg: func() Message { return e().msg }, ver: func() int { return e().version }, pos: pos, title: new(core.Ref)}
 			r.actions[id] = r.newAction(cx, id)
 			cx.Cleanup(func() {
 				delete(r.actions, id)
 				r.timers.pause(hold(id), false)
+				r.timers.pause(holdClose(id), false)
+				if _, ok := r.heights.GetUntracked()[id]; ok {
+					h := maps.Clone(r.heights.GetUntracked())
+					delete(h, id)
+					r.heights.Set(h)
+				}
 			})
 			itemKey.Provide(cx, it)
 			return render(cx, it.msg)
 		}))
 	return core.Overlay{
-		Style:         layer.Merge(t.LayerStyle),
+		Style:         layerStyle(t.Side, t.Align).Merge(t.LayerStyle),
 		PointerEvents: core.PointerEventsBoxNone,
 		Topmost:       true,
 		Children:      []core.Node{v},
 	}
 }
 
-var layer = overlay.Cover.Merge(core.Style{Direction: core.Column, JustifyContent: core.JustifyEnd, AlignItems: core.AlignEnd})
+// layerStyle lays the region at side and align of the layer covering the
+// app.
+func layerStyle(side behavior.Side, align core.Align) core.Style {
+	if align == 0 {
+		align = core.AlignEnd
+	}
+	justify := core.JustifyEnd
+	if side == behavior.SideTop {
+		justify = core.JustifyStart
+	}
+	return overlay.Cover.Merge(core.Style{Direction: core.Column, JustifyContent: justify, AlignItems: align})
+}
 
 type errNoToast string
 
@@ -240,6 +433,10 @@ func (r *region) newAction(cx *core.Scope, id string) *primitive.Action {
 
 // hold is the timers' pause reason while toast id's action runs.
 func hold(id string) string { return "action " + id }
+
+// holdClose is the timers' pause reason while toast id's Close part's
+// OnAction runs.
+func holdClose(id string) string { return "close " + id }
 
 // act presses toast id's action: it runs OnPress, then OnAction, and
 // dismisses the toast with ReasonSelect once that succeeds, holding the
@@ -272,9 +469,12 @@ func (r *region) act(id string) (any, error) {
 	})
 }
 
-// Toast is one toast, a polite status read out as it shows, named by its
-// Title and described by its description. It takes focus, so the Toaster's
-// shortcut and Tab reach it.
+// Toast is one toast, a status read out as it shows, politely unless its
+// priority is high, named by its Title and described by its description. It
+// takes focus, so the Toaster's shortcut and Tab reach it, and Escape on it
+// dismisses it. It shows its Type as the "type-success", "type-info", ...
+// data state, "front" while it is the newest shown and "expanded" while the
+// stack is, and is busy while it is a TypeLoading toast.
 type Toast struct{ View core.View }
 
 // Render implements core.Node.
@@ -282,7 +482,7 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 	it := use(cx)
 	v := t.View
 	v.Ref = primitive.RefOr(v.Ref)
-	id := core.Untracked(cx, it.msg).ID
+	id := it.id
 	it.r.refs[id] = v.Ref
 	cx.Cleanup(func() {
 		if it.r.refs[id] == v.Ref {
@@ -291,10 +491,17 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 	})
 	comp := primitive.New(cx, primitive.Spec{Kind: "toast", LabelFunc: func() string { return it.msg().Title }, Ref: v.Ref})
 	comp.SetState(func() map[string]any {
-		st := map[string]any{"description": it.msg().Description}
-		if a := it.msg().Action; a != nil {
+		msg := it.msg()
+		st := map[string]any{"description": msg.Description}
+		if msg.Type != TypeDefault {
+			st["type"] = string(msg.Type)
+		}
+		if a := msg.Action; a != nil {
 			st["action"] = a.Label
 			it.r.actions[id].State(st)
+		}
+		if c := msg.Cancel; c != nil {
+			st["cancel"] = c.Label
 		}
 		return st
 	})
@@ -302,38 +509,113 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		return it.r.m.dismiss(id, behavior.ReasonImperative), nil
 	})
 	comp.Action("act", func([]any) (any, error) { return it.r.act(id) })
+	comp.Action("cancel", func([]any) (any, error) { return it.r.cancel(id) })
 	if v.Focusable == nil {
 		v.Focusable = func() bool { return true }
 	}
 	if !it.r.noSwipe {
-		v = it.r.swiper(cx, id).Bind(v)
+		v = it.r.swiper(cx, id, it.msg).Bind(v)
 	}
+	ownKey := v.OnKeyDown
+	v.OnKeyDown = func(ev core.KeyEvent) bool {
+		if ownKey != nil && ownKey(ev) {
+			return true
+		}
+		if ev.Key != "escape" || !core.Untracked(cx, it.msg).dismissible() {
+			return false
+		}
+		return it.r.m.dismiss(id, behavior.ReasonEscapeKey)
+	}
+	own := v.OnLayout
+	v.OnLayout = func(b core.Bounds) {
+		if h := it.r.heights.GetUntracked(); h[id] != b.Size.Height {
+			h = maps.Clone(h)
+			h[id] = b.Size.Height
+			it.r.heights.Set(h)
+		}
+		if own != nil {
+			own(b)
+		}
+	}
+	v.Busy = primitive.Any(func() bool { return it.msg().Type == TypeLoading }, v.Busy)
+	// The live region is set as the toast mounts: a toast raised to high
+	// priority later, as a promise's failure, is read out at once on top.
+	high := core.Untracked(cx, it.msg).priority() == PriorityHigh
+	if high && v.LiveRegion == core.LiveRegionNone {
+		v.LiveRegion = core.LiveRegionAssertive
+	}
+	version := core.Untracked(cx, func() int { return it.ver() })
+	cx.Effect(func() {
+		msg, ver := it.msg(), it.ver()
+		if ver == version || high || msg.priority() != PriorityHigh {
+			return
+		}
+		version = ver
+		cx.Untrack(func() { behavior.Announce(cx, spoken(msg), behavior.Assertive) })
+	})
 	return primitive.Part{
 		Role:        core.RoleStatus,
 		LabelledBy:  []*core.Ref{it.title},
 		Description: func() string { return it.msg().Description },
+		PartStates: func() core.PartStates {
+			var st core.PartStates
+			if ty := it.msg().Type; ty != TypeDefault {
+				st.Data = append(st.Data, "type-"+string(ty))
+			}
+			if it.Front() {
+				st.Data = append(st.Data, "front")
+			}
+			if it.Expanded() {
+				st.Data = append(st.Data, "expanded")
+			}
+			return st
+		},
 	}.Bind(v)
 }
 
+// spoken is what a toast raised to high priority says.
+func spoken(msg Message) string {
+	if msg.Description == "" {
+		return msg.Title
+	}
+	return msg.Title + ", " + msg.Description
+}
+
 // swiper dismisses the toast id with behavior.ReasonSwipe as it is swiped
-// away, holding the timers while the swipe lasts.
-func (r *region) swiper(cx *core.Scope, id string) *behavior.Swipe {
+// toward the region's side or the edge it is aligned to, holding the timers
+// while the swipe lasts; a toast that is not dismissible does not swipe.
+func (r *region) swiper(cx *core.Scope, id string, msg func() Message) *behavior.Swipe {
 	env := cx.Env()
+	toward := behavior.SwipeDown
+	if r.side == behavior.SideTop {
+		toward = behavior.SwipeUp
+	}
 	dirs := r.swipe
 	if dirs == 0 {
-		dirs = behavior.SwipeLeft | behavior.SwipeRight
+		dirs = toward
+		if r.align != core.AlignCenter {
+			dirs |= behavior.SwipeLeft | behavior.SwipeRight
+		}
 	}
 	allowed := func(d behavior.SwipeDirection) bool {
-		if r.swipe != 0 {
+		switch {
+		case !core.Untracked(cx, msg).dismissible():
+			return false
+		case r.swipe != 0, d == toward:
 			return true
 		}
+		end := r.align != core.AlignStart
 		if core.Untracked(cx, env.RTL) {
-			return d == behavior.SwipeLeft
+			end = !end
 		}
-		return d == behavior.SwipeRight
+		if end {
+			return d == behavior.SwipeRight
+		}
+		return d == behavior.SwipeLeft
 	}
 	return behavior.NewSwipe(cx, behavior.SwipeOptions{
 		Directions:   dirs,
+		Disabled:     func() bool { return !msg().dismissible() },
 		OnSwipeStart: func(behavior.SwipeEvent) { r.timers.pause("swipe", true) },
 		OnSwipe: func(e behavior.SwipeEvent) {
 			if allowed(e.Direction) {
@@ -343,6 +625,22 @@ func (r *region) swiper(cx *core.Scope, id string) *behavior.Swipe {
 		},
 		OnSwipeCancel: func(behavior.SwipeEvent) { r.timers.pause("swipe", false) },
 	})
+}
+
+// cancel presses toast id's Cancel: it runs OnCancel and dismisses the toast
+// with ReasonCancel. It returns what an agent action returns.
+func (r *region) cancel(id string) (any, error) {
+	msg, ok := r.m.Get(id)
+	switch {
+	case !ok:
+		return nil, errNoToast(id)
+	case msg.Cancel == nil:
+		return nil, fmt.Errorf("toast %q has no cancel", msg.Title)
+	}
+	if msg.Cancel.OnCancel != nil {
+		msg.Cancel.OnCancel()
+	}
+	return r.m.dismiss(id, ReasonCancel), nil
 }
 
 func textOf(v core.View, s func() string) core.View {
@@ -408,8 +706,16 @@ func (a Action) Render(cx *core.Scope) core.Node {
 }
 
 // Close is a button that dismisses the toast with ReasonClosePress, after its
-// own OnPress; it is named "Dismiss" unless its View has a label.
-type Close struct{ View core.View }
+// own OnPress; it is named "Dismiss" unless its View has a label, and shows
+// nothing for a toast that is not dismissible. With OnAction, the toast
+// stays, its timer held and the part pending, until the action succeeds.
+type Close struct {
+	View core.View
+	// OnAction, when set, runs as the part is pressed and finishes later:
+	// the toast closes once it succeeds, and a failure keeps it, the part
+	// in the error state until the next press.
+	OnAction primitive.AsyncAction
+}
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
@@ -417,15 +723,65 @@ func (c Close) Render(cx *core.Scope) core.Node {
 	v := c.View
 	press := v.OnPress
 	v.OnPress = nil
-	return primitive.Part{
-		Scope: cx,
-		Role:  core.RoleButton,
-		Label: "Dismiss",
-		OnPress: func(ev core.PressEvent) {
-			if press != nil {
-				press(ev)
+	id := it.id
+	var action *primitive.Action
+	if c.OnAction != nil {
+		action = primitive.NewAction(cx, primitive.ActionOptions{Run: c.OnAction})
+	}
+	dismiss := func() {
+		if action == nil {
+			it.r.m.dismiss(id, behavior.ReasonClosePress)
+			return
+		}
+		it.r.timers.pause(holdClose(id), true)
+		action.Start(behavior.ReasonClosePress, func(d *primitive.Details, err error) {
+			it.r.timers.pause(holdClose(id), false)
+			if err == nil && !d.Canceled() {
+				it.r.m.dismiss(id, behavior.ReasonClosePress)
 			}
-			it.r.m.dismiss(core.Untracked(cx, it.msg).ID, behavior.ReasonClosePress)
+		})
+	}
+	return core.Show{
+		When: func() bool { return it.msg().dismissible() },
+		Then: func(*core.Scope) core.Node {
+			return action.Bind(primitive.Part{
+				Scope: cx,
+				Role:  core.RoleButton,
+				Label: "Dismiss",
+				OnPress: func(ev core.PressEvent) {
+					if press != nil {
+						press(ev)
+					}
+					dismiss()
+				},
+			}.Bind(v))
 		},
-	}.Bind(v)
+	}
+}
+
+// Cancel is the button of the toast's cancel, showing its label unless its
+// View has children of its own: pressing it runs OnCancel and dismisses the
+// toast with ReasonCancel. It renders nothing for a toast without one.
+type Cancel struct{ View core.View }
+
+// Render implements core.Node.
+func (c Cancel) Render(cx *core.Scope) core.Node {
+	it := use(cx)
+	label := func() string {
+		if c := it.msg().Cancel; c != nil {
+			return c.Label
+		}
+		return ""
+	}
+	return core.Show{
+		When: func() bool { return it.msg().Cancel != nil },
+		Then: func(*core.Scope) core.Node {
+			return primitive.Part{
+				Scope:     cx,
+				Role:      core.RoleButton,
+				LabelFunc: label,
+				OnPress:   func(core.PressEvent) { _, _ = it.r.cancel(it.id) },
+			}.Bind(textOf(c.View, label))
+		},
+	}
 }
