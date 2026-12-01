@@ -63,7 +63,7 @@
 ## Phase 6 — v0.6：新组件（表单、导航与日期）
 
 - 无头 `Button`、`Input`、`Textarea`、`Label`，`Checkbox` 与 `CheckboxGroup`、`Switch`、`Slider`、`Rating`。
-- `Select` 与 `Autocomplete`、`FileInput`。
+- `Select` 与 `Autocomplete`、`FileInput`（`FileInput` 已完成：`Root`/`Trigger`（`Capture` 相机拍摄）/`Dropzone`（整窗口 `Target` 与 `Paste` 粘贴目标）/`List`/`Item`/`ItemRemove`，`Accept`、`MaxFiles`、`MaxSize`、`MinSize`、`Validate` 与带原因的 `OnReject`，`Multiple`、递归读取并跳过系统文件的 `Directory`，`picker`/`drop`/`paste`/`removePress`/`reset`/`imperative` 变更原因，文件列表单 Tab 停靠点、方向键移动与 Delete/Backspace 删除，礼貌播报、拖拽中/可接受/拒绝状态、表单参与与 Agent 接入，辅助函数 `FormatFileSize`、`RelativePath`）。
 - `Menubar` 与 `NavigationMenu`（已完成：`menubar.Root` 单 Tab 停靠点与记忆、Left/Right 切换菜单、Down/Up 聚焦首尾项、悬停切换、纵向与 RTL，`navigationmenu` 的 `List`/`Item`/`Trigger`/`Content`/`Link`（`Current`/`CloseOnSelect`）/`LinkIcon`/`Viewport`（共享视口、方向动画与尺寸信号）/`Indicator`（`FollowHover` 与矩形信号）、悬停延迟、`ClickOnly` 与纵向侧栏，遵循 disclosure-navigation 模式并接入 Agent `Reveals`）。
 - `Calendar`、`DateInput`、`TimeInput` 与 `DatePicker`。
 

@@ -1,6 +1,6 @@
 ---
 name: nsgo-ui
-description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, numberinput, passwordinput, otpinput, tokeninput) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, numberinput, passwordinput, otpinput, tokeninput, fileinput) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
 ---
 
 # Build with nsgo-ui
@@ -19,7 +19,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 ## Pick your path
 
-1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, forms, feedback, listbox and combobox options, the command palette and the tree.
+1. **Build a screen** from shipped parts — read [references/build-interface.md](references/build-interface.md). It maps each need to a package and its parts; [references/more-components.md](references/more-components.md) wires up inputs, files, forms, feedback, listbox and combobox options, the command palette and the tree.
 2. **No shipped component fits** (a custom container, a grid) — read [references/create-component.md](references/create-component.md) and assemble it from `behavior` + `primitive`. Do not hand-roll focus, keyboard or agent registration.
 3. **Make the app operable by agents** (bridge, safety, approval prompts, history and undo, staged changes, MCP, LLM tools) — read [references/agent-ready.md](references/agent-ready.md).
 4. **Test it** — read [references/testing.md](references/testing.md). Every component you add or assemble gets a contract test.
@@ -40,6 +40,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Side panel or bottom sheet with snap points, hover hint, hover preview, notifications | `drawer`, `tooltip`, `hovercard`, `toast` |
 | Task progress, measurement in a range, page navigation, divider | `progress`, `meter`, `pagination`, `separator` |
 | Number with steppers, password, one-time code, tags | `numberinput`, `passwordinput`, `otpinput`, `tokeninput` |
+| Files chosen, dropped or pasted, folders read through, photos from the camera | `fileinput` ("Files" in [references/more-components.md](references/more-components.md)) |
 | Reorder a list, row or grid, move outline rows between levels, move cards between columns | `behavior.Reorder`, `TreeReorder`, `Transfer` ("Drag and drop" in [references/create-component.md](references/create-component.md)) |
 | Select with Shift and Mod ranges, a rectangle drawn on a canvas, ranges of cells copied and pasted | `behavior.Selection`, `Lasso`, `CellRange`, `CellsToText` / `TextToCells` ("Lassos, cell ranges and copying cells" in [references/create-component.md](references/create-component.md)) |
 | Step, snap and scale a number, write or read it in the app's language, rank and highlight matches | `value/number`, `value/text` ("Numbers and matched text" in [references/create-component.md](references/create-component.md)) |
