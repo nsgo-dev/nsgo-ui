@@ -225,7 +225,7 @@ func TestPlaygroundAgentReady(t *testing.T) {
 			{Ref: "Ada Lovelace", Kind: "hovercard", State: open, Actions: disclosure},
 			{Ref: "Environment", Kind: "drawer", State: open, Actions: disclosure},
 			{Ref: "Notifications", Kind: "toaster", State: map[string]any{"count": 0}, Actions: []string{"act", "clear", "dismiss"}},
-			{Ref: "Commands", Kind: "command", Actions: []string{"run"}},
+			{Ref: "Commands", Kind: "command", Actions: []string{"back", "run"}},
 			{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "move"}},
 			{Ref: "Delete project", Kind: "alertdialog", State: open, Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"}},
 		},
