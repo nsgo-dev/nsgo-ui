@@ -4,7 +4,13 @@ Snippets for the components with more parts than a field or a tab list. [build-i
 
 ## Inputs
 
-`numberinput` keeps a draft while typing and commits on Enter or blur, clamped and snapped. `otpinput` is a secret unless `Public`; give each `Slot` its `Index`. `tokeninput.List` builds a row per token through `Row`:
+`numberinput` keeps a draft while typing and commits on Enter or blur, clamped and snapped. Alt with arrows or wheel uses `SmallStep`; holding an arrow commits once on release; `Group` wraps the input and steppers (which stay out of the Tab order and carry `data-at-bound:` at their bounds); `ScrubArea` and `ScrubAreaCursor` let the pointer drag to adjust the value live (`PixelsPerStep`, `Orientation`) and commit once on release (or restore on Escape).
+
+`otpinput` is a secret unless `Public`; give each `Slot` its `Index`, group slots with `Group` and `Separator`, show a fake caret on the focused empty slot with `Caret` or `SlotStateOf`, pick `Pattern` (`PatternDigits`, `PatternLetters`, `PatternAlphanumeric`) or custom `Accept`, and undo/redo edits with Mod+Z / Mod+Shift+Z. `OnValueCommit` and `OnComplete` run when every slot is filled.
+
+`passwordinput` tracks Caps Lock while focused (`CapsLock` part, `CapsLockOf`, `OnCapsLockChange`, `data-caps-lock:`), re-hides the password on form submit, form reset and window hide (`ReasonWindowHide`), and lets `OnVisibleChange` cancel visibility changes with `Details.Cancel()`.
+
+`tokeninput.List` builds a row per token through `Row`. `Codec` (`DelimitedCodec` for escaped delimiters) formats and parses for clipboard copy/cut/paste and form submission; `Deletion` chooses `DeleteSelect`, `DeleteWhole`, or `DeleteRevert`; `SubmitShortcut` chooses `SubmitEnter` or `SubmitModEnter`; `Resolve` runs async token resolution through `primitive.Action` with `TokenPending` (`data-pending:`, busy) and `TokenUnresolved` (`data-unresolved:`, invalid, read via `TokenInfoOf`); Mod+Z / Mod+Shift+Z undo and redo history; additions and removals announce through `behavior.Announce`; and `HostOf` exposes a `Host` handle for a trigger menu rendered inside `Root`:
 
 ```go
 // Inputs shows the number, one-time code and token inputs.
