@@ -1,7 +1,9 @@
 // Package alertdialog is a headless modal dialog that asks for an explicit
-// decision: its Backdrop never closes it, only Escape and the Cancel part
-// cancel, and the Action part confirms. As it opens Cancel takes the focus,
-// the least destructive choice.
+// decision: its Backdrop never closes it, only Escape, the Cancel part and
+// Close parts cancel, and the Action part confirms. As it opens the first
+// Cancel or Close part takes the focus, the least destructive choice.
+// Confirmer queues confirmations an app asks for from anywhere and shows
+// them one at a time.
 //
 //	alertdialog.Root{Label: "Delete project", Children: []core.Node{
 //		alertdialog.Trigger{View: core.View{Children: []core.Node{core.Text{Content: "Delete"}}}},
@@ -22,6 +24,7 @@ package alertdialog
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -31,8 +34,10 @@ import (
 
 type root struct {
 	*overlay.Root
-	panel  *core.Ref
-	cancel *core.Ref
+	panel *core.Ref
+	// closers are the mounted Cancel and Close parts' Refs, in the order
+	// they rendered, the first taking the focus as the dialog opens.
+	closers []*core.Ref
 	// press and dismiss are the agent presses of the mounted Action and
 	// Cancel parts.
 	press, dismiss func() (any, error)
@@ -61,6 +66,11 @@ type Root struct {
 	// Label names the dialog for agents.
 	Label     string
 	LabelFunc func() string
+	// Modal is behavior.ModalityModal by default: the page is inert and
+	// the focus stays in the dialog. ModalityTrapFocus keeps only the focus
+	// in it, leaving the page under it usable, which an alert dialog rarely
+	// should.
+	Modal behavior.Modality
 	// NoCloseOnEscape keeps the dialog open on Escape, so only its Cancel
 	// and Action parts close it.
 	NoCloseOnEscape bool
@@ -69,8 +79,9 @@ type Root struct {
 	// Action parts, triggers, the Controller and agents still close it.
 	Dismissible      func() bool
 	OnDismissAttempt func(reason behavior.Reason)
-	// InitialFocus returns the Ref focused as the dialog opens; the Cancel
-	// part by default, else the panel, and nothing when it returns nil.
+	// InitialFocus returns the Ref focused as the dialog opens; the first
+	// Cancel or Close part by default, else the panel, and nothing when it
+	// returns nil.
 	// Opened by touch, the dialog focuses its panel instead.
 	InitialFocus func() *core.Ref
 	// FinalFocus returns the Ref focused as the dialog closes in place of
@@ -112,8 +123,8 @@ func (d Root) Render(cx *core.Scope) core.Node {
 	initial := d.InitialFocus
 	if initial == nil {
 		initial = func() *core.Ref {
-			if r.cancel != nil {
-				return r.cancel
+			if len(r.closers) > 0 {
+				return r.closers[0]
 			}
 			return r.panel
 		}
@@ -125,7 +136,7 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		Open:                   d.Open,
 		DefaultOpen:            d.DefaultOpen,
 		OnOpenChange:           d.OnOpenChange,
-		Modality:               behavior.ModalityModal,
+		Modality:               d.Modal.Or(behavior.ModalityModal),
 		NoCloseOnEscape:        d.NoCloseOnEscape,
 		NoCloseOnOutsidePress:  true,
 		NoCloseOnBackdropPress: true,
@@ -246,16 +257,7 @@ type Cancel struct {
 // Render implements core.Node.
 func (c Cancel) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	v := c.View
-	if v.Ref == nil {
-		v.Ref = new(core.Ref)
-	}
-	r.cancel = v.Ref
-	cx.Cleanup(func() {
-		if r.cancel == v.Ref {
-			r.cancel = nil
-		}
-	})
+	v := r.closer(cx, c.View)
 	r.cancelValue = c.ReturnValue
 	v, press := r.ClosePart(cx, v, behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
 	r.dismiss = press
@@ -288,5 +290,44 @@ func (a Action) Render(cx *core.Scope) core.Node {
 	v, press := r.ClosePart(cx, a.View, behavior.ReasonSelect, a.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: a.OnAction, PendingAnnouncement: a.PendingAnnouncement, NoPendingAnnouncement: a.NoPendingAnnouncement}))
 	r.press = press
 	cx.Cleanup(func() { r.press = nil })
+	return v
+}
+
+// closer counts v among the parts that take the focus as the dialog opens,
+// until cx is cleaned up.
+func (r *root) closer(cx *core.Scope, v core.View) core.View {
+	if v.Ref == nil {
+		v.Ref = new(core.Ref)
+	}
+	ref := v.Ref
+	r.closers = append(r.closers, ref)
+	cx.Cleanup(func() { r.closers = slices.DeleteFunc(r.closers, func(x *core.Ref) bool { return x == ref }) })
+	return v
+}
+
+// Close is a button that closes the dialog without acting, as Cancel does,
+// after its own OnPress, with ReasonClosePress; an alert dialog may have
+// several, such as a "Don't save" beside its Cancel. The first Cancel or
+// Close part takes the focus as the dialog opens.
+type Close struct {
+	View core.View
+	// ReturnValue is passed to Controller.Open's callback as it closes.
+	ReturnValue any
+	// OnAction, when set, runs before the dialog closes, which it does only
+	// once the action succeeds: until then the part is pending (busy,
+	// ignoring presses, still focusable) and the dialog stays open, and a
+	// failure leaves the part in the error state (data-error:) until its
+	// next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
+}
+
+// Render implements core.Node.
+func (c Close) Render(cx *core.Scope) core.Node {
+	r := use(cx)
+	v, _ := r.ClosePart(cx, r.closer(cx, c.View), behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
 	return v
 }
