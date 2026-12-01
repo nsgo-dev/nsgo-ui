@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/collapsible"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -274,5 +275,34 @@ func TestClosingWithFocusInsideFocusesTrigger(t *testing.T) {
 	}
 	if !app.Find("id:trigger").Focused {
 		t.Fatal("closing with the focus inside did not focus the trigger")
+	}
+}
+
+func TestPanelOfAndWidth(t *testing.T) {
+	var widths []core.Length
+	slide := core.Style{Transition: core.Transition{Duration: 200 * time.Millisecond, Properties: core.TransitionLayout}}
+	ctl := primitive.NewStateController[bool]()
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return collapsible.Root{Controller: ctl, Size: behavior.PanelWidth, View: core.View{Style: core.Style{Direction: core.Row, Height: core.Pt(100)}, Children: []core.Node{
+			collapsible.Trigger{View: core.View{TestID: "trigger", Label: "Side", Children: text("Side")}},
+			collapsible.Content{View: core.View{TestID: "content", Style: slide, Children: []core.Node{
+				core.View{Style: core.Style{Width: core.Pt(120)}},
+			}}},
+			core.Func(func(cx *core.Scope) core.Node {
+				p := collapsible.PanelOf(cx)
+				cx.Effect(func() { widths = append(widths, p.Width()) })
+				return nil
+			}),
+		}}}
+	}, contract.Desktop, nsgotest.Offscreen())
+
+	app.Post(func() { _ = ctl.SetValue(true) })
+	app.Settle()
+	if c := app.Find("id:content"); !c.Style.Clip || !slices.Contains(widths, core.Pt(120)) {
+		t.Fatalf("opening sideways: clip=%v widths=%v", c.Style.Clip, widths)
+	}
+	app.Advance(300 * time.Millisecond)
+	if c := app.Find("id:content"); c.Style.Clip || c.Frame.Size.Width != 120 || widths[len(widths)-1] != (core.Length{}) {
+		t.Fatalf("opened: frame=%v widths=%v", c.Frame, widths)
 	}
 }
