@@ -223,7 +223,10 @@ type PatternOptions struct {
 	SubTrigger string
 	SubContent string
 	SubItems   []string
-	// Checkboxes and Radios locate PatternMenuCheckItems' items.
+	// Checkboxes and Radios locate PatternMenuCheckItems' items;
+	// Checkboxes locate the items of a checkable PatternTree, which Space
+	// checks and unchecks: visible items one below the other from the
+	// first.
 	Checkboxes []string
 	Radios     []string
 	// Reorder makes PatternTree verify keyboard drag reordering too.

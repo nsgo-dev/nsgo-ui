@@ -348,7 +348,7 @@ func TestAgentActionsAndReveals(t *testing.T) {
 		Components: []contract.ComponentCheck{{
 			Ref: "Files", Kind: "tree",
 			Items:   []string{"docs", "guides", "intro", "api", "src", "main", "readme"},
-			Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "move"},
+			Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "move"},
 			State:   map[string]any{"value": "", "expanded": "[]", "multiple": false},
 		}},
 	})
@@ -398,7 +398,7 @@ func TestWithoutOnMoveNothingDrags(t *testing.T) {
 	app.Key("down")
 	contract.CheckFocus(t, app, "id:src") // Space pressed docs; Down moved the focus
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
-		Components: []contract.ComponentCheck{{Ref: "Files", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse"}}},
+		Components: []contract.ComponentCheck{{Ref: "Files", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll"}}},
 	})
 }
 

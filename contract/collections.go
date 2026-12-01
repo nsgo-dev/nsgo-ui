@@ -85,8 +85,39 @@ func checkTree(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 		t.Errorf("CheckPattern(%s): Left did not collapse %q", p, branch)
 	}
 	expectFocus(t, app, p, branch, "collapsing it")
+	if len(opts.Checkboxes) > 0 {
+		checkTreeChecks(t, app, opts)
+	}
 	if opts.Reorder {
 		checkTreeReorder(t, app, opts, branch)
+	}
+}
+
+// checkTreeChecks checks and unchecks each checkable item with Space,
+// leaving the selection as it was, going down from the first.
+func checkTreeChecks(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternTree
+	app.Key("home")
+	for i, item := range opts.Checkboxes {
+		if i > 0 {
+			app.Key("down")
+		}
+		expectFocus(t, app, p, item, "going down to it")
+		before := app.Find(item).Props
+		app.Key("space")
+		after := app.Find(item).Props
+		if after.Checked == before.Checked {
+			t.Errorf("CheckPattern(%s): Space did not check %q", p, item)
+		}
+		if after.Selected != before.Selected {
+			t.Errorf("CheckPattern(%s): Space on the checkable %q changed its selection", p, item)
+		}
+		app.Key("space")
+		if app.Find(item).Props.Checked != before.Checked {
+			t.Errorf("CheckPattern(%s): Space again did not uncheck %q", p, item)
+		}
+		expectFocus(t, app, p, item, "checking it")
 	}
 }
 
