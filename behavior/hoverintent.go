@@ -119,6 +119,7 @@ type HoverIntent struct {
 	onTrigger  bool
 	onContent  bool
 	focused    bool
+	content    *core.Ref
 	suppressed bool
 	disposed   bool
 }
@@ -264,9 +265,25 @@ func (h *HoverIntent) Blur() {
 	if !h.onTrigger {
 		h.suppressed = false
 	}
+	if h.content.HoldsFocus() {
+		// Tab moved the focus into the popup, which stays open.
+		return
+	}
 	if h.focus && !h.onTrigger && !h.onContent {
 		h.Set(false, ReasonFocusOut)
 	}
+}
+
+// BlurContent reports keyboard focus leaving the popup: once the focus
+// settles, the popup closes unless the focus went back to its trigger or
+// the pointer is on either.
+func (h *HoverIntent) BlurContent() {
+	h.cx.Post(func() {
+		if h.disposed || h.focused || h.onTrigger || h.onContent || h.content.HoldsFocus() {
+			return
+		}
+		h.Set(false, ReasonFocusOut)
+	})
 }
 
 // Press reports the trigger being pressed: the popup closes, a pending open
@@ -281,7 +298,7 @@ func (h *HoverIntent) Press() {
 // Cancel closes the popup for Escape, cancelling any pending delay, and keeps
 // it closed until the pointer leaves the trigger.
 func (h *HoverIntent) Cancel() {
-	h.suppressed = h.onTrigger || h.focused
+	h.suppressed = h.onTrigger || h.focused || h.content.HoldsFocus()
 	h.cancelTimer()
 	h.Set(false, ReasonEscapeKey)
 }
@@ -388,8 +405,21 @@ func (h *HoverIntent) BindTrigger(v core.View) core.View {
 }
 
 // BindContent wires v as the hover popup, which stays open while the pointer
-// is on it, keeping v's own handlers.
+// is on it or the keyboard focus is inside it, keeping v's own handlers.
 func (h *HoverIntent) BindContent(v core.View) core.View {
+	if v.Ref == nil {
+		v.Ref = new(core.Ref)
+	}
+	h.content = v.Ref
+	prevOut := v.OnFocusOut
+	v.OnFocusOut = func() {
+		// The view's own handlers first, so what they post settles before
+		// the popup closes.
+		if prevOut != nil {
+			prevOut()
+		}
+		h.BlurContent()
+	}
 	prevEnter, prevLeave := v.OnMouseEnter, v.OnMouseLeave
 	v.OnMouseEnter = func(ev core.MouseEvent) {
 		h.EnterContent()

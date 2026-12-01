@@ -38,9 +38,27 @@ import (
 
 type root struct {
 	*overlay.Root
-	hover *behavior.HoverIntent
-	label func() string
+	hover    *behavior.HoverIntent
+	label    func() string
+	typ      Type
+	shortcut string
+	hint     func() string
+	press    overlay.HoverOptions
 }
+
+// Type is what a tooltip's text is to its trigger.
+type Type uint8
+
+const (
+	// TypeDescription makes the text describe the trigger, which has a
+	// name of its own: screen readers read it after the name, and agents
+	// as the "description" of the components inside the Trigger.
+	TypeDescription Type = iota
+	// TypeLabel makes the text the trigger's name, as an icon button's:
+	// screen readers read it as the Trigger's label, and agents as the
+	// label of the components inside the Trigger that have none.
+	TypeLabel
+)
 
 var rootKey = core.NewKey[*root]("nsgo-ui/tooltip.root", nil)
 
@@ -74,12 +92,43 @@ type Root struct {
 	OnOpenChangeComplete func(open bool)
 	// Disabled keeps the tooltip closed while it returns true.
 	Disabled func() bool
-	Children []core.Node
+	// Type is TypeDescription by default; TypeLabel makes the text the
+	// trigger's name.
+	Type Type
+	// Shortcut is the trigger's key chord, such as "mod+b", which the
+	// Shortcut part shows as the platform writes it and screen readers and
+	// agents read with the text. The tooltip does not bind it.
+	Shortcut string
+	// Toggleable makes a press of the Trigger open and close the tooltip,
+	// for ReasonTriggerPress, so a tap opens it on touch screens, where
+	// nothing hovers; a press outside or Escape closes it.
+	Toggleable bool
+	// NoCloseOnPress leaves the tooltip open as its Trigger is pressed.
+	NoCloseOnPress bool
+	// OnPayloadChange runs before a Trigger or the Controller changes the
+	// payload; Details.Cancel keeps the current one.
+	OnPayloadChange func(payload any, details *primitive.Details)
+	// Controller, when set, opens and closes the tooltip from outside and
+	// gives its Payload, which the Content reads to show the text of the
+	// Trigger it opened from.
+	Controller *Controller
+	Children   []core.Node
 }
+
+// Controller opens the tooltip from outside with a payload: pass one from
+// NewController in Root.Controller.
+type Controller = primitive.OpenController
+
+// Result is how a tooltip opened with Controller.Open closed.
+type Result = primitive.OpenResult
+
+// NewController returns a Controller to pass in Root.Controller.
+func NewController() *Controller { return primitive.NewOpenController() }
 
 // Render implements core.Node.
 func (p Root) Render(cx *core.Scope) core.Node {
-	r := &root{}
+	r := &root{typ: p.Type, shortcut: p.Shortcut,
+		press: overlay.HoverOptions{Toggleable: p.Toggleable, NoCloseOnPress: p.NoCloseOnPress}}
 	r.label = func() string {
 		if p.LabelFunc != nil {
 			if l := p.LabelFunc(); l != "" {
@@ -88,6 +137,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		}
 		return p.Label
 	}
+	r.hint = func() string { return behavior.FormatShortcut(cx, r.shortcut) }
 	r.Root = overlay.New(cx, overlay.Options{
 		Kind:                 "tooltip",
 		LabelFunc:            r.label,
@@ -98,10 +148,12 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		Transient:            true,
 		OnOpenChangeComplete: p.OnOpenChangeComplete,
 		Visible:              func() bool { return r.Peek() },
+		OnPayloadChange:      p.OnPayloadChange,
+		Controller:           p.Controller,
 	})
 	r.hover = behavior.NewHoverIntent(cx, behavior.HoverIntentOptions{
 		Open:         r.Open,
-		OnOpenChange: func(open bool, reason behavior.Reason) { _ = r.SetOpen(open, reason) },
+		OnOpenChange: r.SetHoverOpen,
 		OpenDelay:    p.OpenDelay,
 		CloseDelay:   p.CloseDelay,
 		Disabled:     p.Disabled,
@@ -110,16 +162,67 @@ func (p Root) Render(cx *core.Scope) core.Node {
 	return core.Group(p.Children)
 }
 
-// Trigger is the view the tooltip describes and opens from, usually around
-// a button. Place it before Content.
-type Trigger struct{ View core.View }
+// Trigger is the view the tooltip describes, or names with TypeLabel, and
+// opens from, usually around a button. Place it before Content.
+//
+// Several triggers can share one tooltip, each with its own Payload, as a
+// row of icon buttons does: the tooltip opens beside the one the pointer or
+// focus came to and moves to the next at once while it is open, and the
+// Content reads the payload from Controller.Payload. Root renders no
+// element, so it can hold the triggers wherever they lie.
+type Trigger struct {
+	View core.View
+	// Payload is what the tooltip opens with from this trigger;
+	// comparable values only.
+	Payload any
+}
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
 	r := use(cx)
-	agent.ProvideDescription(cx, r.label)
-	v := primitive.Part{Description: r.label}.Bind(t.View)
-	return overlay.Hover(r.hover, r.Anchor(v))
+	v := t.View
+	with := func(text func() string, hint string) string {
+		switch s := text(); {
+		case hint == "":
+			return s
+		case s == "":
+			return hint
+		default:
+			return s + " (" + hint + ")"
+		}
+	}
+	if r.typ == TypeLabel {
+		agent.ProvideLabel(cx, r.label)
+		v = primitive.Part{LabelFunc: r.label}.Bind(v)
+		if r.shortcut != "" {
+			agent.ProvideDescription(cx, r.hint)
+			v = primitive.Part{Description: r.hint}.Bind(v)
+		}
+	} else {
+		desc := func() string { return with(r.label, r.hint()) }
+		agent.ProvideDescription(cx, desc)
+		v = primitive.Part{Description: desc}.Bind(v)
+	}
+	o := r.press
+	o.Payload = t.Payload
+	return r.HoverTrigger(cx, r.hover, v, o)
+}
+
+// Shortcut shows Root's Shortcut as the platform writes it, "⌘B" on Apple
+// platforms and "Ctrl+B" elsewhere, unless its View has children of its
+// own; screen readers skip it, as they read the shortcut with the text.
+// Render it inside the Content's View.
+type Shortcut struct{ View core.View }
+
+// Render implements core.Node.
+func (s Shortcut) Render(cx *core.Scope) core.Node {
+	r := use(cx)
+	v := s.View
+	v.NoFocus = true
+	if len(v.Children) == 0 && r.shortcut != "" {
+		v.Children = []core.Node{core.Text{ContentFunc: r.hint}}
+	}
+	return primitive.Part{Hidden: func() bool { return true }}.Bind(v)
 }
 
 // Content is the tooltip, laid in an overlay beside the trigger; above it
