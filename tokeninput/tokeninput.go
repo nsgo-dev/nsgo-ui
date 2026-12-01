@@ -206,7 +206,8 @@ type Announcement struct {
 
 // Host is the handle a child inside Root—such as a trigger menu—uses to
 // read and update the Input's draft, anchor a popup to the Input, insert
-// tokens, and suspend Root's submit/escape handling while a menu is open.
+// tokens (pending ones too), undo, submit, and suspend Root's
+// submit/escape handling while a menu is open.
 type Host struct {
 	r *root
 }
@@ -264,6 +265,44 @@ func (h *Host) ReplaceDraft(token, remaining string, reason behavior.Reason) err
 	h.r.selected.Set(-1)
 	return nil
 }
+
+// InsertPending adds token as a pending token (TokenPending) while resolve
+// runs through primitive.Action, in place of the Root's Resolve: on a nil
+// error the resolved text joins the value, as a Resolve's does, and on an
+// error the token is removed. The returned function removes the token
+// while it is still pending and reports whether it did.
+func (h *Host) InsertPending(token string, resolve func(d *primitive.Details, done func(resolved string, err error)), reason behavior.Reason) (remove func() bool, err error) {
+	if reason == 0 {
+		reason = behavior.ReasonSelect
+	}
+	tok := strings.TrimSpace(token)
+	switch {
+	case tok == "":
+		return nil, fmt.Errorf("a token cannot be empty")
+	case core.Untracked(h.r.cx, h.r.comp.Disabled) || core.Untracked(h.r.cx, h.r.comp.ReadOnly):
+		return nil, fmt.Errorf("%s %q is disabled or read-only", h.r.comp.Kind(), h.r.comp.Label())
+	}
+	ae := h.r.startResolveWith(tok, reason, resolve, true)
+	return func() bool {
+		if ae.status != TokenPending || !slices.Contains(h.r.async.GetUntracked(), ae) {
+			return false
+		}
+		h.r.dropAsync(ae)
+		return true
+	}, nil
+}
+
+// Undo undoes the last change of the tokens, as Mod+Z in the empty Input
+// does, and reports whether there was one.
+func (h *Host) Undo() bool { return h.r.undo.Undo() }
+
+// Submit submits the form around the Root, as Enter in its empty Input
+// does, and reports whether the form took the values.
+func (h *Host) Submit() bool { return primitive.ImplicitSubmit(h.r.cx) }
+
+// Editing reports whether the Input is applying an edit of the user's, so
+// a change of the draft is theirs rather than the app's.
+func (h *Host) Editing() bool { return h.r.editing }
 
 // SetMenuOpen tells Root whether a hosted trigger menu is currently open.
 // While open, Root suspends its own Enter submit and Escape deselection so
@@ -346,6 +385,7 @@ type root struct {
 	state    *primitive.State[[]string]
 	undo     *behavior.UndoStack[[]string]
 	undoing  bool
+	editing  bool
 	opts     Root
 	labelled bool
 	draft    *core.Signal[string]
@@ -696,6 +736,14 @@ func (r *root) startResolve(raw string, reason behavior.Reason) {
 	if core.Untracked(r.cx, r.comp.Disabled) || core.Untracked(r.cx, r.comp.ReadOnly) {
 		return
 	}
+	r.startResolveWith(raw, reason, func(d *primitive.Details, done func(string, error)) {
+		r.opts.Resolve(raw, d, done)
+	}, false)
+}
+
+// startResolveWith adds raw as a pending token that resolve resolves; a
+// failure removes it when dropOnError, and else leaves it unresolved.
+func (r *root) startResolveWith(raw string, reason behavior.Reason, resolve func(*primitive.Details, func(string, error)), dropOnError bool) *asyncEntry {
 	r.nextID++
 	ae := &asyncEntry{
 		id:     r.nextID,
@@ -704,45 +752,62 @@ func (r *root) startResolve(raw string, reason behavior.Reason) {
 		reason: reason,
 	}
 	var resolved string
-	ae.action = primitive.NewAction(r.cx, primitive.ActionOptions{
-		Run: func(d *primitive.Details, done func(error)) {
-			r.opts.Resolve(raw, d, func(res string, err error) {
-				resolved = res
-				done(err)
-			})
-		},
-	})
 	cur := append(slices.Clone(r.async.GetUntracked()), ae)
 	r.async.Set(cur)
-	ae.action.Start(reason, func(_ *primitive.Details, err error) {
-		// Ensure entry was not removed while pending.
-		entries := r.async.GetUntracked()
-		idx := slices.Index(entries, ae)
-		if idx < 0 {
-			return
-		}
-		if err != nil {
-			ae.status = TokenUnresolved
-			ae.err = err
-			r.async.Set(slices.Clone(entries))
-			return
-		}
-		// Remove from async list and commit resolved token into value.
-		r.async.Set(slices.Delete(slices.Clone(entries), idx, idx+1))
-		tok := strings.TrimSpace(resolved)
-		if tok == "" {
-			return
-		}
-		list := slices.Clone(r.state.Peek())
-		if checkErr := r.check(list, tok); checkErr != nil {
-			ae.status = TokenUnresolved
-			ae.err = checkErr
-			r.async.Set(append(slices.Clone(r.async.GetUntracked()), ae))
-			return
-		}
-		list = append(list, tok)
-		_ = r.apply(list, ae.reason)
+	// The Root owns the action and what resolve creates (its timers), not
+	// the key binding or handler that started it, which may go first.
+	r.cx.Run(func() {
+		ae.action = primitive.NewAction(r.cx, primitive.ActionOptions{
+			Run: func(d *primitive.Details, done func(error)) {
+				resolve(d, func(res string, err error) {
+					resolved = res
+					done(err)
+				})
+			},
+		})
+		ae.action.Start(reason, func(_ *primitive.Details, err error) {
+			// Ensure entry was not removed while pending.
+			entries := r.async.GetUntracked()
+			idx := slices.Index(entries, ae)
+			if idx < 0 {
+				return
+			}
+			if err != nil {
+				if dropOnError {
+					r.async.Set(slices.Delete(slices.Clone(entries), idx, idx+1))
+					return
+				}
+				ae.status = TokenUnresolved
+				ae.err = err
+				r.async.Set(slices.Clone(entries))
+				return
+			}
+			// Remove from async list and commit resolved token into value.
+			r.async.Set(slices.Delete(slices.Clone(entries), idx, idx+1))
+			tok := strings.TrimSpace(resolved)
+			if tok == "" {
+				return
+			}
+			list := slices.Clone(r.state.Peek())
+			if checkErr := r.check(list, tok); checkErr != nil {
+				ae.status = TokenUnresolved
+				ae.err = checkErr
+				r.async.Set(append(slices.Clone(r.async.GetUntracked()), ae))
+				return
+			}
+			list = append(list, tok)
+			_ = r.apply(list, ae.reason)
+		})
 	})
+	return ae
+}
+
+// dropAsync removes pending or unresolved token ae.
+func (r *root) dropAsync(ae *asyncEntry) {
+	entries := r.async.GetUntracked()
+	if idx := slices.Index(entries, ae); idx >= 0 {
+		r.async.Set(slices.Delete(slices.Clone(entries), idx, idx+1))
+	}
 }
 
 func (r *root) removeAsync(ae *asyncEntry) {
@@ -806,6 +871,8 @@ func (r *root) joined(refused []string, tail string) string {
 // typed takes text the user typed or pasted: the parts before its last
 // delimiter are committed and the rest stays in the Input.
 func (r *root) typed(text string, reason behavior.Reason) {
+	r.editing = true
+	defer func() { r.editing = false }()
 	if r.reverted != "" {
 		rev := r.reverted
 		r.reverted = ""
