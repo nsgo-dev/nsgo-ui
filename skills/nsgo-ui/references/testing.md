@@ -66,6 +66,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternFormControl` | `Selector` (a control inside a `form.Root` whose value starts invalid, as an empty required field), `Trigger` (the `form.Submit`), `Text` (a valid value for an input) or `Items` (the part to press for a valid value) |
 | `PatternMenubar` | `Selector` (the `menubar.Root`), `Items` (menu triggers in order), `Disabled`, optional `Content` (first menu's content), `SubItems` (items inside it), `SubContent` (second menu's content for Right-switch) |
 | `PatternNavigationDisclosure` | `Selector` (the `navigationmenu.Root`), `Trigger`, `Content`, `Items` (top-level triggers and links, each a Tab stop), `SubItems` (links inside `Content`) |
+| `PatternWindowSplitter` | `Selector` (a `resizable.Handle`), `Items` (the panes before and after it), `ForwardKey`/`BackwardKey` (`"down"`/`"up"` for a vertical group), `Collapsible` when Enter should collapse and restore the pane |
 
 The checks are stricter than the minimum of the authoring practices: listboxes, tabs and toolbars need Home and End, every tab list needs a name, and a modal dialog, drawer or sheet must be marked modal. NSGo marks a view modal for screen readers by its dialog role, so the open panel must have `core.RoleDialog` or `core.RoleAlertDialog`, or lie inside a view that has one (a sheet menu does).
 
@@ -114,7 +115,7 @@ if got := app.Find("id:search-hint").Text; got != "Search Ctrl+K" {
 
 ## Other checks
 
-- `contract.CheckRTL(t, app, opts)` runs for horizontal composites with the same `Items`. It checks that the items lay out mirrored and that Left moves forward, then restores LTR. Set `LayoutOnly` for items that are each a Tab stop (pagination). With `Content` and no `Items` it checks that a shown, side-anchored part (an open drawer's panel) mirrors across the window.
+- `contract.CheckRTL(t, app, opts)` runs for horizontal composites with the same `Items`. It checks that the items lay out mirrored and that Left moves forward, then restores LTR. Set `LayoutOnly` for items that are each a Tab stop (pagination). With `Content` and no `Items` it checks that a shown, side-anchored part (an open drawer's panel) mirrors across the window. With a window splitter as `Selector` and its two panes as `Items` it checks the panes mirror and that Left raises the splitter's value while Right lowers it.
 - `contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{...})` checks:
   - `RequiredLabels`: visible and named; `"Section > Label"` works.
   - `SecretLabels`: no value exposed.
