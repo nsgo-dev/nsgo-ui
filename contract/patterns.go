@@ -67,5 +67,6 @@ func init() {
 		PatternMenubar:              {"menubar", checkMenubar},
 		PatternNavigationDisclosure: {"navigation-disclosure", checkNavigationDisclosure},
 		PatternWindowSplitter:       {"window-splitter", checkWindowSplitter},
+		PatternTriggerMenu:          {"triggermenu", checkTriggerMenu},
 	}
 }
