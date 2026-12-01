@@ -2,28 +2,39 @@
 // character slots.
 //
 // A Root holds the code, a string of at most Length characters, and
-// registers an "otpinput" component with the active agent.Bridge. Each Slot
-// is a text field showing one character of the code:
+// registers an "otpinput" component with the active agent.Bridge. Its parts
+// are Slot (a text field showing one character), optional Group and
+// Separator parts for visually grouping slots, and an optional Caret part
+// showing a fake caret when an empty slot has the focus:
 //
 //	otpinput.Root{
 //		Length:     6,
+//		Pattern:    otpinput.PatternDigits,
 //		OnComplete: verify,
 //		View: core.View{Label: "Verification code", Children: []core.Node{
-//			otpinput.Slot{Index: 0}, otpinput.Slot{Index: 1}, ...
+//			otpinput.Group{View: core.View{Children: []core.Node{
+//				otpinput.Slot{Index: 0}, otpinput.Slot{Index: 1}, otpinput.Slot{Index: 2},
+//			}}},
+//			otpinput.Separator{View: core.View{Children: []core.Node{core.Text{Content: "-"}}}},
+//			otpinput.Group{View: core.View{Children: []core.Node{
+//				otpinput.Slot{Index: 3}, otpinput.Slot{Index: 4}, otpinput.Slot{Index: 5},
+//			}}},
 //		}},
 //	}
 //
 // The code has no gaps: focusing a slot past its end moves the focus to the
 // first empty slot, and Tab from the first empty slot leaves the code.
 // Typing a character fills the focused slot, replacing what it held, and
-// moves to the next one; a character Accept refuses is
-// ignored, and only digits are accepted by default. Backspace clears the
-// focused slot, or on an empty slot the one before it, and moves back. Left
-// and Right move between the filled slots (mirrored in RTL). Pasting, or the
-// platform's one-time code autofill, spreads the text across the slots from
-// the focused one, after removing spaces and dashes; a text with a character
-// Accept refuses is ignored as a whole, and one of Length characters or more
-// replaces the code. OnComplete runs each time a change leaves every slot
+// moves to the next one; a character refused by Accept (or Pattern when
+// Accept is nil) is ignored, and only ASCII digits are accepted by default.
+// Backspace clears the focused slot, or on an empty slot the one before it,
+// and moves back. Left and Right move between the filled slots (mirrored in
+// RTL). Mod+Z undoes and Mod+Shift+Z (or Ctrl+Y off Apple platforms) redoes
+// edits through behavior.UndoStack. Pasting, or the platform's one-time code
+// autofill, spreads the text across the slots from the focused one, after
+// removing spaces and dashes; a text with a refused character is ignored as
+// a whole, and one of Length characters or more replaces the code.
+// OnValueCommit and OnComplete run each time a change leaves every slot
 // filled. Inside a field.Root the slots take the field's label, description,
 // error and invalid, required and disabled states.
 //
@@ -46,6 +57,27 @@ import (
 // DefaultLength is the slot count of a Root whose Length is 0 or less.
 const DefaultLength = 6
 
+// Pattern is a preset character filter for Root.Pattern.
+type Pattern uint8
+
+const (
+	// PatternDigits accepts ASCII digits 0-9 (the default).
+	PatternDigits Pattern = iota
+	// PatternLetters accepts ASCII letters A-Z and a-z.
+	PatternLetters
+	// PatternAlphanumeric accepts ASCII digits and letters.
+	PatternAlphanumeric
+)
+
+// SlotState describes the reactive state of one slot, including whether it
+// should display a fake caret (focused, empty, enabled and editable).
+type SlotState struct {
+	Char         string
+	Focused      bool
+	Filled       bool
+	HasFakeCaret bool
+}
+
 var rootKey = core.NewKey[*root]("nsgo-ui/otpinput.root", nil)
 
 // Root is a one-time code input. Its View is the element holding the
@@ -62,8 +94,8 @@ type Root struct {
 	DefaultValue string
 	// OnValueChange runs before each change; Details.Cancel keeps the code.
 	OnValueChange func(value string, details *primitive.Details)
-	// OnValueCommit reports each change once it is applied; it cannot
-	// cancel it.
+	// OnValueCommit reports the code when a change leaves every slot filled;
+	// it cannot cancel it.
 	OnValueCommit func(value string, details *primitive.Details)
 	// Controller, when set, reads and sets the code from outside.
 	Controller *primitive.StateController[string]
@@ -76,7 +108,10 @@ type Root struct {
 	ReadOnly func() bool
 	// OnComplete runs after a change leaves the code Length characters long.
 	OnComplete func(value string)
-	// Accept reports whether a slot takes r; ASCII digits when nil.
+	// Pattern selects a preset character filter when Accept is nil:
+	// PatternDigits (default), PatternLetters, or PatternAlphanumeric.
+	Pattern Pattern
+	// Accept reports whether a slot takes r; overrides Pattern when non-nil.
 	Accept func(r rune) bool
 	// Masked hides the slots' characters.
 	Masked bool
@@ -88,8 +123,12 @@ type root struct {
 	cx         *core.Scope
 	comp       *primitive.Component
 	state      *primitive.State[string]
+	undo       *behavior.UndoStack[string]
+	undoing    bool
 	length     int
+	pattern    Pattern
 	accept     func(rune) bool
+	customAcc  bool
 	onComplete func(string)
 	labelled   bool
 	masked     bool
@@ -108,7 +147,35 @@ func use(cx *core.Scope, part string) *root {
 	return r
 }
 
-func isDigit(r rune) bool { return r >= '0' && r <= '9' }
+func isDigit(r rune) bool        { return r >= '0' && r <= '9' }
+func isLetter(r rune) bool       { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
+func isAlphanumeric(r rune) bool { return isDigit(r) || isLetter(r) }
+
+// SlotStateOf returns a reactive reader of the SlotState for slot index
+// inside an otpinput.Root.
+func SlotStateOf(cx *core.Scope, index int) func() SlotState {
+	r := use(cx, "SlotStateOf")
+	return func() SlotState {
+		return r.slotState(index)
+	}
+}
+
+func (r *root) slotState(index int) SlotState {
+	code := r.code()
+	var ch string
+	filled := index >= 0 && index < len(code)
+	if filled {
+		ch = string(code[index])
+	}
+	focused := r.focused.Get() == index
+	fakeCaret := focused && !filled && !r.comp.Disabled() && !r.comp.ReadOnly()
+	return SlotState{
+		Char:         ch,
+		Focused:      focused,
+		Filled:       filled,
+		HasFakeCaret: fakeCaret,
+	}
+}
 
 // Render implements core.Node.
 func (o Root) Render(cx *core.Scope) core.Node {
@@ -125,11 +192,13 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		cx:         cx,
 		comp:       comp,
 		length:     o.Length,
+		pattern:    o.Pattern,
 		accept:     o.Accept,
+		customAcc:  o.Accept != nil,
 		onComplete: o.OnComplete,
 		labelled:   o.View.Label != "" || o.View.LabelFunc != nil,
 		masked:     o.Masked,
-		digits:     o.Accept == nil,
+		digits:     o.Accept == nil && o.Pattern == PatternDigits,
 		slots:      map[int]*core.Ref{},
 		focused:    core.NewSignal(cx, -1),
 		blurred:    -1,
@@ -138,7 +207,22 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		r.length = DefaultLength
 	}
 	if r.accept == nil {
-		r.accept = isDigit
+		switch r.pattern {
+		case PatternLetters:
+			r.accept = isLetter
+		case PatternAlphanumeric:
+			r.accept = isAlphanumeric
+		default:
+			r.accept = isDigit
+		}
+	}
+	var onCommit func(string, *primitive.Details)
+	if o.OnValueCommit != nil {
+		onCommit = func(v string, d *primitive.Details) {
+			if len([]rune(v)) == r.length {
+				o.OnValueCommit(v, d)
+			}
+		}
 	}
 	r.state = primitive.NewState(cx, primitive.StateOptions[string]{
 		Value:    o.Value,
@@ -146,7 +230,19 @@ func (o Root) Render(cx *core.Scope) core.Node {
 		Disabled: comp.Disabled,
 		ReadOnly: comp.ReadOnly,
 		OnChange: o.OnValueChange,
-		OnCommit: o.OnValueCommit,
+		OnCommit: onCommit,
+	})
+	r.undo = behavior.NewUndoStack(cx, behavior.UndoOptions[string]{
+		Initial:  r.state.Peek(),
+		Equal:    func(a, b string) bool { return a == b },
+		Disabled: primitive.Any(comp.Disabled, comp.ReadOnly),
+		OnRestore: func(code string, reason behavior.Reason) {
+			r.undoing = true
+			defer func() { r.undoing = false }()
+			if r.apply(code, reason) == nil {
+				r.focus(min(len([]rune(r.state.Peek())), r.length-1))
+			}
+		},
 	})
 	o.Controller.Attach(cx, r.state)
 	primitive.RegisterState(comp, r.state, primitive.FormValue{
@@ -156,6 +252,11 @@ func (o Root) Render(cx *core.Scope) core.Node {
 				return []primitive.ValidityKey{primitive.TooShort}
 			}
 			return nil
+		},
+		Reset: func() bool {
+			changed := r.state.Reset()
+			r.undo.Reset(r.state.Peek())
+			return changed
 		},
 		Focus: func() { r.focus(min(len(r.peek()), r.length-1)) },
 	})
@@ -216,8 +317,15 @@ func (r *root) clean(text string) ([]rune, error) {
 		case r.accept(c):
 			out = append(out, c)
 		default:
-			if r.digits {
-				return nil, errors.New("the code may only hold digits")
+			if !r.customAcc {
+				switch r.pattern {
+				case PatternDigits:
+					return nil, errors.New("the code may only hold digits")
+				case PatternLetters:
+					return nil, errors.New("the code may only hold letters")
+				case PatternAlphanumeric:
+					return nil, errors.New("the code may only hold letters and digits")
+				}
 			}
 			return nil, errors.New("the code holds a character the slots do not accept")
 		}
@@ -226,7 +334,7 @@ func (r *root) clean(text string) ([]rune, error) {
 }
 
 // apply requests code for reason, runs OnComplete when it fills every slot,
-// and reports why it did not take.
+// records to the undo stack, and reports why it did not take.
 func (r *root) apply(code string, reason behavior.Reason) error {
 	if !r.state.Set(code, reason) {
 		if r.state.Peek() == code {
@@ -237,7 +345,11 @@ func (r *root) apply(code string, reason behavior.Reason) error {
 		}
 		return primitive.ErrCanceled
 	}
-	if now := r.state.Peek(); r.onComplete != nil && len([]rune(now)) == r.length {
+	now := r.state.Peek()
+	if !r.undoing {
+		r.undo.Record(now, "")
+	}
+	if r.onComplete != nil && len([]rune(now)) == r.length {
 		r.onComplete(now)
 	}
 	return nil
@@ -286,7 +398,7 @@ func (r *root) focus(i int) {
 	}
 }
 
-// keys binds Left and Right while a slot has the focus.
+// keys binds Left, Right, Undo and Redo while a slot has the focus.
 func (r *root) keys() core.Node {
 	return core.Show{
 		When: func() bool { return r.focused.Get() >= 0 && !r.comp.Disabled() },
@@ -305,7 +417,77 @@ func (r *root) keys() core.Node {
 			}
 			move("left", -1)
 			move("right", 1)
+			cx.OnKeyWith("mod+z", core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, func() {
+				r.undo.Undo()
+			}))
+			cx.OnKeyWith("mod+shift+z", core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, func() {
+				r.undo.Redo()
+			}))
+			if !cx.Env().AppleKeys() {
+				cx.OnKeyWith("ctrl+y", core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, func() {
+					r.undo.Redo()
+				}))
+			}
 			return nil
+		},
+	}
+}
+
+// Group groups a subset of slots with core.RoleGroup, for example two groups
+// of three slots separated by a Separator.
+type Group struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (g Group) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Group")
+	return primitive.Part{
+		Role:     core.RoleGroup,
+		Disabled: r.comp.Disabled,
+	}.Bind(g.View)
+}
+
+// Separator is a decorative divider between slot groups, hidden from
+// assistive technology and out of the Tab order.
+type Separator struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (s Separator) Render(cx *core.Scope) core.Node {
+	_ = use(cx, "Separator")
+	v := s.View
+	v.Label, v.LabelFunc, v.LabelledBy = "", nil, nil
+	v.ImportantForAccessibility = core.ImportantNoHideDescendants
+	return primitive.Part{
+		NoFocus: true,
+		Hidden:  func() bool { return true },
+	}.Bind(v)
+}
+
+// Caret renders its View as a fake caret while slot Index has the focus, is
+// empty, and is neither disabled nor read-only.
+type Caret struct {
+	Index int
+	View  core.View
+}
+
+// Render implements core.Node.
+func (c Caret) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Caret")
+	i := c.Index
+	return core.Show{
+		When: func() bool { return r.slotState(i).HasFakeCaret },
+		Then: func(cx *core.Scope) core.Node {
+			v := c.View
+			v.AccessibilityElementsHidden = func() bool { return true }
+			v.PointerEvents = core.PointerEventsNone
+			v.NoFocus = true
+			v.PartStates = func() core.PartStates {
+				return core.PartStates{Focused: true, Data: []string{"caret"}}
+			}
+			return v
 		},
 	}
 }
