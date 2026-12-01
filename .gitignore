@@ -4,3 +4,6 @@ dist/
 ._*
 Thumbs.db
 desktop.ini
+
+# Built playground binary
+/examples/playground/playground
