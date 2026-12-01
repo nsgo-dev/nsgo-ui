@@ -1,11 +1,13 @@
 // Package popover is a headless non-modal popup beside its trigger: the
-// Trigger toggles the Content, and Escape, a press outside or a Close part
-// closes it. Focus returns to the trigger as it closes, except after a press
+// Trigger toggles the Content, or opens it as the pointer rests on it with
+// OpenOnHover, and Escape, a press outside or a Close part closes it. Focus returns to the trigger as it closes, except after a press
 // outside, which leaves the focus where the press put it.
 //
 //	popover.Root{Label: "Filters", Children: []core.Node{
 //		popover.Trigger{View: core.View{Children: []core.Node{core.Text{Content: "Filters"}}}},
 //		popover.Content{Placement: core.PlaceBottom, View: core.View{Children: []core.Node{
+//			popover.Arrow{View: arrowView},
+//			popover.Title{View: core.View{Children: []core.Node{core.Text{Content: "Filters"}}}},
 //			...
 //			popover.Close{View: core.View{Children: []core.Node{core.Text{Content: "Done"}}}},
 //		}}},
@@ -17,6 +19,8 @@
 package popover
 
 import (
+	"time"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/internal/overlay"
@@ -139,11 +143,20 @@ type Trigger struct {
 	// Shortcut is a key chord that toggles the popover as pressing the
 	// trigger does.
 	Shortcut string
+	// OpenOnHover also opens the popover, for ReasonHover, once the
+	// pointer has rested Delay on the trigger, 600ms when 0 and at once
+	// when negative, without moving the focus; it closes CloseDelay after
+	// the pointer leaves both the trigger and the Content, 300ms when 0.
+	// Pressing the trigger while its hover opened the popover keeps it
+	// open until it closes otherwise.
+	OpenOnHover       bool
+	Delay, CloseDelay time.Duration
 }
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
+	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut,
+		OpenOnHover: t.OpenOnHover, Delay: t.Delay, CloseDelay: t.CloseDelay})
 }
 
 // Content is the popover panel, laid in an overlay beside its anchor, the
@@ -194,7 +207,7 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	return r.Anchored(cx, overlay.Placement{
 		Side: c.Side, Align: c.Align, SideOffset: c.SideOffset, AlignOffset: c.AlignOffset,
 		CollisionPadding: c.CollisionPadding, Anchor: c.Anchor, ArrowPadding: c.ArrowPadding,
-		Presentation: c.Presentation,
+		Presentation: c.Presentation, Wrap: r.HoverContent,
 	}.Or(c.Placement, c.Offset, c.Margin), v, core.RoleDialog)
 }
 
@@ -208,17 +221,40 @@ type Arrow struct{ View core.View }
 // Render implements core.Node.
 func (a Arrow) Render(cx *core.Scope) core.Node { return use(cx).Arrow(cx, a.View) }
 
+// Title is the heading that names the popover's Content.
+type Title struct{ View core.View }
+
+// Render implements core.Node.
+func (t Title) Render(cx *core.Scope) core.Node { return use(cx).Title(t.View) }
+
+// Description is the popover's supporting text.
+type Description struct{ View core.View }
+
+// Render implements core.Node.
+func (d Description) Render(cx *core.Scope) core.Node { return use(cx).Description(d.View) }
+
 // Close is a button that closes the popover after its own OnPress, for
-// ReasonClosePress.
+// ReasonClosePress. A popover may have several, each with its own
+// ReturnValue, as "Apply" and "Cancel".
 type Close struct {
 	View core.View
 	// ReturnValue is passed to Controller.Open's callback as the popover
 	// closes.
 	ReturnValue any
+	// OnAction, when set, runs before the popover closes, which it does
+	// only once the action succeeds: until then the part is pending (busy,
+	// ignoring presses, still focusable) and the popover stays open, and a
+	// failure leaves the part in the error state (data-error:) until its
+	// next press.
+	OnAction primitive.AsyncAction
+	// PendingAnnouncement is said once OnAction has run for about a second;
+	// "Loading" when empty, and nothing with NoPendingAnnouncement.
+	PendingAnnouncement   string
+	NoPendingAnnouncement bool
 }
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	v, _ := use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue, nil)
+	v, _ := use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
 	return v
 }

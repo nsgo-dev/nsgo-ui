@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
@@ -152,6 +153,14 @@ type Root struct {
 	// preview shows the closed content, as a drawer dragged in from the
 	// edge of the window before it opens.
 	preview *core.Signal[bool]
+	// next is the hover trigger the pointer or focus came to last, which
+	// the overlay opens from as its hover delay ends.
+	next *hoverTrigger
+	// hovers are the mounted hover triggers.
+	hovers []*hoverTrigger
+	// hoverBy is the hover intent of the trigger whose hover opened the
+	// overlay, nil while something else opened it.
+	hoverBy *behavior.HoverIntent
 }
 
 var parentKey = core.NewKey[*Root]("nsgo-ui/overlay.parent", nil)
@@ -180,6 +189,9 @@ func New(cx *core.Scope, o Options) *Root {
 		Default:  o.DefaultOpen,
 		OnChange: o.OnOpenChange,
 		OnCommit: func(open bool, d *primitive.Details) {
+			if !open || d.Reason != behavior.ReasonHover {
+				r.hoverBy = nil
+			}
 			if !open {
 				r.finish(d.Reason)
 				return
@@ -402,9 +414,9 @@ func (r *Root) returnFocus() *core.Ref {
 
 // initialFocus is what the overlay focuses as it opens: InitialFocus's
 // target, or the panel when a touch opened it so no software keyboard
-// comes up for an input.
+// comes up for an input; nothing when a hover opened it.
 func (r *Root) initialFocus() *core.Ref {
-	if r.o.InitialFocus == nil {
+	if r.o.InitialFocus == nil || r.hoverBy != nil {
 		return nil
 	}
 	target := r.o.InitialFocus()
@@ -443,6 +455,14 @@ type TriggerOptions struct {
 	// Shortcut is a key chord, such as "mod+k", that toggles the overlay
 	// as pressing the trigger does, for ReasonKeyboard.
 	Shortcut string
+	// OpenOnHover opens the overlay for ReasonHover after the pointer
+	// rests Delay on the trigger, without moving the focus, and closes it
+	// CloseDelay after the pointer leaves both the trigger and the
+	// content. Pressing the trigger then keeps it open until it closes
+	// otherwise. Delay and CloseDelay are behavior.HoverIntentOptions'
+	// OpenDelay and CloseDelay.
+	OpenOnHover       bool
+	Delay, CloseDelay time.Duration
 }
 
 // TriggerPart binds v as a button that opens the overlay with
@@ -456,7 +476,14 @@ func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) cor
 	r.triggers++
 	opened := func() bool { return r.state.Get() && (payload == nil || same(r.payload.Get(), payload)) }
 	var mine *core.Ref
+	var hover *behavior.HoverIntent
 	activate := func(reason behavior.Reason) {
+		if hover != nil && r.hoverBy == hover && r.state.Peek() {
+			// A press keeps the overlay its hover opened.
+			r.hoverBy = nil
+			hover.Set(false, reason)
+			return
+		}
 		if payload != nil && r.state.Peek() && !same(core.Untracked(cx, r.payload.Get), payload) {
 			if r.setPayload(payload, reason) {
 				r.setMounted(mine)
@@ -481,6 +508,11 @@ func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) cor
 	if r.triggers == 1 {
 		cx.Untrack(func() { r.setMounted(v.Ref) })
 	}
+	if opts.OpenOnHover {
+		hover = r.hoverOpen(cx, mine, payload, opts)
+		v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) { hover.Enter() })
+		v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) { hover.Leave() })
+	}
 	if opts.Shortcut != "" {
 		disabled := v.Disabled
 		behavior.NewShortcut(cx, behavior.ShortcutOptions{
@@ -496,6 +528,62 @@ func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) cor
 		}
 	})
 	return primitive.TrackInput(cx, r.dismiss.BindTrigger(v))
+}
+
+// hoverOpen returns the hover intent of a trigger that opens the overlay
+// on hover, from ref with payload. It sees the overlay open only while its
+// hover opened it, so a press or a key keeps the overlay open as the
+// pointer leaves.
+func (r *Root) hoverOpen(cx *core.Scope, ref *core.Ref, payload any, opts TriggerOptions) *behavior.HoverIntent {
+	var h *behavior.HoverIntent
+	h = behavior.NewHoverIntent(cx, behavior.HoverIntentOptions{
+		Open:       func() bool { return r.state.Get() && r.hoverBy == h },
+		OpenDelay:  opts.Delay,
+		CloseDelay: opts.CloseDelay,
+		NoFocus:    true,
+		OnOpenChange: func(open bool, reason behavior.Reason) {
+			if !open {
+				if r.hoverBy == h {
+					_ = r.SetOpen(false, reason)
+				}
+				return
+			}
+			if r.state.Peek() && r.hoverBy == nil {
+				// Opened otherwise: it stays as it is.
+				return
+			}
+			if payload != nil && !r.setPayload(payload, reason) {
+				return
+			}
+			r.setMounted(ref)
+			r.hoverBy = h
+			if !r.state.Peek() && r.SetOpen(true, reason) != nil {
+				r.hoverBy = nil
+			}
+		},
+	})
+	cx.Cleanup(func() {
+		if r.hoverBy == h {
+			r.hoverBy = nil
+		}
+	})
+	return h
+}
+
+// HoverContent binds v, the panel of an overlay its triggers may open on
+// hover, so the pointer resting on it keeps the overlay open.
+func (r *Root) HoverContent(v core.View) core.View {
+	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) {
+		if r.hoverBy != nil {
+			r.hoverBy.EnterContent()
+		}
+	})
+	v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) {
+		if r.hoverBy != nil {
+			r.hoverBy.LeaveContent()
+		}
+	})
+	return v
 }
 
 // setPayload sets the payload for reason, first asking OnPayloadChange
@@ -535,17 +623,114 @@ func (r *Root) Anchor(v core.View) core.View {
 	return r.dismiss.BindTrigger(v)
 }
 
-// Hover wires v to h as a hover trigger: the pointer entering and leaving,
-// keyboard focus coming to v or a view inside it and leaving them, and a
-// mouse button or a press going down on it report to h, after v's own handlers.
-func Hover(h *behavior.HoverIntent, v core.View) core.View {
-	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) { h.Enter() })
+// hoverTrigger is a hover trigger part and its payload.
+type hoverTrigger struct {
+	ref     *core.Ref
+	payload any
+}
+
+// HoverOptions configures a hover trigger part.
+type HoverOptions struct {
+	// Payload is what the trigger opens the overlay with; nil leaves the
+	// payload as it is.
+	Payload any
+	// NoCloseOnPress leaves the overlay open as the trigger is pressed.
+	NoCloseOnPress bool
+	// Toggleable makes a press of the trigger open and close the overlay,
+	// for ReasonTriggerPress, so a tap opens it where nothing hovers.
+	Toggleable bool
+}
+
+// HoverTrigger binds v as one of the overlay's hover triggers wired to h,
+// the element the overlay is placed against and the focus returns to.
+// Several triggers can share one overlay, each with its own payload: the
+// overlay opens from the one the pointer or focus came to, and moves to
+// another at once while it is open. Pass SetHoverOpen as h's OnOpenChange.
+func (r *Root) HoverTrigger(cx *core.Scope, h *behavior.HoverIntent, v core.View, o HoverOptions) core.View {
+	if v.Ref == nil {
+		v.Ref = new(core.Ref)
+		if r.triggers == 0 {
+			v.Ref = r.trigger
+		}
+	}
+	r.triggers++
+	t := &hoverTrigger{ref: v.Ref, payload: o.Payload}
+	r.hovers = append(r.hovers, t)
+	if r.triggers == 1 {
+		cx.Untrack(func() { r.setMounted(t.ref) })
+	}
+	cx.Cleanup(func() {
+		r.hovers = slices.DeleteFunc(r.hovers, func(h *hoverTrigger) bool { return h == t })
+		r.triggers--
+		if r.next == t {
+			r.next = nil
+		}
+		if r.anchored && r.mounted == t.ref {
+			r.anchorGone(func() bool { return r.mounted == t.ref })
+		}
+	})
+	// here makes t the trigger the overlay opens from, moving an open
+	// overlay to it; false when OnPayloadChange refused its payload.
+	here := func(reason behavior.Reason) bool {
+		r.next = t
+		if !r.state.Peek() || r.mounted == t.ref && (t.payload == nil || same(core.Untracked(cx, r.payload.Get), t.payload)) {
+			return true
+		}
+		return r.moveTo(t, reason)
+	}
+	v.OnMouseEnter = primitive.Chain(v.OnMouseEnter, func(core.MouseEvent) {
+		if here(behavior.ReasonHover) {
+			h.Enter()
+		}
+	})
 	v.OnMouseLeave = primitive.Chain(v.OnMouseLeave, func(core.MouseEvent) { h.Leave() })
-	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, h.Focus)
-	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, h.Blur)
-	v.OnMouseDown = primitive.Chain(v.OnMouseDown, func(core.MouseButtonEvent) { h.Press() })
-	v.OnPressDown = primitive.Chain(v.OnPressDown, func(core.PressEvent) { h.Press() })
-	return v
+	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, func() {
+		if here(behavior.ReasonFocus) {
+			h.Focus()
+		}
+	})
+	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, func() {
+		// The focus moving on to another trigger keeps the overlay open.
+		if !slices.ContainsFunc(r.hovers, func(o *hoverTrigger) bool { return o != t && o.ref.HoldsFocus() }) {
+			h.Blur()
+		}
+	})
+	switch {
+	case o.Toggleable:
+		v.OnPress = primitive.Chain(v.OnPress, func(core.PressEvent) {
+			if r.state.Peek() && r.mounted == t.ref {
+				h.Set(false, behavior.ReasonTriggerPress)
+				return
+			}
+			if here(behavior.ReasonTriggerPress) {
+				h.Set(true, behavior.ReasonTriggerPress)
+			}
+		})
+	case !o.NoCloseOnPress:
+		v.OnMouseDown = primitive.Chain(v.OnMouseDown, func(core.MouseButtonEvent) { h.Press() })
+		v.OnPressDown = primitive.Chain(v.OnPressDown, func(core.PressEvent) { h.Press() })
+	}
+	return primitive.TrackInput(cx, r.dismiss.BindTrigger(v))
+}
+
+// moveTo makes t's payload the overlay's and places it against t,
+// reporting false when OnPayloadChange refused the payload.
+func (r *Root) moveTo(t *hoverTrigger, reason behavior.Reason) bool {
+	if t.payload != nil && !r.setPayload(t.payload, reason) {
+		return false
+	}
+	r.setMounted(t.ref)
+	return true
+}
+
+// SetHoverOpen opens or closes the overlay for reason as a HoverIntent
+// asks, opening it from the hover trigger the pointer or focus came to
+// last.
+func (r *Root) SetHoverOpen(open bool, reason behavior.Reason) {
+	if open && r.next != nil && !r.moveTo(r.next, reason) {
+		return
+	}
+	_ = r.SetOpen(open, reason)
 }
 
 // Panel binds v as the overlay's content panel with role: it is labelled by
