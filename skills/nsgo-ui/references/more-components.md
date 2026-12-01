@@ -394,12 +394,63 @@ func IssueSearch(cx *core.Scope, load behavior.AsyncLoad[command.Entry]) core.No
 }
 ```
 
+## Checked, data and lazy trees
+
+`Checkable` gives every item a checked state that Space, an `ItemCheckbox` part and the agent `check` / `setChecked` actions change; `CheckStrategy` (`behavior.TreeCheckLeaf` by default, `TreeCheckTrunk`, `TreeCheckBranch`, `TreeCheckIndependent`) says how a check spreads, and a partly checked branch reports `Indeterminate`. `Items` renders data such as `behavior.TreeFromPaths` builds, each item's View from `RenderItem`, which places `ItemData.Group`. `HasChildren` and `LoadChildren` load children the first time an item expands, on a goroutine of their own:
+
+```go
+// Uploads shows files from paths to check for upload, which a button
+// expands, and a server tree loading its folders as they expand.
+func Uploads(cx *core.Scope) core.Node {
+	checked := core.NewSignalFunc(cx, []string{}, slices.Equal[[]string])
+	ctl := tree.NewController[string]()
+	row := func(d tree.ItemData[string]) core.View {
+		children := []core.Node{core.View{TestID: d.Item.Key + "-row", Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
+			tree.Toggle{View: core.View{TestID: d.Item.Key + "-toggle", Children: text("▸")}},
+			tree.ItemCheckbox{View: core.View{TestID: d.Item.Key + "-check", Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)},
+				Class: "data-checked:bg-blue-600 data-indeterminate:bg-blue-300"}},
+			core.Text{Content: d.Item.Label},
+		}}}
+		if d.Group != nil {
+			children = append(children, core.View{Style: core.Style{Padding: core.Edges{Left: 16}}, Children: []core.Node{d.Group}})
+		}
+		return core.View{TestID: d.Item.Key, Class: "data-loading:opacity-60 data-failed:text-red-600", Children: children}
+	}
+	return core.View{Style: core.Style{Gap: 8}, Children: []core.Node{
+		tree.Root[string]{
+			View:            core.View{TestID: "upload", Label: "Upload"},
+			Controller:      ctl,
+			Checkable:       true, // leaves only: behavior.TreeCheckLeaf
+			Checked:         checked.Get,
+			OnCheckedChange: func(v []string, _ *primitive.Details) { checked.Set(v) },
+			Items:           behavior.TreeFromPaths([]string{"src/main.go", "src/ui/view.go", "go.mod"}, "/"),
+			RenderItem:      row,
+		},
+		nsgoui.Button{TestID: "expand-all", Text: "Expand all", OnPress: func() { _ = ctl.ExpandAll() }},
+		tree.Root[string]{
+			View:        core.View{TestID: "server", Label: "Server"},
+			Mode:        tree.SelectNone,
+			Items:       []behavior.TreeItem[string]{{Key: "/srv", Label: "srv"}},
+			HasChildren: func(key string) bool { return !strings.HasSuffix(key, ".txt") },
+			LoadChildren: func(key string, ctx context.Context) ([]behavior.TreeItem[string], error) {
+				return listFolder(ctx, key) // on a goroutine of its own
+			},
+			RenderItem: row,
+		},
+	}}
+}
+```
+
+`Current` marks the item of the page on show (`data-current:`), `OnAction` runs on a press or Enter and may finish later (`data-pending:`, `data-error:`; agents `activate` and `ActAsync` waits), `ExpandOnPress` expands branches on a press, and `Mode: tree.SelectNone` selects nothing. Alt+Right / Alt+Left expand and collapse a whole subtree; `tree.NewController[K]()` adds `ExpandAll`, `CollapseAll`, `Reveal(key)` and `SetChecked(keys)` to `Value` / `SetValue`.
+
 ## Traps
 
 - Swipe-to-dismiss comes with `drawer` (dragged, snapping between `SnapPoints`) and `toast`; `drawer.Root.NoCloseOnSwipe`, `toast.Toaster.NoSwipe` and `SwipeDirections` change it. Use `behavior.NewSwipe` for your own swipeable views.
 - Render the `Toaster` once, near the app root: it lays its region over the app and its modals, and its toasts stay reachable (F6) while a modal is open.
 - `tooltip.Content` never takes focus: put actions in a `hovercard` instead. Both stay closed under the pointer after Escape until it leaves.
 - `tree.Move.Index` counts the new parent's other children; insert at it after removing the item. Disabled items take no drops inside them.
+- A `Checkable` tree checks with Space, so its keyboard no longer picks items up to drag; pointers and the agent `move` still do. `SetChecked` stores the keys as given, without spreading them through `CheckStrategy`.
+- A failed `LoadChildren` leaves the item expanded with `data-failed:`; Right, or collapsing and expanding it, tries again. `ExpandAll` skips items whose children are still to load, and loaded children render through `RenderItem` even in a tree of `Item` nodes.
 - A field's parts style on `PartStates`: `Disabled`, `Invalid`, `Focused` and the data states `valid`, `filled`, `required`, `readonly` (`data-invalid:`, `data-filled:` classes).
 - A combobox puts the selection's label back in the input as the popup closes without a pick; `AllowCustomValue` keeps the text and clears a single selection it no longer names. A multiple combobox clears the text after a pick unless `KeepQuery`.
 - An `Input` inside `combobox.Content` is the sheet's field, not a second combobox: the focus moves to it as the sheet opens and back as it closes. Give the outer `Input` a `Ref` of its own only before a `Label`.
