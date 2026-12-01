@@ -67,9 +67,9 @@ func TestHeldStepperCommitsOnce(t *testing.T) {
 	if wantObs := []string{"1", fmt.Sprint(held), fmt.Sprint(held + 1), "0"}; !slices.Equal(observed, wantObs) {
 		t.Fatalf("observed = %v, want %v", observed, wantObs)
 	}
-	// Each press is an interaction, its steps live until it is released.
+	// Each press and arrow hold is an interaction, its steps live until it ends.
 	var wantLive []string
-	for v := 1; v <= int(held); v++ {
+	for v := 1; v <= int(held)+1; v++ {
 		wantLive = append(wantLive, fmt.Sprint(v))
 	}
 	if !slices.Equal(live, wantLive) {
