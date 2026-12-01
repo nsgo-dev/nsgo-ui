@@ -65,6 +65,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternSheetMenu` | `PatternMenu`'s options for a menu presented as a sheet (`Presentation: behavior.PresentSheet`); also checks it is marked modal, keeps Tab and closes on a swipe down |
 | `PatternFormControl` | `Selector` (a control inside a `form.Root` whose value starts invalid, as an empty required field), `Trigger` (the `form.Submit`), `Text` (a valid value for an input) or `Items` (the part to press for a valid value) |
 | `PatternMenubar` | `Selector` (the `menubar.Root`), `Items` (menu triggers in order), `Disabled`, optional `Content` (first menu's content), `SubItems` (items inside it), `SubContent` (second menu's content for Right-switch) |
+| `PatternTriggerMenu` | `Trigger` (the input, empty), `Content`, `Text` (a trigger, as `"@"`), `Items` (its suggestions in order), `Disabled`, optional `Shortcut` (`"ctrl+space"` by default) |
 | `PatternNavigationDisclosure` | `Selector` (the `navigationmenu.Root`), `Trigger`, `Content`, `Items` (top-level triggers and links, each a Tab stop), `SubItems` (links inside `Content`) |
 | `PatternWindowSplitter` | `Selector` (a `resizable.Handle`), `Items` (the panes before and after it), `ForwardKey`/`BackwardKey` (`"down"`/`"up"` for a vertical group), `Collapsible` when Enter should collapse and restore the pane |
 

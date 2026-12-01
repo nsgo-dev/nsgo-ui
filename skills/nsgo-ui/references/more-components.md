@@ -10,7 +10,7 @@ Snippets for the components with more parts than a field or a tab list. [build-i
 
 `passwordinput` tracks Caps Lock while focused (`CapsLock` part, `CapsLockOf`, `OnCapsLockChange`, `data-caps-lock:`), re-hides the password on form submit, form reset and window hide (`ReasonWindowHide`), and lets `OnVisibleChange` cancel visibility changes with `Details.Cancel()`.
 
-`tokeninput.List` builds a row per token through `Row`. `Codec` (`DelimitedCodec` for escaped delimiters) formats and parses for clipboard copy/cut/paste and form submission; `Deletion` chooses `DeleteSelect`, `DeleteWhole`, or `DeleteRevert`; `SubmitShortcut` chooses `SubmitEnter` or `SubmitModEnter`; `Resolve` runs async token resolution through `primitive.Action` with `TokenPending` (`data-pending:`, busy) and `TokenUnresolved` (`data-unresolved:`, invalid, read via `TokenInfoOf`); Mod+Z / Mod+Shift+Z undo and redo history; additions and removals announce through `behavior.Announce`; and `HostOf` exposes a `Host` handle for a trigger menu rendered inside `Root`:
+`tokeninput.List` builds a row per token through `Row`. `Codec` (`DelimitedCodec` for escaped delimiters) formats and parses for clipboard copy/cut/paste and form submission; `Deletion` chooses `DeleteSelect`, `DeleteWhole`, or `DeleteRevert`; `SubmitShortcut` chooses `SubmitEnter` or `SubmitModEnter`; `Resolve` runs async token resolution through `primitive.Action` with `TokenPending` (`data-pending:`, busy) and `TokenUnresolved` (`data-unresolved:`, invalid, read via `TokenInfoOf`); Mod+Z / Mod+Shift+Z undo and redo history; additions and removals announce through `behavior.Announce`; and `HostOf` exposes a `Host` handle for a trigger menu rendered inside `Root` (draft, `Insert`, `InsertPending`, `Undo`, `Submit`, `SetMenuOpen`):
 
 ```go
 // Inputs shows the number, one-time code and token inputs.
@@ -84,6 +84,53 @@ func Attachments(cx *core.Scope) core.Node {
 ```
 
 Folders are read off the UI goroutine, skipping `IsSystemFile` names (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `__MACOSX`, ...); the Root is busy and shows `data-loading:` meanwhile. A Dropzone shows `data-dragging:` while files are over it with `data-accept:` or `data-reject:` (full or read-only), and `data-rejected:` after a refusal; `StatusOf(cx)` reads the same inside the Root and `Controller.Dragging` / `Rejections` outside it. For a window-wide target, give the window's outermost view a `Dropzone{Target: ctl}` with the Root's `Controller`; Dropzones inside it take what is dropped over them first. `FormatFileSize` ("1.5 MB") and `FormatFileSizeBinary` ("1.5 MiB") format sizes.
+
+## Trigger menu
+
+`triggermenu.Root` lists suggestions at the caret of its `Input` after a trigger. Each `Trigger` is data: `Char`, `Boundary` (`BoundaryWord` by default, so `mail@` does not open; `BoundaryStart` for commands; `BoundaryLine`, `BoundaryAny`), `Spaces` (how many the query may hold, `SpacesAny`), `Pattern` (each character), `MaxLength`, `Items` / `ItemsFunc` filtered by `Filter` or `FilterFunc`, or `Load` (an async loader whose results show as they are), `Insert` (the replacement, `Char` + label + space by default) and `After` (`AfterCompose`, `AfterContinue` for the next part of a path, `AfterSubmit`, which Tab never does). A `Suggestion` with `Args` is a command: its arguments are typed after it, `Hint` shows the ones left at the caret, an argument's `Items` or `Load` are listed while it is typed, Tab takes one and moves on, and Enter finishes once only optional ones remain, when `OnSelect` gets `Selection.Args`.
+
+Typing opens a match, moving the caret into one does not, and moving it out closes it (`ReasonCaretMove`). Escape dismisses the match: typing in it keeps it closed and `Shortcut` (Control+Space) reopens it (`ReasonShortcut`). Mod+Z right after a choice puts the query back. While an input method composes, nothing opens and the keys are the input method's. `Item.OnSelect` and `Root.OnSelect` can cancel the insertion with `Details.Cancel()`; `Resolve` finishes it later. Render an `Empty` in `Content` to keep the menu open while nothing matches. Inside a `tokeninput.Root` the `Input` is the token input's: a choice becomes a token, pending while `Resolve` runs and removed if it fails. `NewController` opens a trigger at the caret, closes, inserts and reads the query:
+
+```go
+// Composer is a message field with @ mentions and / commands.
+func Composer(cx *core.Scope, sent *[]triggermenu.Selection) core.Node {
+	people := []triggermenu.Suggestion{
+		{Value: "ada", Label: "Ada Lovelace", Group: "Team"},
+		{Value: "alan", Label: "Alan Turing", Group: "Team"},
+	}
+	commands := []triggermenu.Suggestion{
+		{Value: "status", Label: "status", Args: []triggermenu.Arg{
+			{Name: "status", Hint: "<status>", Required: true, Items: []string{"available", "busy", "away"}},
+			{Name: "until", Hint: "[until]", Items: []string{"30m", "1h", "today"}},
+		}},
+	}
+	return triggermenu.Root{
+		Triggers: []triggermenu.Trigger{
+			{Char: "@", Items: people, Spaces: 1},
+			{Char: "/", Boundary: triggermenu.BoundaryStart, Items: commands},
+		},
+		OnSelect: func(sel triggermenu.Selection, _ *primitive.Details) { *sent = append(*sent, sel) },
+		View: core.View{Label: "Message", Children: []core.Node{
+			triggermenu.Input{View: core.Input{TestID: "message", Placeholder: "Type @ or /"}},
+			triggermenu.Hint{View: core.View{Style: core.Style{Opacity: core.Alpha(0.5)}}},
+			triggermenu.Content{View: core.Overlay{TestID: "suggestions", Children: []core.Node{
+				triggermenu.Status{},
+				triggermenu.Empty{View: core.View{Children: text("No match")}},
+				triggermenu.List{
+					Row: func(cx *core.Scope, s func() triggermenu.Suggestion) core.Node {
+						return triggermenu.Item{Value: s().Value, View: core.View{TestID: "s-" + s().Value, Children: []core.Node{
+							triggermenu.ItemText{},
+						}}}
+					},
+					Separator: func(cx *core.Scope) core.Node {
+						return triggermenu.Separator{View: core.View{Style: core.Style{Height: core.Pt(1)}}}
+					},
+				},
+			}}},
+		}},
+	}
+}
+```
 
 ## Forms
 
