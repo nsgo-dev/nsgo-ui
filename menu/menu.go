@@ -51,6 +51,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	imenubar "github.com/oneo-me/nsgo-ui/internal/menubar"
 	"github.com/oneo-me/nsgo-ui/internal/overlay"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
@@ -102,6 +103,10 @@ type root struct {
 	// mounted ContextTriggers.
 	point    *core.Signal[*core.Point]
 	contexts int
+	// bar is the enclosing menubar.Root, if any.
+	bar             *imenubar.Host
+	barEntry        *imenubar.Menu
+	triggerDisabled func() bool
 }
 
 var (
@@ -186,7 +191,12 @@ func StateOf(cx *core.Scope) primitive.PopupState { return use(cx).Root }
 
 // Render implements core.Node.
 func (m Root) Render(cx *core.Scope) core.Node {
-	r := &root{onSelect: m.OnSelect, noWrap: m.NoWrap, entries: m.Items, point: core.NewSignal[*core.Point](cx, nil)}
+	bar := imenubar.Use(cx)
+	fwd := m.FocusableWhenDisabled
+	if bar != nil && bar.FocusableWhenDisabled != nil && bar.FocusableWhenDisabled() {
+		fwd = true
+	}
+	r := &root{onSelect: m.OnSelect, noWrap: m.NoWrap, entries: m.Items, point: core.NewSignal[*core.Point](cx, nil), bar: bar}
 	r.level = newLevel(cx, r, nil, m.NoWrap, overlay.Options{
 		Kind:         "menu",
 		Label:        m.Label,
@@ -204,8 +214,51 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		OnPayloadChange:      m.OnPayloadChange,
 		Controller:           m.Controller,
 
-		FocusableWhenDisabled: m.FocusableWhenDisabled,
+		FocusableWhenDisabled: fwd,
 	})
+	if bar != nil {
+		entry := &imenubar.Menu{
+			Label: r.Component().Label,
+			Open:  r.Open,
+			Peek:  r.Peek,
+			Disabled: func() bool {
+				return (bar.Disabled != nil && bar.Disabled()) || (r.triggerDisabled != nil && r.triggerDisabled())
+			},
+			Trigger: r.TriggerRef,
+			OpenMenu: func(last, hover bool, reason behavior.Reason) error {
+				r.last, r.hover = last, hover
+				if r.Peek() {
+					if !hover {
+						r.initialFocus()
+					}
+					return nil
+				}
+				err := r.SetOpen(true, reason)
+				if err != nil {
+					r.last, r.hover = false, false
+					return err
+				}
+				r.ReturnToTrigger()
+				return nil
+			},
+			CloseMenu: func(returnFocus bool, reason behavior.Reason) error {
+				if !returnFocus {
+					return r.CloseNoFocus(reason)
+				}
+				return r.SetOpen(false, reason)
+			},
+		}
+		r.barEntry = entry
+		bar.Register(cx, entry)
+		was := core.Untracked(cx, r.Open)
+		cx.Effect(func() {
+			now := r.Open()
+			if now && !was {
+				cx.Untrack(func() { bar.Opened(entry, behavior.ReasonImperative) })
+			}
+			was = now
+		})
+	}
 	cx.Effect(func() {
 		if !r.Open() {
 			cx.Untrack(func() { r.point.Set(nil) })
@@ -415,8 +468,30 @@ type Trigger struct {
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
 	r := useRoot(cx)
+	tv := t.View
+	if r.bar != nil {
+		r.triggerDisabled = tv.Disabled
+		if r.bar.Disabled != nil {
+			tv.Disabled = primitive.Any(r.bar.Disabled, tv.Disabled)
+		}
+		if tv.Role == core.RoleNone {
+			tv.Role = core.RoleMenuItem
+		}
+	}
 	v := primitive.Part{
 		OnKeyDown: func(ev core.KeyEvent) bool {
+			if r.bar != nil && r.bar.Vertical() {
+				if ev.Modifiers == (core.Modifiers{}) && ev.Key == openKey(cx) {
+					r.last = false
+					if r.Peek() {
+						r.initialFocus()
+						return true
+					}
+					_ = r.SetOpen(true, behavior.ReasonTriggerPress)
+					return true
+				}
+				return false
+			}
 			switch ev.Key {
 			case "down", "up":
 				r.last = ev.Key == "up"
@@ -431,8 +506,12 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 			}
 			return false
 		},
-	}.Bind(t.View)
-	return r.TriggerPart(cx, v, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
+	}.Bind(tv)
+	v = r.TriggerPart(cx, v, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
+	if r.bar != nil {
+		v = r.bar.BindTrigger(cx, r.barEntry, v)
+	}
+	return v
 }
 
 // Content is the menu's list, laid in an overlay beside its anchor, the
@@ -472,6 +551,14 @@ func (c Content) Render(cx *core.Scope) core.Node {
 		// Opened by a ContextTrigger, the menu lies at the pointer, its
 		// start corner on it.
 		p.Anchor = behavior.Anchor{Bounds: r.contextBounds}
+		if p.Align == 0 {
+			p.Align = core.AlignStart
+		}
+	}
+	if r.bar != nil {
+		if r.bar.Vertical() && c.Side == 0 && c.Placement == 0 {
+			p.Side = behavior.SideEnd
+		}
 		if p.Align == 0 {
 			p.Align = core.AlignStart
 		}

@@ -64,7 +64,7 @@
 
 - 无头 `Button`、`Input`、`Textarea`、`Label`，`Checkbox` 与 `CheckboxGroup`、`Switch`、`Slider`、`Rating`。
 - `Select` 与 `Autocomplete`、`FileInput`。
-- `Menubar` 与 `NavigationMenu`。
+- `Menubar` 与 `NavigationMenu`（已完成：`menubar.Root` 单 Tab 停靠点与记忆、Left/Right 切换菜单、Down/Up 聚焦首尾项、悬停切换、纵向与 RTL，`navigationmenu` 的 `List`/`Item`/`Trigger`/`Content`/`Link`（`Current`/`CloseOnSelect`）/`LinkIcon`/`Viewport`（共享视口、方向动画与尺寸信号）/`Indicator`（`FollowHover` 与矩形信号）、悬停延迟、`ClickOnly` 与纵向侧栏，遵循 disclosure-navigation 模式并接入 Agent `Reveals`）。
 - `Calendar`、`DateInput`、`TimeInput` 与 `DatePicker`。
 
 ## Phase 7 — v0.7：新组件（展示、布局与专业控件）与收尾

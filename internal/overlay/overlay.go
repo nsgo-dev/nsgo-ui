@@ -161,6 +161,9 @@ type Root struct {
 	// hoverBy is the hover intent of the trigger whose hover opened the
 	// overlay, nil while something else opened it.
 	hoverBy *behavior.HoverIntent
+	// noReturn suppresses returnFocus for the next close, used when a
+	// menubar switches directly to another menu.
+	noReturn bool
 }
 
 var parentKey = core.NewKey[*Root]("nsgo-ui/overlay.parent", nil)
@@ -366,6 +369,27 @@ func (r *Root) CloseWith(value any, reason behavior.Reason) error {
 	return err
 }
 
+// CloseNoFocus closes the overlay for reason without returning focus to its
+// trigger, as a menubar does when switching directly to another menu.
+func (r *Root) CloseNoFocus(reason behavior.Reason) error {
+	if !r.state.Peek() {
+		return nil
+	}
+	r.noReturn = true
+	err := r.SetOpen(false, reason)
+	if err != nil {
+		r.noReturn = false
+	}
+	return err
+}
+
+// ReturnToTrigger ensures closing the open overlay returns focus to its
+// trigger rather than whatever held focus before it opened.
+func (r *Root) ReturnToTrigger() {
+	r.fromTrigger = true
+	r.prev = nil
+}
+
 // finish runs the Open callbacks as the overlay closes for reason.
 func (r *Root) finish(reason behavior.Reason) {
 	waiting, value := r.waiting, r.returned
@@ -398,6 +422,10 @@ func (r *Root) DescriptionRef() *core.Ref { return r.desc }
 // the element focused before when something else, such as a shortcut or an
 // agent, opened it.
 func (r *Root) returnFocus() *core.Ref {
+	if r.noReturn {
+		r.noReturn = false
+		return stay
+	}
 	target := r.mounted
 	if !r.fromTrigger && r.prev != nil {
 		target = r.prev

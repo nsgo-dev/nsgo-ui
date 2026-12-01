@@ -185,6 +185,7 @@ func Root(cx *core.Scope) core.Node {
 					switchesSection(t),
 					floatingSection(t),
 					formInputsSection(t),
+					navMenusSection(t),
 				},
 			},
 		},
