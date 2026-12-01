@@ -318,6 +318,82 @@ func Workspace(cx *core.Scope) core.Node {
 }
 ```
 
+## Command pages, data and loading results
+
+A palette may declare its commands as data in `Root.Items`, rendered by `command.Entries`: groups, separators, and commands whose `Children` form a page. Opening a page empties the query; Escape clears the query and then goes back, and Backspace in the empty query goes back with the page's query put back (`Root.Pages` holds the stack). `Shortcut` runs a command whatever the query or page, `OnSelect` runs before `OnAction` and may cancel it, and an action that finishes later leaves the command pending (`data-pending:`, busy) or in the error state:
+
+```go
+// Palette lists commands declared as data: a group, a nested Theme page,
+// a shortcut that runs whatever the query, and a sync that finishes later.
+func Palette(cx *core.Scope, ran *core.Signal[string], sync primitive.AsyncAction) core.Node {
+	pick := func(v string, _ *primitive.Details) { ran.Set(v) }
+	return command.Root{
+		Items: []command.Entry{
+			{Group: true, Label: "File", Children: []command.Entry{
+				{Value: "new", Label: "New file", Shortcut: "mod+alt+n", OnSelect: pick},
+				// Opens a page; Escape, or Backspace in the empty query, goes back.
+				{Value: "theme", Label: "Theme", Children: []command.Entry{
+					{Value: "light", Label: "Light", OnSelect: pick},
+					{Value: "dark", Label: "Dark", OnSelect: pick},
+				}},
+			}},
+			{Separator: true},
+			// Pending until sync calls done; OnSelect may cancel it first.
+			{Value: "sync", Label: "Sync settings", OnAction: sync},
+		},
+		View: core.View{Label: "Commands", Children: []core.Node{
+			command.Input{View: core.Input{TestID: "query", Placeholder: "Type a command"}},
+			command.List{View: core.View{Children: []core.Node{
+				command.Empty{View: core.View{Children: text("No results")}},
+				command.Entries{
+					Item: func(e command.Entry) core.View {
+						return core.View{TestID: e.Value, Class: "flex-row gap-2 data-pending:opacity-50", Children: []core.Node{
+							command.ItemText{}, // the label, the letters typed in bold
+							command.Shortcut{},
+						}}
+					},
+					Heading:   func(label string) core.View { return core.View{Children: text(label)} },
+					Separator: func() core.View { return core.View{Style: core.Style{Height: core.Pt(1)}} },
+				},
+			}}},
+		}},
+	}
+}
+```
+
+Results that load as the query changes come from `behavior.AsyncOptions`: pass `FilterMode: command.FilterNone`, its `Loading`, `Err` and `LoadMore`, and render them near the viewport with `command.VirtualList`:
+
+```go
+// IssueSearch loads issues as the query changes, a page at a time, into a
+// virtual list with a status line.
+func IssueSearch(cx *core.Scope, load behavior.AsyncLoad[command.Entry]) core.Node {
+	query := core.NewSignal(cx, "")
+	issues := behavior.NewAsyncOptions(cx, behavior.AsyncOptionsConfig[command.Entry]{Query: query.Get, Load: load})
+	return command.Root{
+		ItemsFunc:     issues.Items,
+		FilterMode:    command.FilterNone, // the server filtered them
+		Loading:       issues.Loading,
+		Error:         issues.Err,
+		OnLoadMore:    issues.LoadMore,
+		Query:         query.Get,
+		OnQueryChange: func(q string, _ *primitive.Details) { query.Set(q) },
+		View: core.View{Label: "Issues", Children: []core.Node{
+			command.Input{View: core.Input{TestID: "search"}},
+			command.Status{View: core.View{TestID: "status"}}, // "Loading", then the error
+			command.List{View: core.View{Children: []core.Node{
+				command.Empty{View: core.View{Children: text("No issues")}},
+				command.VirtualList{
+					View: core.List{Style: core.Style{Height: core.Pt(200)}},
+					Row: func(cx *core.Scope, e command.Entry, row behavior.VirtualRow) core.View {
+						return core.View{TestID: e.Value, Style: core.Style{Height: core.Pt(30)}, Children: []core.Node{command.ItemText{}}}
+					},
+				},
+			}}},
+		}},
+	}
+}
+```
+
 ## Traps
 
 - Swipe-to-dismiss comes with `drawer` and `toast`; `drawer.Root.NoCloseOnSwipe`, `toast.Toaster.NoSwipe` and `SwipeDirections` change it. Use `behavior.NewSwipe` for your own swipeable views.
@@ -328,4 +404,6 @@ func Workspace(cx *core.Scope) core.Node {
 - A combobox puts the selection's label back in the input as the popup closes without a pick; `AllowCustomValue` keeps the text and clears a single selection it no longer names. A multiple combobox clears the text after a pick unless `KeepQuery`.
 - An `Input` inside `combobox.Content` is the sheet's field, not a second combobox: the focus moves to it as the sheet opens and back as it closes. Give the outer `Input` a `Ref` of its own only before a `Label`.
 - `listbox.Root.Items` and `combobox` items are what agents list, whatever renders; a `VirtualList` needs `Items` (a listbox without them collects the `Option`s it renders).
+- A command palette filters fuzzily by default (`FilterMode`); markup `Item`s keep their order, data commands rank best first. Item views stay mounted while filtered out or on another `Page`, hidden, so their shortcuts run; inside a `command.Dialog` they run while it is open, and closing it empties the query and the pages.
+- A palette's `Status` part silences its count announcements ("3 results"); `Empty` waits while `Loading` reports true.
 - Check these with the matching patterns in [testing.md](testing.md): the palette must be open for `PatternCommand`, and `PatternOTP` needs empty slots.
