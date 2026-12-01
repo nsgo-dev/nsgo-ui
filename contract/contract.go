@@ -201,6 +201,16 @@ const (
 	// share their room. With Collapsible, Enter at the minimum Home left
 	// expands the pane and Enter again collapses it back to the minimum.
 	PatternWindowSplitter
+	// PatternTriggerMenu verifies a trigger menu: typing Text (a trigger
+	// such as "@") at the end of the text input Trigger, a RoleCombobox
+	// or RoleTextField, opens Content, a RoleListbox of RoleOption Items
+	// with the first enabled one highlighted (Selected) and the input
+	// Expanded when it is a combobox; Down moves the highlight past
+	// Disabled items while the focus stays in the input; Escape closes
+	// Content and Control+Space (Shortcut) reopens it; pressing the first
+	// enabled item closes Content and changes the input's text, the
+	// focus staying in it.
+	PatternTriggerMenu
 )
 
 // String returns the pattern's lower-case name.
@@ -236,10 +246,12 @@ type PatternOptions struct {
 	Next     string
 	Previous string
 	// Text is what PatternOTP, PatternTokenInput and PatternFormControl
-	// type, a value the component accepts.
+	// type, a value the component accepts, and the trigger
+	// PatternTriggerMenu types.
 	Text string
-	// Shortcut is the key PatternToastRegion presses to reach the toasts;
-	// "f6" when empty.
+	// Shortcut is the key PatternToastRegion presses to reach the toasts,
+	// "f6" when empty, and the key PatternTriggerMenu reopens a dismissed
+	// match with, "ctrl+space" when empty.
 	Shortcut string
 	// Parent locates the open overlay Content holding the menu of
 	// PatternNestedMenu.
