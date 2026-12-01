@@ -1,4 +1,4 @@
-# Inputs, forms, feedback, pickers, command and tree
+# Inputs, files, forms, feedback, pickers, command and tree
 
 Snippets for the components with more parts than a field or a tab list. [build-interface.md](build-interface.md) lists every field and what agents see; this page shows them wired together.
 
@@ -52,6 +52,38 @@ func Inputs(cx *core.Scope) core.Node {
 	}}
 }
 ```
+
+## Files
+
+`fileinput.Root` holds `[]fileinput.File` (a `core.File` with `RelativePath` for files read from a folder). A `Trigger` opens `Scope.PickFiles` (with `Directory`, `PickDirectories`; with `Capture`, the camera where `Env.CanTakePhoto`), a `Dropzone` takes files and folders dropped from another app and, with `Paste`, Mod+V, and the `List` is one Tab stop whose Delete and Backspace remove the focused file. Every file is checked against `Accept` (`"image/*"`, `"image/png"`, `".pdf"`), `MinSize`, `MaxSize`, `Validate` and `MaxFiles` (one without `Multiple`, where a new file replaces the old); `OnReject` gets the refused ones with `RejectFileType`, `RejectTooLarge`, `RejectTooSmall`, `RejectTooMany` or `Validate`'s own reason. Changes carry `ReasonPicker`, `ReasonDrop`, `behavior.ReasonPaste`, `behavior.ReasonKeyboard`, `ReasonRemovePress`, `behavior.ReasonReset` or `behavior.ReasonImperative`, and are announced politely:
+
+```go
+// Attachments takes images and PDFs chosen, dropped or pasted, up to five
+// of 10 MB each.
+func Attachments(cx *core.Scope) core.Node {
+	return fileinput.Root{
+		Multiple: true,
+		Accept:   []string{"image/*", ".pdf"},
+		MaxFiles: 5,
+		MaxSize:  10 << 20,
+		OnReject: func(rs []fileinput.Rejection, _ *primitive.Details) { rejected = rs },
+		View: core.View{Label: "Attachments", Style: core.Style{Gap: 8}, Children: []core.Node{
+			fileinput.Dropzone{Paste: true, View: core.View{TestID: "drop", Class: "data-dragging:opacity-50", Children: []core.Node{
+				fileinput.Trigger{View: core.View{TestID: "choose", Children: text("Choose files")}},
+			}}},
+			fileinput.List{View: core.View{TestID: "files"}, Row: func(cx *core.Scope, file func() fileinput.File) core.Node {
+				name := fileinput.RelativePath(file())
+				return fileinput.Item{View: core.View{TestID: name, Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
+					core.Text{ContentFunc: func() string { return name + " · " + fileinput.FormatFileSize(file().Size) }},
+					fileinput.ItemRemove{View: core.View{Label: "Remove " + name, Children: text("×")}},
+				}}}
+			}},
+		}},
+	}
+}
+```
+
+Folders are read off the UI goroutine, skipping `IsSystemFile` names (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `__MACOSX`, ...); the Root is busy and shows `data-loading:` meanwhile. A Dropzone shows `data-dragging:` while files are over it with `data-accept:` or `data-reject:` (full or read-only), and `data-rejected:` after a refusal; `StatusOf(cx)` reads the same inside the Root and `Controller.Dragging` / `Rejections` outside it. For a window-wide target, give the window's outermost view a `Dropzone{Target: ctl}` with the Root's `Controller`; Dropzones inside it take what is dropped over them first. `FormatFileSize` ("1.5 MB") and `FormatFileSizeBinary` ("1.5 MiB") format sizes.
 
 ## Forms
 
@@ -549,4 +581,5 @@ func Uploads(cx *core.Scope) core.Node {
 - `listbox.Root.Items` and `combobox` items are what agents list, whatever renders; a `VirtualList` needs `Items` (a listbox without them collects the `Option`s it renders).
 - A command palette filters fuzzily by default (`FilterMode`); markup `Item`s keep their order, data commands rank best first. Item views stay mounted while filtered out or on another `Page`, hidden, so their shortcuts run; inside a `command.Dialog` they run while it is open, and closing it empties the query and the pages.
 - A palette's `Status` part silences its count announcements ("3 results"); `Empty` waits while `Loading` reports true.
+- Files only drop on desktops and the web, and agents cannot add files: give touch screens a `Trigger`, and test drops with `nsgotest.App.DropFiles`, picks with `PickFiles` / `PickDirectories` and pastes with `ClipboardFiles`.
 - Check these with the matching patterns in [testing.md](testing.md): the palette must be open for `PatternCommand`, and `PatternOTP` needs empty slots.
