@@ -34,7 +34,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | Show/hide one panel, or a stack of them | `collapsible`, `accordion` |
 | Modal, confirm-or-cancel (queued with `alertdialog.Confirmer`), anchored panel, action list | `dialog`, `alertdialog`, `popover`, `menu` |
 | Always-visible list (rows or a row, virtual focus, virtualized), filtering input with options (chips, select all, create, custom values, options loaded from a server) | `listbox`, `combobox` ("Listbox and combobox" in [references/more-components.md](references/more-components.md)) |
-| Hierarchy of expandable items, optionally dragged to reorder and nest | `tree` |
+| Hierarchy of expandable items: checked with cascading strategies, loaded as they expand, rendered from paths, marking the current page, optionally dragged to reorder and nest | `tree` ("Checked, data and lazy trees" in [references/more-components.md](references/more-components.md)) |
 | Command palette, optionally in a Mod+K dialog | `command` |
 | Side panel or bottom sheet with snap points, hover hint, hover preview, notifications | `drawer`, `tooltip`, `hovercard`, `toast` |
 | Task progress, measurement in a range, page navigation, divider | `progress`, `meter`, `pagination`, `separator` |
