@@ -87,7 +87,7 @@ func TestPaginationPagesButtonsAndAgent(t *testing.T) {
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Pagination"},
 		Components: []contract.ComponentCheck{{
-			Ref: "Pagination", Kind: "pagination", Actions: []string{"setPage", "next", "previous"},
+			Ref: "Pagination", Kind: "pagination", Actions: []string{"setPage", "next", "previous", "first", "last"},
 			State: map[string]any{"page": 1, "count": 10},
 		}},
 	})
@@ -213,5 +213,205 @@ func TestPaginationBoundsControlledAndDisabled(t *testing.T) {
 	})
 	if want := []string{"2:itemPress", "2:imperative"}; !slices.Equal(seen, want) {
 		t.Fatalf("changes = %v, want %v", seen, want)
+	}
+}
+
+func TestPaginationTotalPageSizeAndBoundaries(t *testing.T) {
+	var total *core.Signal[int]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		total = core.NewSignal(cx, 115)
+		return pager(pagination.Root{
+			Total:       total.Get,
+			PageSize:    10,
+			Boundaries:  2,
+			DefaultPage: 6,
+			View:        core.View{TestID: "pager", Label: "Catalog"},
+		})
+	}, contract.Desktop)
+
+	// 115 items / 10 per page = 12 pages. With boundaries=2, siblings=1, page=6:
+	// 1, 2, ..., 5, 6, 7, ..., 11, 12
+	if got, want := entries(app), []string{"p1", "p2", "gap-start", "p5", "p6", "p7", "gap-end", "p11", "p12"}; !slices.Equal(got, want) {
+		t.Fatalf("entries(total=115, pageSize=10, boundaries=2) = %v, want %v", got, want)
+	}
+	app.Post(func() { total.Set(25) })
+	app.Settle()
+	// 25 items / 10 per page = 3 pages; page 6 clamps to 3.
+	if got, want := entries(app), []string{"p1", "p2", "p3"}; !slices.Equal(got, want) {
+		t.Fatalf("entries(total=25) = %v, want %v", got, want)
+	}
+	if !app.Find("id:p3").Props.Selected {
+		t.Fatal("page past new Total-derived count should clamp to page 3")
+	}
+}
+
+func TestPaginationKeepFocusWhenRangeMoves(t *testing.T) {
+	// Rebuild page buttons via core.Dynamic on every page change to prove
+	// behavior.KeepFocus restores focus onto the pressed page after the range moves.
+	var page *core.Signal[int]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		page = core.NewSignal(cx, 1)
+		return pagination.Root{
+			Page:         page.Get,
+			OnPageChange: func(next int, _ *primitive.Details) { page.Set(next) },
+			Count:        func() int { return 12 },
+			View: core.View{
+				TestID: "pager",
+				Style:  core.Style{Direction: core.Row},
+				Children: []core.Node{
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						items := behavior.PageRange(page.Get(), 12, 1, 1)
+						var nodes []core.Node
+						for _, item := range items {
+							if item.Ellipsis {
+								id := "gap-end"
+								if item.Start {
+									id = "gap-start"
+								}
+								nodes = append(nodes, pagination.Ellipsis{View: button(id, "…")})
+								continue
+							}
+							nodes = append(nodes, pagination.Page{
+								Page: item.Page,
+								View: button(fmt.Sprintf("p%d", item.Page), fmt.Sprint(item.Page)),
+							})
+						}
+						return core.Group(nodes)
+					}),
+				},
+			},
+		}
+	}, contract.Desktop)
+
+	app.Focus("id:p5")
+	contract.CheckFocus(t, app, "id:p5")
+	app.Key("enter")
+	app.Settle()
+	if !app.Find("id:p5").Props.Selected {
+		t.Fatal("Enter on page 5 should select page 5")
+	}
+	if got, want := entries(app), []string{"p1", "gap-start", "p4", "p5", "p6", "gap-end", "p12"}; !slices.Equal(got, want) {
+		t.Fatalf("entries after moving to page 5 = %v, want %v", got, want)
+	}
+	contract.CheckFocus(t, app, "id:p5")
+}
+
+func TestPaginationOnNavigateAndController(t *testing.T) {
+	ctrl := pagination.NewController()
+	if ctrl.Mounted() || ctrl.Page() != 0 || ctrl.Count() != 0 {
+		t.Fatalf("unmounted controller: mounted=%v page=%d count=%d", ctrl.Mounted(), ctrl.Page(), ctrl.Count())
+	}
+	if err := ctrl.First(); err != primitive.ErrNotMounted {
+		t.Fatalf("unmounted First() = %v, want ErrNotMounted", err)
+	}
+	if err := ctrl.Last(); err != primitive.ErrNotMounted {
+		t.Fatalf("unmounted Last() = %v, want ErrNotMounted", err)
+	}
+
+	var (
+		bridge *agent.Bridge
+		veto   bool
+		navs   []string
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		bridge = agent.New(cx, agent.Options{})
+		return pager(pagination.Root{
+			Total:       func() int { return 42 },
+			PageSize:    10,
+			DefaultPage: 2,
+			Controller:  ctrl,
+			OnPageChange: func(_ int, d *primitive.Details) {
+				if veto {
+					d.Cancel()
+				}
+			},
+			OnNavigate: func(p int, d *primitive.Details) {
+				navs = append(navs, fmt.Sprintf("%d:%s:%s", p, d.Reason, d.Source))
+			},
+			View: core.View{TestID: "pager", Label: "Posts"},
+		})
+	}, contract.Desktop)
+
+	if !ctrl.Mounted() || ctrl.Page() != 2 || ctrl.Count() != 5 {
+		t.Fatalf("mounted controller: mounted=%v page=%d count=%d", ctrl.Mounted(), ctrl.Page(), ctrl.Count())
+	}
+	for _, id := range []string{"id:first", "id:prev", "id:p1", "id:p2", "id:next", "id:last"} {
+		if role := app.Find(id).Props.Role; role != core.RoleLink {
+			t.Fatalf("%s role = %v, want RoleLink when OnNavigate is set", id, role)
+		}
+	}
+
+	// Pressing current page does not navigate.
+	app.Press("id:p2")
+	if len(navs) != 0 {
+		t.Fatalf("pressing current page navigated: %v", navs)
+	}
+
+	// Pointer/touch press navigates.
+	app.Press("id:p3")
+	if ctrl.Page() != 3 {
+		t.Fatalf("page = %d, want 3", ctrl.Page())
+	}
+
+	// Keyboard activation navigates with keyboard source.
+	app.Focus("id:p4")
+	app.Key("enter")
+	if ctrl.Page() != 4 {
+		t.Fatalf("page = %d, want 4", ctrl.Page())
+	}
+
+	// Controller First / Last / Next / Previous.
+	app.Post(func() {
+		if err := ctrl.Last(); err != nil {
+			t.Fatalf("Last() = %v", err)
+		}
+		if ctrl.Page() != 5 {
+			t.Fatalf("after Last(), page = %d, want 5", ctrl.Page())
+		}
+		if err := ctrl.First(); err != nil {
+			t.Fatalf("First() = %v", err)
+		}
+		if ctrl.Page() != 1 {
+			t.Fatalf("after First(), page = %d, want 1", ctrl.Page())
+		}
+		if err := ctrl.Next(); err != nil {
+			t.Fatalf("Next() = %v", err)
+		}
+		if err := ctrl.Previous(); err != nil {
+			t.Fatalf("Previous() = %v", err)
+		}
+	})
+	app.Settle()
+
+	// Vetoed controller call does not fire OnNavigate.
+	veto = true
+	app.Post(func() {
+		if err := ctrl.Last(); err != primitive.ErrCanceled {
+			t.Fatalf("vetoed Last() = %v, want ErrCanceled", err)
+		}
+		veto = false
+	})
+	app.Settle()
+
+	// Agent first/last actions.
+	app.Post(func() {
+		if res := bridge.Act(context.Background(), []agent.Step{{Ref: "Posts", Action: "last"}, {Ref: "Posts", Action: "first"}}); !res.OK {
+			t.Fatalf("agent last/first: %+v", res)
+		}
+	})
+	app.Settle()
+
+	wantNavs := []string{
+		"3:itemPress:touch",
+		"4:itemPress:keyboard",
+		"5:imperative:programmatic",
+		"1:imperative:programmatic",
+		"2:imperative:programmatic",
+		"1:imperative:programmatic",
+		"5:imperative:agent",
+		"1:imperative:agent",
+	}
+	if !slices.Equal(navs, wantNavs) {
+		t.Fatalf("navs = %v, want %v", navs, wantNavs)
 	}
 }

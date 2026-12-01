@@ -1,20 +1,30 @@
 // Package meter is a headless, unstyled meter: a Root showing a measurement
 // within a known range, such as disk usage or a password's strength, an
-// Indicator filling the share it covers and a Value showing it as text.
+// optional Label naming it, a Track holding an Indicator filling the share it
+// covers and a Value showing it as text.
 //
-//	meter.Root{Value: used.Get, Max: 512, High: new(450.0), View: core.View{Label: "Storage", Children: ...}}
-//	  meter.Indicator{View: core.View{Style: ...}}
-//	  meter.Value{Text: core.Text{Style: ...}}
+//	meter.Root{Value: used.Get, Max: 512, High: new(450.0), View: core.View{Children: []core.Node{
+//	  meter.Label{View: core.View{Children: []core.Node{core.Text{Content: "Storage"}}}},
+//	  meter.Track{View: core.View{Style: ..., Children: []core.Node{
+//	    meter.Indicator{View: core.View{Style: ...}},
+//	  }}},
+//	  meter.Value{Text: core.Text{Style: ...}},
+//	}}}
 //
 // Low and High split the range into a low, a medium and a high region, and
 // Optimum says which of them is best; the region the value falls in gives
-// its level: "optimum", "suboptimal" or "critical", shown as the root's data
-// state so data-critical: classes can style it. The value text defaults to
-// the share of the range, "40%", formatted with behavior.NumberFormat.
+// its level: "optimum", "suboptimal" or "critical", shown as the root's and
+// parts' data state so data-critical: classes can style them. Raw values
+// outside Min..Max are preserved for state and value labels while the
+// Indicator fill and Fraction clamp to 0..1. The value text defaults to the
+// share of the range, "40%", formatted with value/number in Locale.
+//
+// StateOf gives parts inside Root reactive signals for Value, Min, Max,
+// Fraction, Level and ValueText.
 //
 // Root registers a read-only "meter" component with the active agent.Bridge
-// exposing "value", "min", "max", "low", "high", "optimum", "valueText" and
-// "level", without actions.
+// exposing "value" (raw value), "min", "max", "fraction" (clamped 0..1),
+// "low", "high", "optimum", "valueText" and "level", without actions.
 package meter
 
 import (
@@ -24,11 +34,39 @@ import (
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
+// State is what a meter's parts read of it to style or animate themselves,
+// each method tracked inside reactive computations.
+type State interface {
+	// Value returns the raw measurement from Root.Value (Min when nil).
+	Value() float64
+	// Min returns the effective lower bound of the range.
+	Min() float64
+	// Max returns the effective upper bound of the range.
+	Max() float64
+	// Fraction returns the clamped share of the range from 0 to 1.
+	Fraction() float64
+	// Level returns "optimum", "suboptimal" or "critical".
+	Level() string
+	// ValueText returns the formatted label for the current value.
+	ValueText() string
+}
+
 type rootCtx struct {
 	rng       behavior.NumberRange
 	value     func() float64
 	valueText func() string
+	level     func() string
+	states    func() core.PartStates
+	labelRef  *core.Ref
+	labelText func() string
 }
+
+func (r *rootCtx) Value() float64    { return r.value() }
+func (r *rootCtx) Min() float64      { lo, _ := r.rng.Bounds(); return lo }
+func (r *rootCtx) Max() float64      { _, hi := r.rng.Bounds(); return hi }
+func (r *rootCtx) Fraction() float64 { return r.rng.Fraction(r.value()) }
+func (r *rootCtx) Level() string     { return r.level() }
+func (r *rootCtx) ValueText() string { return r.valueText() }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/meter.Root", nil)
 
@@ -40,12 +78,17 @@ func use(cx *core.Scope, part string) *rootCtx {
 	return r
 }
 
+// StateOf returns the state of the meter cx renders in, which its parts read
+// to style or animate themselves. Call it inside the Root.
+func StateOf(cx *core.Scope) State { return use(cx, "StateOf") }
+
 // Root is the meter. Its View defaults to RoleProgressBar, the closest role
-// NSGo reports for a gauge, with the value range and text; View.Label names
-// it for agents.
+// NSGo reports for a gauge, with the value range and text; View.Label (or a
+// Label part inside it) names it for assistive technology and agents.
 type Root struct {
 	View core.View
-	// Value returns the measurement, clamped to Min and Max; nil is Min.
+	// Value returns the measurement; nil is Min. Raw values outside Min..Max
+	// are kept while the Indicator fill clamps.
 	Value func() float64
 	// Min and Max bound the range; a zero Max is 100 and a Max below Min
 	// collapses the range to Min.
@@ -56,8 +99,16 @@ type Root struct {
 	// Optimum is the best value, clamped to the range; its region is the
 	// optimum one. Nil is the middle of the range.
 	Optimum *float64
-	// ValueText names value for assistive technology, agents and Value; nil
-	// shows its share of the range.
+	// Locale is the BCP 47 language tag used to format the default percent
+	// text (as value/number.FormatNumber takes it); "" is locale-neutral.
+	Locale string
+	// GetValueLabel formats the value label for assistive technology, agents
+	// and Value, receiving the locale-formatted percentage and the raw value.
+	// It takes precedence over ValueText.
+	GetValueLabel func(formattedValue string, value float64) string
+	// ValueText names value for assistive technology, agents and Value when
+	// GetValueLabel is nil; nil shows its share of the range. It receives the
+	// raw value.
 	ValueText func(value, min, max float64) string
 }
 
@@ -107,26 +158,46 @@ func (m Root) numberRange() behavior.NumberRange {
 // Render implements core.Node.
 func (m Root) Render(cx *core.Scope) core.Node {
 	v := m.View
-	r := &rootCtx{rng: m.numberRange()}
+	r := &rootCtx{
+		rng:      m.numberRange(),
+		labelRef: new(core.Ref),
+	}
 	lo, hi := r.rng.Bounds()
 	r.value = func() float64 {
 		if m.Value == nil {
 			return lo
 		}
-		return r.rng.Clamp(m.Value())
+		return m.Value()
 	}
 	r.valueText = func() string {
-		if m.ValueText != nil {
-			return m.ValueText(r.value(), lo, hi)
+		value := r.value()
+		if m.GetValueLabel != nil {
+			return m.GetValueLabel(gauge.Percent(r.rng, value, m.Locale), value)
 		}
-		return gauge.Percent(r.rng, r.value())
+		if m.ValueText != nil {
+			return m.ValueText(value, lo, hi)
+		}
+		return gauge.Percent(r.rng, value, m.Locale)
 	}
+	r.level = func() string { return m.Level(r.value()) }
+	r.states = func() core.PartStates { return core.PartStates{Data: []string{r.level()}} }
+	ownLabel, ownLabelFunc := v.Label, v.LabelFunc
 	comp := primitive.New(cx, primitive.Spec{
-		Kind:      "meter",
-		Label:     v.Label,
-		LabelFunc: v.LabelFunc,
-		Ref:       v.Ref,
-		Role:      core.RoleProgressBar,
+		Kind:  "meter",
+		Label: ownLabel,
+		LabelFunc: func() string {
+			if ownLabelFunc != nil {
+				if l := ownLabelFunc(); l != "" {
+					return l
+				}
+			}
+			if ownLabel == "" && r.labelText != nil {
+				return r.labelText()
+			}
+			return ""
+		},
+		Ref:  v.Ref,
+		Role: core.RoleProgressBar,
 	})
 	low, high, optimum := m.thresholds(r.rng)
 	comp.SetState(func() map[string]any {
@@ -135,11 +206,12 @@ func (m Root) Render(cx *core.Scope) core.Node {
 			"value":     value,
 			"min":       lo,
 			"max":       hi,
+			"fraction":  r.rng.Fraction(value),
 			"low":       low,
 			"high":      high,
 			"optimum":   optimum,
 			"valueText": r.valueText(),
-			"level":     m.Level(value),
+			"level":     r.level(),
 		}
 	})
 	rootKey.Provide(cx, r)
@@ -150,12 +222,42 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		}
 	}
 	return primitive.Part{
-		PartStates: func() core.PartStates { return core.PartStates{Data: []string{m.Level(r.value())}} },
+		LabelledBy: []*core.Ref{r.labelRef},
+		PartStates: r.states,
 	}.Bind(v)
 }
 
+// Label is the visible label naming the meter for assistive technology and
+// agents when Root.View has no Label of its own.
+type Label struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (l Label) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Label")
+	v := l.View
+	if v.Ref != nil {
+		r.labelRef = v.Ref
+	}
+	r.labelText = gauge.LabelText(v)
+	return gauge.Label(v, r.labelRef, r.states)
+}
+
+// Track is the meter's background track holding the Indicator. It carries the
+// root's level data state (optimum, suboptimal, critical).
+type Track struct {
+	View core.View
+}
+
+// Render implements core.Node.
+func (t Track) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Track")
+	return gauge.Track(t.View, r.states)
+}
+
 // Indicator is the filled share of the meter: its View's width is set to the
-// percent of its container the value covers.
+// clamped percent of its container the value covers.
 type Indicator struct {
 	View core.View
 }
@@ -163,7 +265,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(i.View, func() (float64, bool) { return r.rng.Fraction(r.value()), true })
+	return gauge.Fill(i.View, func() (float64, bool) { return r.rng.Fraction(r.value()), true }, r.states)
 }
 
 // Value shows the value text in its Text.
