@@ -39,6 +39,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Submenu kept open while the pointer travels to it | `behavior.NewSafeArea` (`Start(exit, submenuBounds)`, `Contains(p)`, `Stop`, `OnExpire` after `Timeout`, 300 ms), `behavior.InSafeArea` |
 | Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
 | Color math for a picker or swatch, cropping an image | `value/color`, `value/image` (see "Colors and cropped images") |
+| Calendar grids, date math, dates and times in a locale's way | `value/date` (see "Dates and times") |
 | Options with groups, filtering and a highlight; real or virtual focus | `behavior.NewListbox[K]` (`Item`, `Host` / `HostInput`, `Keys`), `behavior.ListRows` (see "Lists, virtualized rows and tree data" below) |
 | Long lists, logs that follow new lines, wheel pickers, text edited in place | `behavior.NewVirtualizer`, `NewStickToBottom`, `NewScrollPicker`, `NewInlineEdit` (below) |
 | Tree rows, levels and positions; checkboxes that cascade | `behavior.NewTreeCollection`, `TreeFromPaths`, `VisibleTreeRows`, `TreeCheckedStates` / `ToggleTreeChecked` (below) |
@@ -725,6 +726,45 @@ func Shades(brand string, n int) ([]string, error) {
 func Avatar(photo image.Image) ([]byte, error) {
 	region := crop.Fit(photo.Bounds().Size(), 1, crop.Region{Rotation: 90})
 	return crop.CropImage(photo, region, crop.CropOptions{Width: 256, Shape: crop.Circle})
+}
+```
+
+## Dates and times
+
+`value/date` is plain functions, with no scope, for calendars and date and time inputs. A locale is a BCP 47 tag, usually `i18n.Language(cx)`; `""` writes and reads `YYYY-MM-DD` and `HH:mm`, with weeks starting on Monday.
+
+- `date.ISODate{Year, Month, Day}` is a date with no time or zone, written `YYYY-MM-DD` (`String`, `ParseISO`, `IsValidISO`, `MustParseISO`, `New`, `FromTime`, `Time(loc)`, `Compare` / `Before` / `After`); the zero value is no date. `date.Today(timeZone)` reads the clock (`""` local, an IANA name otherwise).
+- `AddDays`, `AddMonths` (the day clamped to the month's last: January 31 + 1 month is February's last day), `AddYears` (February 29 becomes 28), `DaysBetween`, `Weekday`, `StartOfWeek` / `EndOfWeek(d, weekStartsOn)`, `StartOfMonth` / `EndOfMonth`, `DaysInMonth`, `ClampDate(d, lo, hi)` (a zero bound is open), `IsSameMonth`.
+- `date.MonthGrid(d, weekStartsOn, fixedWeeks)` returns the weeks a calendar shows, the days of the months around it filling the first and last weeks; pass `true` for a steady 6 weeks. `date.FirstDayOfWeek(locale)` is CLDR's first day for the locale's region (`-u-fw-` overrides it); prefer `time.Weekday(i18n.Regional(cx).FirstDayOfWeek % 7)`, the user's own setting, in an app. `MonthNames` / `WeekdayNames(locale, Wide | Abbreviated | Narrow)` are the stand-alone names, weekdays indexed by `time.Weekday`.
+- `date.FormatDate(d, locale, FormatOptions{Style, Skeleton})` writes `Short`, `Medium` (default), `Long` or `Full`, or the fields of a CLDR skeleton (`"MMMMy"` for a calendar's title, `"yMMMd"`). `FormatDateToParts` splits it into `PartYear` / `PartMonth` / `PartDay` / `PartWeekday` / `PartLiteral`; `FormatDateRange` writes shared fields once where the month is a word ("Nov 25 – 28, 2026").
+- `date.ParseDate(text, locale, reference)` reads `YYYY-MM-DD`, the locale's numeric order with any separators, or month names (the locale's or English); a missing year is the reference's, a two-digit year falls from 80 years before it to 19 after (`TwoDigitYearPast`), and impossible dates such as "2/30" fail. `date.DatePattern(locale)` gives a date input's `Fields` order, `Separator`, `Parts` / `Placeholder` ("MM/DD/YYYY") and `Example`.
+- `date.TimeOfDay{Hour, Minute, Second}` is `HH:mm[:ss]` (`ParseTimeOfDay`, `String`, `ISO(seconds)`, `On(d, loc)`). `HourCycleOf(locale)` is `H11`, `H12`, `H23` or `H24`; `DisplayHour` / `HourFrom` convert between 0–23 and what a 12- or 24-hour field shows. `FormatTime(t, locale, TimeOptions{Seconds, HourCycle})` and `ParseTime(text, locale)` ("1:04 pm", "下午1:04", "13.04").
+
+```go
+// MonthHeadings returns a calendar's title and weekday columns for the
+// month of day, in the week the locale starts on, and its weeks of dates.
+func MonthHeadings(day date.ISODate, locale string) (string, []string, [][7]date.ISODate) {
+	start := date.FirstDayOfWeek(locale)
+	names := date.WeekdayNames(locale, date.Narrow)
+	var columns []string
+	for i := range 7 {
+		columns = append(columns, names[(int(start)+i)%7])
+	}
+	title := date.FormatDate(day, locale, date.FormatOptions{Skeleton: "MMMMy"})
+	return title, columns, date.MonthGrid(day, start, true)
+}
+```
+
+```go
+// Typed reads what someone typed into a date field, keeping it in the
+// range the field allows, and writes it back the locale's way.
+func Typed(text, locale string, lo, hi date.ISODate) (string, bool) {
+	today, _ := date.Today("")
+	d, ok := date.ParseDate(text, locale, today)
+	if !ok {
+		return date.DatePattern(locale).Placeholder, false
+	}
+	return date.FormatDate(date.ClampDate(d, lo, hi), locale, date.FormatOptions{Style: date.Long}), true
 }
 ```
 
