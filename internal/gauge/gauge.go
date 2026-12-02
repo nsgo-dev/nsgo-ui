@@ -115,29 +115,12 @@ func Track(cx *core.Scope, v core.View, slot string, states func() core.PartStat
 
 // Fill renders v as the base.ProgressIndicator filling the share of the
 // track the gauge's value covers, clamped, over the caller's width; while
-// determinate reports false its width is the caller's.
-func Fill(cx *core.Scope, v core.View, slot string, determinate func() bool, states func() core.PartStates) core.View {
+// the gauge is indeterminate its width is the caller's.
+func Fill(cx *core.Scope, v core.View, slot string, states func() core.PartStates) core.View {
 	v.ImportantForAccessibility = core.ImportantNoHideDescendants
-	// base.ProgressIndicator lets the caller's width win over the fill.
-	style, styleFunc := v.Style, v.StyleFunc
-	width := style.Width
-	style.Width = core.Length{}
 	v = primitive.Adopt(cx, base.ProgressIndicator{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Class: v.Class, Style: style, Children: v.Children, TestID: v.TestID,
-		StyleFunc: func() core.Style {
-			var s core.Style
-			if styleFunc != nil {
-				s = styleFunc()
-			}
-			switch {
-			case determinate():
-				s.Width = core.Length{}
-			case s.Width == (core.Length{}):
-				s.Width = width
-			}
-			return s
-		},
+		Ref: v.Ref, Hooks: primitive.Hooks(v), FillWins: true,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
 	}, v)
 	return primitive.Part{
 		Slot:       slot,

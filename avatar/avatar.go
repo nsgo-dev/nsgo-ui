@@ -17,11 +17,10 @@
 // Delay, so a picture that loads quickly never flashes the Fallback.
 //
 // Root renders base.Avatar with its parts placed by the app, which gives
-// it its role, label, hooks and whether assistive technology hears it, and
-// the Fallback base.AvatarFallback, as large as the avatar unless its
-// style says otherwise. The Image stays nsgo-ui's: base.AvatarImage loads
-// only the root's source by URI and takes no image handlers. Every part
-// shows its slot ("avatar", "avatar-image", "avatar-fallback").
+// it its role, label, hooks, loading status and whether assistive
+// technology hears it; the Image renders base.AvatarImage, laid over the
+// avatar, and the Fallback base.AvatarFallback, as large as the avatar
+// unless its style says otherwise. Every part shows its slot ("avatar", "avatar-image", "avatar-fallback").
 //
 // Root is one image for assistive technology, named by its View.Label; the
 // pictures and the Fallback inside it are hidden from it. Root registers an
@@ -33,7 +32,6 @@
 package avatar
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -81,6 +79,28 @@ type State interface {
 type rootCtx struct {
 	status *core.Signal[Status]
 	shown  *core.Signal[bool]
+	// onStatus is the Image's OnStatusChange.
+	onStatus func(Status)
+}
+
+// setStatus follows base.Avatar's status: a picture shows once one has
+// loaded, stays while a new one loads (KeepPrevious) and goes when one
+// fails or there is none.
+func (r *rootCtx) setStatus(s base.AvatarStatus) {
+	next := Status(s)
+	switch next {
+	case StatusLoaded:
+		r.shown.Set(true)
+	case StatusIdle, StatusError:
+		r.shown.Set(false)
+	}
+	if r.status.GetUntracked() == next {
+		return
+	}
+	r.status.Set(next)
+	if r.onStatus != nil {
+		r.onStatus(next)
+	}
 }
 
 func (r *rootCtx) Status() Status { return r.status.Get() }
@@ -127,7 +147,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	})
 	rootKey.Provide(cx, r)
 	out := primitive.Adopt(cx, base.Avatar{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true,
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true, KeepPrevious: true, OnStatusChange: r.setStatus,
 		Label: v.Label, LabelFunc: v.LabelFunc, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
 		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}, v)
@@ -135,141 +155,31 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	return primitive.Part{PartStates: r.states}.Bind(v)
 }
 
-// Image is the avatar's picture. Its View is the core.Image the caller
-// styles, with its Source or SourceFunc; it shows once its source has
-// loaded. While a new source loads, the picture loaded before stays in its
-// place in a copy of View whose TestID ends in "-previous".
+// Image is the avatar's picture, a base.AvatarImage laid over the avatar.
+// Its View is the core.Image the caller styles, with its Source or
+// SourceFunc, which may be any source a core.Image takes, and its loading
+// handlers; it shows once its source has loaded. While a new source loads,
+// the picture loaded before stays in its place.
 type Image struct {
 	View core.Image
 	// OnStatusChange runs as the loading status changes.
 	OnStatusChange func(status Status)
 }
 
-// entry is a source and the key that tells it from others.
-type entry struct {
-	key string
-	src core.ImageSource
-}
-
-// keyOf returns a key telling src from other sources, "" for no source.
-func keyOf(src core.ImageSource) string {
-	switch {
-	case src.URI != "":
-		return "uri:" + src.URI
-	case src.Pixels != nil:
-		return fmt.Sprintf("pixels:%p:%d", src.Pixels, src.Version)
-	case src.Offscreen != nil:
-		return fmt.Sprintf("offscreen:%p:%d", src.Offscreen, src.Version)
-	case len(src.Data) > 0:
-		return fmt.Sprintf("data:%p:%d", &src.Data[0], len(src.Data))
-	}
-	return ""
-}
-
-// instant reports a source that shows without loading.
-func instant(src core.ImageSource) bool { return src.Pixels != nil || src.Offscreen != nil }
-
 // Render implements core.Node.
 func (i Image) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Image")
-	view := i.View
-	source := func() core.ImageSource {
-		if view.SourceFunc != nil {
-			return view.SourceFunc()
-		}
-		return view.Source
+	r.onStatus = i.OnStatusChange
+	v := i.View
+	src, srcFunc := v.Source, v.SourceFunc
+	if srcFunc == nil {
+		srcFunc = func() core.ImageSource { return src }
 	}
-	want := core.NewMemoFunc(cx, func() entry {
-		src := source()
-		return entry{key: keyOf(src), src: src}
-	}, func(a, b entry) bool { return a.key == b.key })
-	// shown is the picture on screen: the loaded current source, or the one
-	// loaded before while the current one loads.
-	shown := core.NewSignalFunc(cx, entry{}, func(a, b entry) bool { return a.key == b.key })
-	setStatus := func(s Status) {
-		if r.status.GetUntracked() == s {
-			return
-		}
-		r.status.Set(s)
-		if i.OnStatusChange != nil {
-			i.OnStatusChange(s)
-		}
-	}
-	cx.Effect(func() {
-		w := want.Get()
-		cx.Untrack(func() {
-			switch {
-			case w.key == "":
-				shown.Set(entry{})
-				setStatus(StatusIdle)
-			case w.key == shown.GetUntracked().key || instant(w.src):
-				shown.Set(w)
-				setStatus(StatusLoaded)
-			default:
-				setStatus(StatusLoading)
-			}
-			r.shown.Set(shown.GetUntracked().key != "")
-		})
-	})
-	loaded := func() bool { return want.Get().key != "" && want.Get().key == shown.Get().key }
-	current := view
-	current.Source, current.SourceFunc = core.ImageSource{}, func() core.ImageSource { return want.Get().src }
-	current.ElementsHidden = true
-	current.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("avatar", "image")), r.states), view.PartStates)
-	own := view.StyleFunc
-	current.StyleFunc = func() core.Style {
-		s := view.Style
-		if own != nil {
-			s = s.Merge(own())
-		}
-		if loaded() {
-			return s
-		}
-		// Hidden until loaded, over the previous picture when there is one.
-		s.Opacity = core.Alpha(0)
-		if shown.Get().key != "" {
-			s.Position, s.Top, s.Left = core.Absolute, core.Pt(0), core.Pt(0)
-		}
-		return s
-	}
-	onLoad, onError := view.OnLoad, view.OnError
-	current.OnLoad = func(pixels core.Size) {
-		if w := want.GetUntracked(); w.key != "" {
-			shown.Set(w)
-			r.shown.Set(true)
-			setStatus(StatusLoaded)
-		}
-		if onLoad != nil {
-			onLoad(pixels)
-		}
-	}
-	current.OnError = func(err error) {
-		if want.GetUntracked().key != "" {
-			shown.Set(entry{})
-			r.shown.Set(false)
-			setStatus(StatusError)
-		}
-		if onError != nil {
-			onError(err)
-		}
-	}
-	previous := view
-	previous.Source, previous.SourceFunc = core.ImageSource{}, func() core.ImageSource { return shown.Get().src }
-	previous.ElementsHidden = true
-	previous.Ref = nil
-	previous.OnLoadStart, previous.OnProgress, previous.OnLoad, previous.OnError, previous.OnLoadEnd = nil, nil, nil, nil, nil
-	if previous.TestID != "" {
-		previous.TestID += "-previous"
-	}
-	return core.Group{
-		core.Show{
-			When: func() bool { return shown.Get().key != "" && !loaded() },
-			Then: func(*core.Scope) core.Node { return previous },
-		},
-		core.Show{
-			When: func() bool { return want.Get().key != "" && r.status.Get() != StatusError },
-			Then: func(*core.Scope) core.Node { return current },
-		},
+	return base.AvatarImage{
+		Ref: v.Ref, SrcFunc: srcFunc,
+		OnLoadStart: v.OnLoadStart, OnProgress: v.OnProgress, OnLoad: v.OnLoad, OnError: v.OnError, OnLoadEnd: v.OnLoadEnd,
+		PartStates: primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("avatar", "image")), r.states), v.PartStates),
+		Class:      v.Class, Style: v.Style, StyleFunc: v.StyleFunc, ResizeMode: v.ResizeMode, TestID: v.TestID,
 	}
 }
 
