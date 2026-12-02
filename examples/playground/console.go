@@ -389,14 +389,14 @@ func (c *console) view(t theme) core.Node {
 		Style: core.Style{
 			Width:       core.Pt(400),
 			MinWidth:    core.Pt(400),
-			FlexShrink:  0,
+			FlexShrink:  core.NoShrink,
 			Background:  t.Surface(),
 			Borders:     core.Edges{Left: 1},
 			BorderColor: t.Border(),
 		},
 		Children: []core.Node{
 			core.Scroll{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Padding: core.All(16), Gap: 14},

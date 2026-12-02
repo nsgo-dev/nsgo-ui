@@ -87,7 +87,7 @@ func projectSection(t theme, s *state) core.Node {
 			core.View{
 				Style: core.Style{Direction: core.Row, Gap: 16},
 				Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0)}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)}, Children: []core.Node{
 						labelled(t, "Visibility", nsgoui.Select[string]{
 							Label: "Visibility",
 							Value: s.visibility.Get,
@@ -99,7 +99,7 @@ func projectSection(t theme, s *state) core.Node {
 							OnChange: s.visibility.Set,
 						}),
 					}},
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), Gap: 6}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), Gap: 6}, Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return fmt.Sprintf("Rate limit: %.0f req/s", s.rateLimit.Get()) },
 							Style:       t.caption(),
@@ -276,7 +276,7 @@ func selectionSection(t theme, s *state) core.Node {
 				Value:         s.framework.Get,
 				OnValueChange: func(v []string, _ *primitive.Details) { s.framework.Set(v) },
 				View: core.View{Label: "Framework", Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
-					combobox.Input{View: core.Input{TestID: "framework", Placeholder: "Search frameworks", Style: core.Style{FlexGrow: 1, FlexShrink: 1}}},
+					combobox.Input{View: core.Input{TestID: "framework", Placeholder: "Search frameworks", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}}},
 					combobox.Trigger{View: core.View{TestID: "framework-toggle", Label: "Show frameworks", Style: t.control(), Children: text("▾")}},
 					combobox.Content{View: core.Overlay{TestID: "framework-popup", Placement: core.PlaceBottom, Offset: 4, Children: []core.Node{
 						core.View{Style: t.list().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{

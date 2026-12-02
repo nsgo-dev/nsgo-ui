@@ -70,7 +70,7 @@ func sheets(cx *core.Scope) core.Node {
 						Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(36), Height: core.Pt(5), CornerRadius: 3, Background: t.Border()}}}}},
 					drawer.Title{View: core.View{Style: ui.TypeTitle, Children: text("Comments")}},
 					drawer.Description{View: core.View{Style: t.caption(), Children: text("Drag the handle, press it or use the arrow keys. The list scrolls before the sheet moves.")}},
-					core.Scroll{TestID: "comments-list", Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: comments},
+					core.Scroll{TestID: "comments-list", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: comments},
 				},
 			}},
 		},

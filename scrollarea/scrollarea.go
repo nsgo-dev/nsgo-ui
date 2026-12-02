@@ -450,7 +450,7 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	r.axes.Set(axes{x: horizontal || vp.Both, y: !horizontal})
 	sc.HideIndicator = true
 	content := core.View{
-		Style: core.Style{FlexShrink: 0, AlignSelf: core.AlignStart},
+		Style: core.Style{FlexShrink: core.NoShrink, AlignSelf: core.AlignStart},
 		OnLayout: func(b core.Bounds) {
 			r.content.Set(b.Size)
 		},
@@ -486,7 +486,7 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 			OnScroll:      func(ev core.ScrollEvent) { r.scrolled(ev, true, false) },
 			// As tall as the content, so the outer view scrolls it.
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: 0, Height: core.Pt(r.content.Get().Height)}
+				return core.Style{FlexShrink: core.NoShrink, Height: core.Pt(r.content.Get().Height)}
 			},
 			Children: []core.Node{content},
 		}

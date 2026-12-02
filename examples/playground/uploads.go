@@ -54,7 +54,7 @@ func uploadsBody(cx *core.Scope, uploads *fileinput.Controller) core.Node {
 				TestID: prefix + name,
 				Style:  t.row().Merge(core.Style{Gap: 8}),
 				Children: []core.Node{
-					core.Text{Content: name, Style: core.Style{FlexGrow: 1, FlexShrink: 1}},
+					core.Text{Content: name, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}},
 					core.Text{ContentFunc: func() string { return fileinput.FormatFileSize(file().Size) }, Style: t.caption()},
 					fileinput.ItemRemove{View: core.View{TestID: prefix + "rm-" + name, Label: "Remove " + name, Style: t.control().Merge(core.Style{Padding: core.Symmetric(0, 6)}), Children: text("×")}},
 				},
