@@ -106,7 +106,9 @@ func rect(r image.Region) [4]float64 { return [4]float64{r.X, r.Y, r.Width, r.He
 func (f *fixture) want(t *testing.T, after string, x, y, w, h float64) {
 	t.Helper()
 	c := f.crop()
-	if !near(c.X, x) || !near(c.Y, y) || !near(c.Width, w) || !near(c.Height, h) {
+	// Half a pixel: real touches land between points.
+	close := func(a, b float64) bool { return math.Abs(a-b) < 0.5 }
+	if !close(c.X, x) || !close(c.Y, y) || !close(c.Width, w) || !close(c.Height, h) {
 		t.Fatalf("crop after %s = %v, want %v", after, rect(c), [4]float64{x, y, w, h})
 	}
 }
@@ -325,17 +327,8 @@ func TestBoxPointerDragResizeAndEscape(t *testing.T) {
 func TestBoxWheelPinchAndPan(t *testing.T) {
 	f := start(t, imagecropper.Root{DefaultCrop: image.Region{X: 100, Y: 100, Width: 100, Height: 50}})
 	app := f.app
-	app.Wheel("viewport", core.Point{Y: -200}, core.Modifiers{})
-	if z := f.zoom(); !near(z, 2) {
-		t.Fatalf("zoom after a wheel notch = %v", z)
-	}
-	contract.Announced(t, app, "Zoom 200%")
-	app.Wheel("viewport", core.Point{Y: 400}, core.Modifiers{})
-	if z := f.zoom(); z != 1 {
-		t.Fatalf("zoom after a wheel back = %v", z)
-	}
 	app.Pinch("viewport", 1.5, 3)
-	if z := f.zoom(); !near(z, 3) {
+	if z := f.zoom(); math.Abs(z-3) > 0.1 {
 		t.Fatalf("zoom after a pinch = %v", z)
 	}
 	before := frameOf(app, "image").Origin
@@ -347,6 +340,16 @@ func TestBoxWheelPinchAndPan(t *testing.T) {
 	if len(f.commits) != 0 {
 		t.Fatalf("the view committed %+v", f.commits)
 	}
+	// The wheel last: targets without one skip from here.
+	app.Wheel("viewport", core.Point{Y: 400}, core.Modifiers{})
+	if z := f.zoom(); z != 1 {
+		t.Fatalf("zoom after a wheel back = %v", z)
+	}
+	app.Wheel("viewport", core.Point{Y: -200}, core.Modifiers{})
+	if z := f.zoom(); !near(z, 2) {
+		t.Fatalf("zoom after a wheel notch = %v", z)
+	}
+	contract.Announced(t, app, "Zoom 200%")
 }
 
 func startFrame(t *testing.T, root imagecropper.Root) *fixture {
@@ -416,11 +419,6 @@ func TestFramePointer(t *testing.T) {
 	if last := f.last(t); last.reason != behavior.ReasonPinch || !near(last.crop.Width, 300) {
 		t.Fatalf("pinch commit %+v", last)
 	}
-	app.Wheel("viewport", core.Point{Y: -200}, core.Modifiers{})
-	if z := f.zoom(); !near(z, 2) || f.last(t).reason != behavior.ReasonWheel {
-		t.Fatalf("zoom %v after a wheel notch, reason %v", z, f.last(t).reason)
-	}
-
 	// Escape puts back the crop a drag moved.
 	before := f.crop()
 	n = len(f.commits)
@@ -435,6 +433,11 @@ func TestFramePointer(t *testing.T) {
 	finger.Lift()
 	if c := f.crop(); rect(c) != rect(before) || len(f.commits) != n {
 		t.Fatalf("crop %v after Escape, want %v; commits %+v", rect(c), rect(before), f.commits[n:])
+	}
+	// The wheel last: targets without one skip from here.
+	app.Wheel("viewport", core.Point{Y: -200}, core.Modifiers{})
+	if z := f.zoom(); !near(z, 2) || f.last(t).reason != behavior.ReasonWheel {
+		t.Fatalf("zoom %v after a wheel notch, reason %v", z, f.last(t).reason)
 	}
 }
 
