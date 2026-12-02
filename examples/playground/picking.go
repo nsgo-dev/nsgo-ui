@@ -275,7 +275,7 @@ func cityPicker(cx *core.Scope) core.Node {
 			View: core.View{Label: "City", Style: core.Style{Gap: 4}, Children: []core.Node{
 				combobox.Label{View: core.View{Children: []core.Node{core.Text{Content: "Travel to", Style: t.caption()}}}},
 				core.View{Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
-					combobox.Input{View: core.Input{TestID: "city", Placeholder: "Search cities", Style: core.Style{FlexGrow: 1, FlexShrink: 1}}},
+					combobox.Input{View: core.Input{TestID: "city", Placeholder: "Search cities", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}}},
 					combobox.Clear{View: core.View{TestID: "city-clear", Style: t.control(), Children: text("×")}},
 				}},
 				combobox.Value[string]{View: core.View{TestID: "city-value", Style: t.caption()}, Placeholder: "No city yet"},

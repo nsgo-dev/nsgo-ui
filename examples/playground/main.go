@@ -145,7 +145,7 @@ func Root(cx *core.Scope) core.Node {
 	uploads := fileinput.NewController()
 
 	workspace := core.Scroll{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		Children: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.All(24), Gap: 16},

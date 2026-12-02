@@ -29,7 +29,7 @@ func (t theme) card() core.Style {
 
 // grow is a card that shares a row with others.
 func (t theme) grow() core.Style {
-	return t.card().Merge(core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0)})
+	return t.card().Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)})
 }
 
 func (t theme) focusRing() *core.Style {

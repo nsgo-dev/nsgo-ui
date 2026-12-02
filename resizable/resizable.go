@@ -757,7 +757,7 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 			s = s.Merge(ownFunc())
 		}
 		s.FlexGrow = float32(pc.Size())
-		s.FlexShrink = 1
+		s.FlexShrink = core.Shrink(1)
 		s.FlexBasis = core.Pt(0)
 		if r.orientation == primitive.Vertical {
 			s.MinHeight = core.Pt(0)
