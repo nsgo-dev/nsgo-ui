@@ -101,7 +101,7 @@ func TestScrollAreaAutoThumbAndTrack(t *testing.T) {
 			t.Errorf("progress %v scrolling %v", p, s.Scrolling())
 		}
 	})
-	if y := app.Find("thumb").Frame.Origin.Y; !near(y, 80) {
+	if y := app.Find("thumb").WindowFrame().Origin.Y - app.Find("bar").WindowFrame().Origin.Y; !near(y, 80) {
 		t.Fatalf("thumb top = %v, want 80", y)
 	}
 
@@ -196,7 +196,7 @@ func TestScrollAreaBothAxesAndCorner(t *testing.T) {
 	}
 	// The 190-point track shows a third of the 600 points: a 63-point
 	// thumb 37.5% along the free 127.
-	if x := app.Find("hthumb").Frame.Origin.X; math.Abs(float64(x)-47.5) > 1 {
+	if x := app.Find("hthumb").WindowFrame().Origin.X - app.Find("hbar").WindowFrame().Origin.X; math.Abs(float64(x)-47.5) > 1 {
 		t.Fatalf("horizontal thumb at %v", x)
 	}
 	app.Post(func() { _ = f.ctl.ScrollToStart() })
