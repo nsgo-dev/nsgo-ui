@@ -167,6 +167,16 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 这一组的 Go API 没有破坏；行为上的变化是上表的状态改名与新增状态，以及按钮部件的视图成为 `base.Button`。
 
+文本与动作控件（button、input、textarea、label）是新做的无头包，根包的 `nsgoui.Button`、`nsgoui.Input` 改为建在前两个之上：
+
+| 组件 | 渲染的 base 组件 | 仍由 nsgo-ui 实现 | 原因 |
+| --- | --- | --- | --- |
+| `button` | `Root` 是 `base.Button`（`primitive.Button`） | 异步 `OnAction` 的 pending 与 error、`Type` 的表单提交与重置、`FocusableWhenDisabled`、按子孙文本取名 | `base.Button` 只有 `Busy`，没有表单与动作 |
+| `input`、`textarea` | `Root` 是 `base.Input`（即 `core.Input`，textarea 为 `Multiline`；随内容增高由 `MinHeight` / `MaxHeight` 原生完成） | 值的状态与来源（`internal/textfield`）、取消后恢复文本与光标、Escape 清空与输入法组字期间保留 Escape、`Group` 与 `Clear`、textarea 的提交快捷键 | `base.Input` 不接受 `base.Hooks`（`ClassFunc`、`PartStates`、`OnKeyDown`），自身输出不了 `data-slot` 与状态，按键只能用绑定；在上游合入前，状态由 `input.Group`（`input-group`）输出 |
+| `label` | 无（`core.View.LabelFor`） | `data-slot`、字段状态、为 Agent 提供控件名（`primitive.ProvideLabel`） | `core` 的 `LabelFor` 已负责按下时聚焦、勾选或按下控件，并随控件禁用；没有从 `Ref` 读出无障碍名的接口 |
+
+`nsgoui.Button` 把 `button.Root` 的视图交给 `ui.Button` 渲染出的 `base.Button`（`As`），`nsgoui.Input` 把 `input.Root` 的 `core.Input` 交给 `ui.Input` 渲染。Go API 没有破坏；行为上的变化是：按钮按下的 `Source` 是实际设备（原为 `user`），Agent 按下忙碌中的按钮会返回 pending 错误，只读输入框的 Agent 状态是 `readOnly`（原为 `readonly`），对它写值返回只读错误（原把它当作禁用）。
+
 ### 组件调研
 
 路径：**wrap** 渲染 `base` 组件再加 nsgo-ui 的层；**compose** 由几个 `base` 组件组合；**upstream** 能力或组件应当进入 `base`，向 NSGo 提出，合入前保留 nsgo-ui 的实现；**core（暂留）** 继续直接建在 `core` 上，并写明理由。下表“nsgo-ui 增加”一栏不重复每个组件都有的部分（部件拆分、Agent 注册、来源与 `Reason`、受控与非受控、样式约定）。
@@ -174,6 +184,9 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | 包 | 对应 base | base 已覆盖 | nsgo-ui 增加 | base 缺少 | 路径 |
 | --- | --- | --- | --- | --- | --- |
 | 根包 `nsgoui` | `Button`、`Input`、`Switch`、`Checkbox`、`Select`、`Slider`（经 `nsgo/ui`） | 控件本身的行为与外观 | `field` 的标签与状态、`form` 参与、Agent 语义 | 无 | wrap（已是） |
+| `button` | `Button` | 按下、焦点、`Busy` 与无障碍角色 | 异步动作、表单提交与重置、禁用时可聚焦 | 无 | wrap（已迁移；`nsgoui.Button` 建在其上） |
+| `input`、`textarea` | `Input`（`core.Input`） | 原生输入、多行随内容增高、输入法 | 值的模型、`Group` 与 `Clear`、Escape 清空、取消后恢复光标、提交快捷键 | `base.Hooks`（`ClassFunc`、`PartStates`、`OnKeyDown`） | wrap（已迁移；`nsgoui.Input` 建在 input 上）+ upstream |
+| `label` | 无（`core.View.LabelFor`） | 按下转交控件、随控件禁用 | 样式约定、字段状态、Agent 名 | 无 | core（`LabelFor` 已足够） |
 | `tabs` | `Tabs`、`Tab` | 标签列表角色、单一 Tab 停靠点、方向键、指示器跟随 | Panel、Reveals、Lazy 面板保留草稿、移除选中项时选邻项、指示器悬停与方向 | 方向、手动激活、禁用项可聚焦、激活 Reason | wrap（原型）+ upstream |
 | `dialog` | `Dialog` | 模态层、Backdrop、Escape 与 Backdrop 关闭、动效阶段 | 多 Trigger 与 payload、Controller 返回值、异步 Close、`InitialFocus` / `FinalFocus`、嵌套 | 见上表 | wrap（原型：按钮）+ upstream |
 | `alertdialog` | `Dialog`（`Role: core.RoleAlertDialog`）；`AlertDialog` 是系统原生弹窗 | 同 dialog | `Action` / `Cancel`、`Confirmer` 队列、默认聚焦最不危险的选项 | 同 dialog | wrap（随 dialog）+ upstream |
