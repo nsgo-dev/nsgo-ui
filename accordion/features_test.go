@@ -230,3 +230,25 @@ func join(v []string) string {
 	}
 	return out
 }
+
+func TestFocusableWhenDisabledKeepsArrowStops(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return accordion.Root{FocusableWhenDisabled: true, View: core.View{Children: sections(abc...)}}
+	}, contract.Desktop)
+
+	app.Focus("id:t-a")
+	app.Key("down")
+	contract.CheckFocus(t, app, "id:t-b") // disabled, still an arrow stop
+	app.Key("space")
+	if app.Exists("id:c-b") {
+		t.Fatal("a disabled trigger opened its item")
+	}
+	app.Key("down")
+	contract.CheckFocus(t, app, "id:t-c")
+	app.Key("down")
+	contract.CheckFocus(t, app, "id:t-a") // wraps around
+	app.Press("id:t-b")
+	if app.Exists("id:c-b") {
+		t.Fatal("pressing a disabled trigger opened its item")
+	}
+}
