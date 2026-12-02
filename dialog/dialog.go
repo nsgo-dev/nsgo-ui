@@ -12,6 +12,14 @@
 //		}}},
 //	}}
 //
+// Trigger and Close render base.Button. Every part shows its slot
+// ("dialog-trigger", "dialog-backdrop", "dialog-content", "dialog-title",
+// "dialog-description", "dialog-close"); the Trigger shows "popup-open"
+// while the dialog is open, and the Backdrop and Content "open" or
+// "closed", "starting-style" and "ending-style", the Content "nested" and
+// "nested-open" too. Inside the Root, primitive.Var reads the
+// "nested-dialogs" variable, how many dialogs are open inside this one.
+//
 // Agents see a "dialog" component with an "open" state and the "setOpen",
 // "open", "close" and "toggle" actions; acting on a component inside the closed dialog opens it first
 // (Reveals).
@@ -130,6 +138,7 @@ func (d Root) Render(cx *core.Scope) core.Node {
 		FocusableWhenDisabled:  d.FocusableWhenDisabled,
 	})
 	rootKey.Provide(cx, r)
+	primitive.ProvideVars(cx, primitive.Vars{"nested-dialogs": func() float64 { return float64(r.NestedOpen()) }})
 	return core.Group(d.Children)
 }
 
@@ -147,7 +156,14 @@ type Trigger struct {
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	return use(cx).TriggerPart(cx, t.View, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
+	v := primitive.Button(cx, slot(t.View, "trigger"))
+	return use(cx).TriggerPart(cx, v, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
+}
+
+// slot returns v showing the slot of the dialog's part.
+func slot(v core.View, part string) core.View {
+	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("dialog", part)), v.PartStates)
+	return v
 }
 
 // Backdrop covers the app behind the open dialog; pressing it closes the
@@ -155,12 +171,14 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 type Backdrop struct{ View core.View }
 
 // Render implements core.Node.
-func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(cx, b.View) }
+func (b Backdrop) Render(cx *core.Scope) core.Node {
+	return use(cx).Backdrop(cx, slot(b.View, "backdrop"))
+}
 
 // Content is the dialog panel, centered in a layer over the app that lets
 // presses around it through to the Backdrop. It stays mounted, hidden,
 // while the dialog is closed, and shown while it closes until its
-// transition ends. It shows the "starting" and "ending" data states in
+// transition ends. It shows the "starting-style" and "ending-style" data states in
 // those motion phases, "nested" inside another open dialog and
 // "nested-open" with one open inside it.
 type Content struct {
@@ -176,7 +194,7 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	return r.Layer(core.Overlay{
 		Style:         layer.Merge(c.LayerStyle),
 		PointerEvents: core.PointerEventsBoxNone,
-		Children:      []core.Node{panel(cx, r, c.View, core.RoleDialog)},
+		Children:      []core.Node{panel(cx, r, slot(c.View, "content"), core.RoleDialog)},
 	})
 }
 
@@ -198,13 +216,15 @@ func panel(cx *core.Scope, r *root, v core.View, role core.Role) core.View {
 type Title struct{ View core.View }
 
 // Render implements core.Node.
-func (t Title) Render(cx *core.Scope) core.Node { return use(cx).Title(t.View) }
+func (t Title) Render(cx *core.Scope) core.Node { return use(cx).Title(slot(t.View, "title")) }
 
 // Description is the dialog's supporting text.
 type Description struct{ View core.View }
 
 // Render implements core.Node.
-func (d Description) Render(cx *core.Scope) core.Node { return use(cx).Description(d.View) }
+func (d Description) Render(cx *core.Scope) core.Node {
+	return use(cx).Description(slot(d.View, "description"))
+}
 
 // Close is a button that closes the dialog after its own OnPress, for
 // ReasonClosePress.
@@ -227,6 +247,6 @@ type Close struct {
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	v, _ := use(cx).ClosePart(cx, c.View, behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
+	v, _ := use(cx).ClosePart(cx, primitive.Button(cx, slot(c.View, "close")), behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
 	return v
 }
