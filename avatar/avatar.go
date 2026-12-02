@@ -16,6 +16,13 @@
 // fails drops it. The Fallback shows while no picture is shown, after its
 // Delay, so a picture that loads quickly never flashes the Fallback.
 //
+// Root renders base.Avatar, which gives it its role, label, hooks and
+// whether assistive technology hears it; base.Avatar's own picture and
+// fallback give way to the Image and Fallback parts, which keep the picture
+// loaded before while a new one loads. Root and Fallback show their slot
+// ("avatar", "avatar-fallback"); the Image, a core.Image, takes no part
+// states.
+//
 // Root is one image for assistive technology, named by its View.Label; the
 // pictures and the Fallback inside it are hidden from it. Root registers an
 // "avatar" component with the active agent.Bridge exposing its "status"
@@ -29,6 +36,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
@@ -108,6 +116,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	v := a.View
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "avatar",
+		Slot:      primitive.Slot("avatar", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -117,7 +126,23 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		return map[string]any{"status": r.status.Get().String(), "shown": r.shown.Get()}
 	})
 	rootKey.Provide(cx, r)
-	v = comp.Root(v)
+	out := primitive.Adopt(cx, base.Avatar{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Label: v.Label, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+	}, v)
+	// base.Avatar's picture and fallback come before the children; the
+	// Image and Fallback parts among them stand in for them.
+	if len(out.Children) != len(v.Children)+2 {
+		panic("avatar: base.Avatar did not render its picture and fallback before the children")
+	}
+	out.Children = out.Children[2:]
+	if v.Label == "" && v.LabelFunc != nil {
+		// base.Avatar takes no LabelFunc and hides an avatar without a
+		// Label from assistive technology.
+		out.Accessible, out.ImportantForAccessibility = true, core.ImportantAuto
+	}
+	v = comp.Root(out)
 	return primitive.Part{PartStates: r.states}.Bind(v)
 }
 
@@ -275,6 +300,7 @@ func (f Fallback) Render(cx *core.Scope) core.Node {
 		cx.AfterFunc(f.Delay, func() { waited.Set(true) })
 	}
 	v := primitive.Part{
+		Slot:       primitive.Slot("avatar", "fallback"),
 		Hidden:     func() bool { return true },
 		PartStates: r.states,
 	}.Bind(f.View)
