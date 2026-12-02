@@ -322,6 +322,14 @@ func (r *Resize[K]) ResizeBy(key K, handle ResizeHandle, d core.Point) bool {
 	return r.commit(boxes, key, handle, r.resolve(key, handle, boxes[key], d, false, 0), ReasonImperative)
 }
 
+// Resolve returns key's box with handle moved by d within the box's
+// limits, as ResizeBy would set it, without changing anything: the range
+// a handle can reach, for its accessibility value.
+func (r *Resize[K]) Resolve(key K, handle ResizeHandle, d core.Point) core.Bounds {
+	boxes := core.Untracked(r.cx, r.settle.Get)
+	return r.resolve(key, handle, boxes[key], d, false, 0)
+}
+
 // Bind makes v the handle of key's box: a pointer dragging it, and the
 // arrow keys while it has the focus, change the box. v becomes a focus
 // stop unless it sets Focusable, and shows the "dragging" data state while
