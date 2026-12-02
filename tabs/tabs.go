@@ -18,6 +18,16 @@
 // selected tab is removed the next enabled tab, or else the previous one,
 // is selected for behavior.ReasonItemRemoved.
 //
+// The List renders base.Tabs and each Tab base.Tab, which give them their
+// roles, labels and presses; nsgo-ui adds the value, agents, reasons and
+// sources, orientation, manual activation and the Indicator. Every part
+// shows its slot ("tabs", "tabs-list", "tabs-tab", "tabs-indicator",
+// "tabs-panel", "tabs-tab-icon") and the "orientation" and
+// "activation-direction" data states; a tab shows "selected", "disabled"
+// and "highlighted" while the keyboard is on it. Inside the Indicator,
+// primitive.Var reads the "active-tab-left", "-top", "-width", "-height",
+// "-right" and "-bottom" variables.
+//
 // Root registers a "tabs" component with the active agent.Bridge exposing
 // "value", the tabs as Items and a "setValue" action. Inactive panels stay
 // mounted but hidden, so an agent acting on a control inside one switches to
@@ -29,6 +39,7 @@ package tabs
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -49,7 +60,18 @@ type rootCtx struct {
 	kept *core.Signal[map[string]bool]
 	// gone is set as the Root unmounts, when its tabs leave with it.
 	gone bool
+	// focused is the tab the keyboard focus is on, by value.
+	focused     *core.Signal[string]
+	orientation primitive.Orientation
 }
+
+// data returns the data states every part shows.
+func (r *rootCtx) data() []string {
+	return append([]string{primitive.DataValue(primitive.DataOrientation, r.orientation.String())}, r.ind.Direction().Data()...)
+}
+
+// states returns the part states showing data.
+func (r *rootCtx) states() func() core.PartStates { return primitive.DataStates(r.data) }
 
 // keep marks value's panel kept while it is left or not, by value.
 func (r *rootCtx) keep(value string, on bool) {
@@ -129,6 +151,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	v.Ref = primitive.RefOr(v.Ref)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "tabs",
+		Slot:      primitive.Slot("tabs", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -179,8 +202,10 @@ func (t Root) Render(cx *core.Scope) core.Node {
 
 			FocusableWhenDisabled: t.FocusableWhenDisabled,
 		}),
-		refs: map[string]*core.Ref{},
-		kept: core.NewSignalFunc(cx, map[string]bool{}, func(a, b map[string]bool) bool { return len(a) == 0 && len(b) == 0 }),
+		refs:        map[string]*core.Ref{},
+		focused:     core.NewSignal(cx, ""),
+		orientation: t.Orientation,
+		kept:        core.NewSignalFunc(cx, map[string]bool{}, func(a, b map[string]bool) bool { return len(a) == 0 && len(b) == 0 }),
 	}
 	r.ind = primitive.NewIndicator(cx, primitive.IndicatorOptions{
 		Selected: func() *core.Ref { return r.refs[state.Get()] },
@@ -199,11 +224,12 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	})
 	cx.Cleanup(func() { r.gone = true })
 	rootKey.Provide(cx, r)
+	v.PartStates = primitive.MergeStates(r.states(), v.PartStates)
 	return comp.Root(v)
 }
 
-// List is the tab list holding the Tab triggers. Its View defaults to
-// RoleTabList named after the Root.
+// List is the tab list holding the Tab triggers, a base.Tabs. Its View
+// defaults to RoleTabList named after the Root.
 type List struct {
 	View core.View
 }
@@ -211,11 +237,18 @@ type List struct {
 // Render implements core.Node.
 func (l List) Render(cx *core.Scope) core.Node {
 	r := use(cx, "List")
-	v := primitive.Part{Role: core.RoleTabList, LabelFunc: r.comp.Label, Ref: new(core.Ref)}.Bind(l.View)
+	c := l.View
+	if c.Label == "" && c.LabelFunc == nil && len(c.LabelledBy) == 0 {
+		c.LabelFunc = r.comp.Label
+	}
+	v := primitive.Adopt(cx, base.Tabs{
+		Invalid: c.Invalid, Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc,
+		Children: c.Children, Label: c.Label, LabelFunc: c.LabelFunc, TestID: c.TestID,
+		OnLayout: c.OnLayout, Tooltip: c.Tooltip,
+	}, c)
+	v = primitive.Part{Slot: primitive.Slot("tabs", "list"), Role: core.RoleTabList, Ref: new(core.Ref), PartStates: r.states()}.Bind(v)
 	r.ind.SetContainer(v.Ref)
-	v = r.ind.BindContainer(v)
-	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
-	return v
+	return r.ind.BindContainer(v)
 }
 
 // Tab selects Value when pressed. Its View defaults to RoleTab; View.Label
@@ -230,17 +263,60 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Tab")
 	selected := func() bool { return r.choice.Is(t.Value) }
 	disabled := primitive.Any(r.comp.Disabled, t.View.Disabled)
-	v := primitive.Part{
+	c := t.View
+	v := primitive.Adopt(cx, base.Tab{
+		Invalid: c.Invalid, Selected: selected, Disabled: c.Disabled, OnPress: c.OnPress,
+		Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc, Children: c.Children,
+		Label: c.Label, LabelFunc: c.LabelFunc, AccessibilityValue: c.AccessibilityValue,
+		Hint: c.Hint, HintFunc: c.HintFunc, TestID: c.TestID, OnLayout: c.OnLayout, Tooltip: c.Tooltip,
+	}, c)
+	// The tab's Ref is nsgo-ui's, which its Panel is labelled by: base.Tab
+	// takes none.
+	v.Ref = r.tabRef(t.Value, c.Ref)
+	env := cx.Env()
+	v = primitive.Part{
+		Slot:     primitive.Slot("tabs", "tab"),
 		Scope:    cx,
-		Ref:      r.tabRef(t.Value, t.View.Ref),
 		Role:     core.RoleTab,
 		Selected: selected,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
 		OnPress:  func(core.PressEvent) { _, _ = r.choice.Select(t.Value, behavior.ReasonItemPress) },
+		OnFocus:  func() { r.focused.Set(t.Value) },
+		OnBlur: func() {
+			if r.focused.GetUntracked() == t.Value {
+				r.focused.Set("")
+			}
+		},
+		PartStates: func() core.PartStates {
+			data := r.data()
+			if selected() {
+				data = append(data, primitive.DataSelected)
+			}
+			if disabled != nil && disabled() {
+				data = append(data, primitive.DataDisabled)
+			}
+			if r.focused.Get() == t.Value && primitive.IsFocusFromKeyboard(cx) {
+				data = append(data, primitive.DataHighlighted)
+			}
+			return core.PartStates{Data: data}
+		},
 
 		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
-	}.Bind(t.View)
+	}.Bind(v)
+	// The keys are nsgo-ui's roving focus's, which follows the orientation
+	// and manual activation base.Tabs does not take, a disabled tab's too;
+	// the arrows it leaves are taken as well, so base.Tabs does not move.
+	v.OnKeyDown = primitive.FirstKey(v.OnKeyDown, func(ev core.KeyEvent) bool {
+		if r.roving.KeyDown(ev, core.Untracked(cx, env.RTL)) {
+			return true
+		}
+		switch ev.Key {
+		case "left", "right", "up", "down", "home", "end":
+			return ev.Modifiers == (core.Modifiers{})
+		}
+		return false
+	})
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: disabled,
@@ -315,10 +391,18 @@ func (i TabIcon) Render(cx *core.Scope) core.Node {
 		v = primitive.Mirror(cx, v)
 	}
 	return primitive.Part{
+		Slot:    primitive.Slot("tabs", "tab-icon"),
 		NoFocus: true,
 		Hidden:  func() bool { return true },
 		PartStates: func() core.PartStates {
-			return core.PartStates{Selected: t.selected(), Disabled: t.disabled != nil && t.disabled()}
+			s := core.PartStates{Selected: t.selected(), Disabled: t.disabled != nil && t.disabled()}
+			if s.Selected {
+				s.Data = append(s.Data, primitive.DataSelected)
+			}
+			if s.Disabled {
+				s.Data = append(s.Data, primitive.DataDisabled)
+			}
+			return s
 		},
 	}.Bind(v)
 }
@@ -327,10 +411,11 @@ func (i TabIcon) Render(cx *core.Scope) core.Node {
 // positions it, and it takes the selected tab's rectangle in the List
 // (Left, Top, Width and Height, which its own style may override), hidden
 // while no tab is selected; an underline is a child at its bottom edge.
-// Give it a transition to slide. It shows the "activation-left", "-right", "-up" and
-// "-down" data states, where the selected tab lies from the one selected
-// before, and the views inside it read the rectangles through
-// primitive.IndicatorOf.
+// Give it a transition to slide. It shows the "activation-direction" data
+// state, where the selected tab lies from the one selected before, and
+// the views inside it read the rectangles through primitive.IndicatorOf,
+// or as the "active-tab-left", "-top", "-width", "-height", "-right" and
+// "-bottom" variables through primitive.Var.
 type Indicator struct {
 	View core.View
 	// FollowHover moves it to the tab the pointer rests on, back to the
@@ -342,13 +427,18 @@ type Indicator struct {
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
 	r.ind.Provide(cx)
-	return r.ind.Bind(i.View, i.FollowHover)
+	primitive.ProvideVars(cx, r.ind.Vars("active-tab"))
+	v := i.View
+	v.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("tabs", "indicator")), primitive.DataStates(func() []string {
+		return []string{primitive.DataValue(primitive.DataOrientation, r.orientation.String())}
+	})), v.PartStates)
+	return r.ind.Bind(v, i.FollowHover)
 }
 
 // Panel shows its View while Value is selected. It is labelled by its Tab
 // and stays mounted but hidden while inactive unless Lazy is set. It shows
-// the "activation-*" data states the Indicator does, so panels can slide
-// in from the side the new tab lies on.
+// the "activation-direction" data state the Indicator does, so panels can
+// slide in from the side the new tab lies on.
 type Panel struct {
 	View  core.View
 	Value string
@@ -364,9 +454,7 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Panel")
 	active := func() bool { return r.choice.Is(p.Value) }
 	v := p.View
-	v.PartStates = primitive.MergeStates(v.PartStates, func() core.PartStates {
-		return core.PartStates{Data: r.ind.Direction().Data()}
-	})
+	v.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("tabs", "panel")), r.states()), v.PartStates)
 	p.View = v
 	d := behavior.NewDisclosure(cx, behavior.DisclosureOptions{
 		Open:       active,

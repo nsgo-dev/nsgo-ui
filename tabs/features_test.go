@@ -14,7 +14,7 @@ import (
 )
 
 // marks shows data states as opacities the tests read.
-const marks = "data-activation-left:opacity-10 data-activation-right:opacity-20 data-hovering:opacity-30 data-mirror:opacity-40"
+const marks = "[&[data-activation-direction=left]]:opacity-10 [&[data-activation-direction=right]]:opacity-20 [&[data-hovering]]:opacity-30 data-mirror:opacity-40"
 
 func opacity(app *nsgotest.App, id string) float32 { return app.FindMounted("id:" + id).Style.Opacity }
 
@@ -68,7 +68,7 @@ func TestTabsIndicatorFollowsSelectionAndHover(t *testing.T) {
 	app.Press("id:t-a")
 	at("a")
 	if opacity(app, "ind") != 0.1 || ind.Direction().String() != "left" {
-		t.Fatal("moving left must show activation-left")
+		t.Fatal("moving left must show activation-direction=left")
 	}
 
 	app.Hover("id:t-b")
