@@ -339,9 +339,11 @@ func TestFormatNumber(t *testing.T) {
 		{1234.5, "fr", short, "1 234,5"},
 		{1234.5, "de-CH", short, "1’234.5"},
 		{-1234567.5, "en-IN", short, "-12,34,567.5"},
-		{1234.5, "ar", short, "١٬٢٣٤٫٥"},
-		{-2, "ar", short, "؜-٢"},
-		{-2, "sv", short, "−2"},
+		// NSGo's i18n writes Latin digits and an ASCII minus sign in
+		// every language since v0.4.0.
+		{1234.5, "ar", short, "1,234.5"},
+		{-2, "ar", short, "-2"},
+		{-2, "sv", short, "-2"},
 		{1234.5, "zh", number.FormatOptions{Decimals: 2}, "1,234.50"},
 		{1234.5, "en", number.FormatOptions{Decimals: 2, NoGrouping: true}, "1234.50"},
 		{123, "en", short, "123"},
