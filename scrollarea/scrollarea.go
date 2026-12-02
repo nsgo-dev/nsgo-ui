@@ -37,6 +37,17 @@
 // "hovering"; a Scrollbar and its Thumb show their orientation, Presence's
 // "starting-style" and "ending-style", and the Thumb "dragging".
 //
+// The ScrollToEnd button renders base.Button. base.Scrollbar draws its own
+// thumb, takes no Thumb part in its place and shows by rules of its own,
+// so the Scrollbar and Thumb stay nsgo-ui's. Every part but the Viewport, a
+// core.Scroll that takes no part states, shows its slot ("scroll-area",
+// "scroll-area-content", "scroll-area-scrollbar", "scroll-area-thumb",
+// "scroll-area-corner", "scroll-area-scroll-to-end"); a Scrollbar and its
+// Thumb show the "orientation" data state. Inside the Root, primitive.Var
+// reads the "scroll-area-corner-width" and "-height" variables, the
+// thickness of the vertical and the horizontal Scrollbar, and inside a
+// Scrollbar "scroll-area-thumb-width" and "-height", its Thumb's size.
+//
 // Root registers a "scrollarea" component with the active agent.Bridge,
 // named by its View.Label, exposing the "progress" along its main axis,
 // "overflow", "atStart", "atEnd" and, with StickToEnd, "following", and the
@@ -368,6 +379,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	v := a.View
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "scrollarea",
+		Slot:      primitive.Slot("scroll-area", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -398,6 +410,10 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	})
 	a.Controller.attach(cx, r)
 	rootKey.Provide(cx, r)
+	primitive.ProvideVars(cx, primitive.Vars{
+		"scroll-area-corner-width":  func() float64 { return float64(r.bars.Get().Width) },
+		"scroll-area-corner-height": func() float64 { return float64(r.bars.Get().Height) },
+	})
 
 	v = comp.Root(v)
 	enter, leave := v.OnMouseEnter, v.OnMouseLeave
@@ -518,7 +534,7 @@ type Content struct {
 // Render implements core.Node.
 func (c Content) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Content")
-	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(c.View)
+	return primitive.Part{Slot: primitive.Slot("scroll-area", "content"), PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(c.View)
 }
 
 // Scrollbar is the track of the scroll bar along Orientation, mounted
@@ -556,6 +572,22 @@ func (b *barCtx) thumb() (pos, length core.Points) {
 	return (track - length) * min(max(off/end, 0), 1), length
 }
 
+// thumbSize returns the Thumb's size: its length along the bar and the
+// bar's thickness across. Tracked.
+func (b *barCtx) thumbSize() core.Size {
+	_, length := b.thumb()
+	bars := b.r.bars.Get()
+	if b.o == primitive.Horizontal {
+		return core.Size{Width: length, Height: bars.Height}
+	}
+	return core.Size{Width: bars.Width, Height: length}
+}
+
+// orientation returns the "orientation" data state of o.
+func orientation(o primitive.Orientation) string {
+	return primitive.DataValue(primitive.DataOrientation, o.String())
+}
+
 // Render implements core.Node.
 func (s Scrollbar) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Scrollbar")
@@ -566,6 +598,10 @@ func (s Scrollbar) Render(cx *core.Scope) core.Node {
 		When: func() bool { return s.ForceMount || presence.Mounted() },
 		Then: func(cx *core.Scope) core.Node {
 			barKey.Provide(cx, b)
+			primitive.ProvideVars(cx, primitive.Vars{
+				"scroll-area-thumb-width":  func() float64 { return float64(b.thumbSize().Width) },
+				"scroll-area-thumb-height": func() float64 { return float64(b.thumbSize().Height) },
+			})
 			v := s.View
 			onLayout := v.OnLayout
 			v.OnLayout = func(bd core.Bounds) {
@@ -583,10 +619,11 @@ func (s Scrollbar) Render(cx *core.Scope) core.Node {
 				}
 			}
 			v = primitive.Part{
+				Slot:    primitive.Slot("scroll-area", "scrollbar"),
 				NoFocus: true,
 				Hidden:  func() bool { return true },
 				PartStates: func() core.PartStates {
-					data := []string{s.Orientation.String()}
+					data := []string{orientation(s.Orientation)}
 					if !visible() {
 						data = append(data, "hidden")
 					}
@@ -677,9 +714,10 @@ func (t Thumb) Render(cx *core.Scope) core.Node {
 		return s
 	}
 	v = primitive.Part{
+		Slot:    primitive.Slot("scroll-area", "thumb"),
 		NoFocus: true,
 		PartStates: func() core.PartStates {
-			data := []string{b.o.String()}
+			data := []string{orientation(b.o)}
 			if r.thumbing.Get() == id {
 				data = append(data, "dragging")
 			}
@@ -716,7 +754,7 @@ func (c Corner) Render(cx *core.Scope) core.Node {
 				s.Width, s.Height = core.Pt(bars.Width), core.Pt(bars.Height)
 				return s
 			}
-			return primitive.Part{NoFocus: true, Hidden: func() bool { return true }}.Bind(v)
+			return primitive.Part{Slot: primitive.Slot("scroll-area", "corner"), NoFocus: true, Hidden: func() bool { return true }}.Bind(v)
 		},
 	}
 }
@@ -740,10 +778,10 @@ func (s ScrollToEnd) Render(cx *core.Scope) core.Node {
 				v.Label = "Scroll to end"
 			}
 			return primitive.Part{
+				Slot:    primitive.Slot("scroll-area", "scroll-to-end"),
 				Scope:   cx,
-				Role:    core.RoleButton,
 				OnPress: func(core.PressEvent) { r.toEnd(r.opts.Animated) },
-			}.Bind(v)
+			}.Bind(primitive.Button(cx, v))
 		},
 	}
 }
