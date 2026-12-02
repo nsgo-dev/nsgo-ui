@@ -30,6 +30,13 @@
 // option reports its position and the set's size. Group and GroupLabel
 // group options; ItemIndicator and ItemIcon go inside an Option.
 //
+// The VirtualList renders base.List, without its selection and keys,
+// which stay nsgo-ui's. Every part shows its slot ("listbox",
+// "listbox-item", "listbox-item-indicator", "listbox-item-icon",
+// "listbox-group", "listbox-group-label", "listbox-list"); the Root shows
+// "orientation", and an Option and the parts inside it "selected",
+// "disabled" and "highlighted".
+//
 // Agents read the value (the selected key's name, or a list of them when
 // Multiple), the options as Items, and act with "setValue", "toggle" and
 // "clear".
@@ -39,6 +46,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -168,6 +176,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 	v.Ref = primitive.RefOr(v.Ref)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "listbox",
+		Slot:      primitive.Slot("listbox", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -231,10 +240,12 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		v = s.lb.Host(cx, v)
 		v.Focusable = func() bool { return !comp.Disabled() }
 	}
+	orientation := []string{primitive.DataValue(primitive.DataOrientation, r.Orientation.String())}
 	return comp.Root(primitive.Part{
 		Scope:           cx,
 		MultiSelectable: r.Multiple,
 		ReadOnly:        comp.ReadOnly,
+		PartStates:      func() core.PartStates { return core.PartStates{Data: orientation} },
 	}.Bind(v))
 }
 
@@ -573,7 +584,10 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 	v.Ref = e.ref
 	v.OnPress = primitive.Chain(func(ev core.PressEvent) { s.mods = ev.Modifiers }, v.OnPress)
 	v = s.lb.Item(cx, v, o.Value)
+	item := pick.UseItem(cx, "listbox: Option")
 	return primitive.Part{
+		Slot:          primitive.Slot("listbox", "item"),
+		PartStates:    item.States,
 		Scope:         cx,
 		ReadOnly:      s.comp.ReadOnly,
 		Role:          core.RoleOption,
@@ -604,7 +618,7 @@ type ItemIndicator struct {
 
 // Render implements core.Node.
 func (i ItemIndicator) Render(cx *core.Scope) core.Node {
-	return pick.UseItem(cx, "listbox: ItemIndicator").Indicator(i.View, i.KeepMounted)
+	return pick.UseItem(cx, "listbox: ItemIndicator").Indicator(slot(i.View, "item-indicator"), i.KeepMounted)
 }
 
 // ItemIcon is a decorative picture inside an Option, styled by the
@@ -615,7 +629,13 @@ type ItemIcon struct {
 
 // Render implements core.Node.
 func (i ItemIcon) Render(cx *core.Scope) core.Node {
-	return pick.UseItem(cx, "listbox: ItemIcon").Icon(i.View)
+	return pick.UseItem(cx, "listbox: ItemIcon").Icon(slot(i.View, "item-icon"))
+}
+
+// slot returns v showing the slot of the listbox's part.
+func slot(v core.View, part string) core.View {
+	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("listbox", part)), v.PartStates)
+	return v
 }
 
 var groupKey = core.NewKey[*core.Ref]("nsgo-ui/listbox.group", nil)
@@ -633,7 +653,7 @@ func (g Group) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.LabelledBy = []*core.Ref{label}
 	}
-	return primitive.Part{Role: core.RoleGroup}.Bind(v)
+	return primitive.Part{Slot: primitive.Slot("listbox", "group"), Role: core.RoleGroup}.Bind(v)
 }
 
 // GroupLabel is the visible heading of a Group, which it names, or of the
@@ -644,7 +664,7 @@ type GroupLabel struct {
 
 // Render implements core.Node.
 func (g GroupLabel) Render(cx *core.Scope) core.Node {
-	v := g.View
+	v := slot(g.View, "group-label")
 	if v.Ref == nil {
 		v.Ref = groupKey.Use(cx)
 	}
@@ -709,5 +729,34 @@ func (l VirtualList[K]) Render(cx *core.Scope) core.Node {
 			s.virt.Set(nil)
 		}
 	})
-	return v.List(l.View)
+	return renderList(cx, v.List(l.View))
+}
+
+// renderList renders vl, the list the Virtualizer made, as a base.List
+// without a Selection, which holds no keys of its own: the listbox's keys,
+// selection and focus stay nsgo-ui's, whose options base.List cannot
+// disable, group or focus one by one. The fields of vl base.List takes no
+// field for (the viewable items, the load-more threshold, a horizontal
+// list) are adopted into the core.List it makes.
+func renderList(cx *core.Scope, vl core.List) core.Node {
+	out, ok := base.List{
+		Count: vl.Count, Key: vl.Key, Row: vl.Row, EstimatedSize: vl.EstimatedSize, Gap: vl.Gap,
+		Header: vl.Header, Footer: vl.Footer, Empty: vl.Empty, OnLoadMore: vl.OnLoadMore, Ref: vl.Ref,
+		ListClass: vl.Class, ListStyle: vl.Style, ListStyleFunc: vl.StyleFunc,
+		Style: core.Style{FlexShrink: 1},
+	}.Render(cx).(core.View)
+	if !ok || len(out.Children) == 0 {
+		panic("listbox: base.List did not render a view around its list")
+	}
+	inner, ok := out.Children[0].(core.List)
+	if !ok {
+		panic("listbox: base.List did not render a core.List")
+	}
+	// The visible rows are what a point of shows, as the Virtualizer
+	// reads them, not only those all in view.
+	inner.ViewabilityConfig = vl.ViewabilityConfig
+	inner = primitive.AdoptList(inner, vl, "Count", "Key", "Row", "EstimatedSize", "Gap", "Header", "Footer",
+		"Empty", "OnLoadMore", "Ref", "Class", "Style", "StyleFunc")
+	out.Children = append([]core.Node{inner}, out.Children[1:]...)
+	return slot(out, "list")
 }
