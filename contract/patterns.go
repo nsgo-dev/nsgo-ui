@@ -70,5 +70,6 @@ func init() {
 		PatternTriggerMenu:          {"triggermenu", checkTriggerMenu},
 		PatternCarousel:             {"carousel", checkCarousel},
 		PatternFeed:                 {"feed", checkFeed},
+		PatternSlider:               {"slider", checkSlider},
 	}
 }

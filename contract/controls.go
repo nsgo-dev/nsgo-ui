@@ -291,6 +291,72 @@ func checkTokenInput(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	expectFocus(t, app, p, opts.Trigger, "removing a token")
 }
 
+func checkSlider(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternSlider
+	require(t, p, "Selector", opts.Selector)
+	checkRoles(t, app, p, []string{opts.Selector}, core.RoleAdjustable)
+	if !isFocusable(app.Find(opts.Selector)) {
+		t.Fatalf("CheckPattern(%s): %q is not a Tab stop", p, opts.Selector)
+	}
+	if strings.TrimSpace(app.Find(opts.Selector).Props.Label) == "" {
+		t.Errorf("CheckPattern(%s): %q has no name", p, opts.Selector)
+	}
+	val := func(after string) core.AccessibilityValue {
+		t.Helper()
+		v := app.Find(opts.Selector).Props.Value
+		if !(v.Max > v.Min) {
+			t.Fatalf("CheckPattern(%s): %q reports no range after %s (min %v, max %v)", p, opts.Selector, after, v.Min, v.Max)
+		}
+		if v.NoNow {
+			t.Errorf("CheckPattern(%s): %q has no value after %s", p, opts.Selector, after)
+		}
+		if v.Now < v.Min-0.01 || v.Now > v.Max+0.01 {
+			t.Errorf("CheckPattern(%s): %q value %v outside [%v, %v] after %s", p, opts.Selector, v.Now, v.Min, v.Max, after)
+		}
+		if strings.TrimSpace(v.Text) == "" {
+			t.Errorf("CheckPattern(%s): %q has no value text after %s", p, opts.Selector, after)
+		}
+		return v
+	}
+	fwd, bwd := opts.keys("right", "left")
+	app.Focus(opts.Selector)
+	expectFocus(t, app, p, opts.Selector, "focusing it")
+
+	app.Key("home")
+	lo := val("Home")
+	if abs32(lo.Now-lo.Min) > 0.01 {
+		t.Errorf("CheckPattern(%s): Home set %v, want the minimum %v", p, lo.Now, lo.Min)
+	}
+	app.Key(fwd)
+	stepped := val(fwd)
+	if stepped.Now <= lo.Now {
+		t.Errorf("CheckPattern(%s): %s from minimum left %v", p, fwd, stepped.Now)
+	}
+	step := stepped.Now - lo.Now
+	app.Key("pageup")
+	paged := val("PageUp")
+	if paged.Now <= stepped.Now {
+		t.Errorf("CheckPattern(%s): PageUp from %v left %v", p, stepped.Now, paged.Now)
+	}
+	if paged.Now-stepped.Now < step {
+		t.Errorf("CheckPattern(%s): PageUp moved %v, smaller than single step %v", p, paged.Now-stepped.Now, step)
+	}
+	app.Key("pagedown")
+	if back := val("PageDown"); back.Now >= paged.Now {
+		t.Errorf("CheckPattern(%s): PageDown from %v left %v", p, paged.Now, back.Now)
+	}
+	app.Key(bwd)
+	if down := val(bwd); down.Now >= paged.Now {
+		t.Errorf("CheckPattern(%s): %s left %v, want below %v", p, bwd, down.Now, paged.Now)
+	}
+	app.Key("end")
+	if hi := val("End"); abs32(hi.Now-hi.Max) > 0.01 {
+		t.Errorf("CheckPattern(%s): End set %v, want the maximum %v", p, hi.Now, hi.Max)
+	}
+	expectFocus(t, app, p, opts.Selector, "the keys")
+}
+
 // findRole returns the views inside v, v included, with role, in tree order.
 func findRole(v *nsgotest.View, role core.Role) []*nsgotest.View {
 	if v == nil {

@@ -227,6 +227,12 @@ const (
 	// and BackwardKey (Down/Up by default), Home/End, and PageDown/PageUp
 	// move focus across enabled items, skipping Disabled.
 	PatternFeed
+	// PatternSlider verifies a slider (Selector), a named RoleAdjustable Tab
+	// stop with a finite range and value text: Home moves it to its minimum,
+	// End to its maximum, ForwardKey ("right" by default, "up" for vertical)
+	// raises it and BackwardKey ("left" by default, "down" for vertical)
+	// lowers it, and PageUp/PageDown take a larger step.
+	PatternSlider
 )
 
 // String returns the pattern's lower-case name.
@@ -728,7 +734,8 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	t.Helper()
 	enabled := opts.enabled()
 	side := opts.Content != "" && len(opts.Items) == 0
-	if !side && len(enabled) < 2 {
+	adjustable := opts.Selector != "" && len(opts.Items) == 0 && !side && app.Find(opts.Selector).Props.Role == core.RoleAdjustable
+	if !side && !adjustable && len(enabled) < 2 {
 		t.Fatalf("CheckRTL: need at least 2 enabled items, got %d", len(enabled))
 	}
 	env := opts.BaseEnv
@@ -745,7 +752,7 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	}
 	var first, second string
 	var ltrFirst bool
-	if !side {
+	if !side && !adjustable {
 		first, second = enabled[0], enabled[1]
 		ltrFirst = app.Find(first).Frame.Origin.X < app.Find(second).Frame.Origin.X
 	}
@@ -764,6 +771,10 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 		if x, want := windowX(v), winW-ltrX-ltrW; abs(x-want) > 0.5 || v.Frame.Size.Width != ltrW {
 			t.Errorf("CheckRTL: %q at x %v width %v in RTL, want x %v width %v", opts.Content, x, v.Frame.Size.Width, want, ltrW)
 		}
+		return
+	}
+	if adjustable {
+		checkSplitterRTL(t, app, opts.Selector)
 		return
 	}
 	if a, b := app.Find(first), app.Find(second); ltrFirst && a.Parent == b.Parent && !(a.Frame.Origin.X > b.Frame.Origin.X) {

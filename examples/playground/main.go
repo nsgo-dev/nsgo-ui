@@ -192,6 +192,7 @@ func Root(cx *core.Scope) core.Node {
 					layoutsSection(t),
 					showcaseSection(t),
 					triggersSection(t),
+					colorPickerSection(t),
 				},
 			},
 		},
