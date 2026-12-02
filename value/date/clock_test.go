@@ -139,3 +139,20 @@ func TestParseTime(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTimeFlexiblePeriods(t *testing.T) {
+	for _, tc := range []struct {
+		text, locale string
+		want         TimeOfDay
+	}{
+		{"晚上11:59", "zh-Hant", TimeOfDay{23, 59, 0}},
+		{"凌晨1:05", "zh-Hant", TimeOfDay{1, 5, 0}},
+		{"中午12:00", "zh-Hant", TimeOfDay{12, 0, 0}},
+		{"下午3:15", "zh-Hant", TimeOfDay{15, 15, 0}},
+		{"夜11:00", "ja", TimeOfDay{23, 0, 0}},
+	} {
+		if got, ok := ParseTime(tc.text, tc.locale); !ok || got != tc.want {
+			t.Errorf("ParseTime(%q, %q) = %v, %v; want %v", tc.text, tc.locale, got, ok, tc.want)
+		}
+	}
+}

@@ -7,16 +7,20 @@ import (
 	"unicode"
 
 	"github.com/nsgo-dev/nsgo/i18n"
-	"github.com/oneo-me/nsgo-ui/internal/weekdata"
 )
 
 // FirstDayOfWeek returns the day weeks start on in locale, a BCP 47 tag
-// such as "en-US", "de" or "ar-EG": what its -u-fw- extension sets, else
-// its region's, given or likely, by CLDR's week data; Monday, as ISO 8601
-// has it, for "" and for regions CLDR does not name. Pass the user's own
-// setting, time.Weekday(i18n.Regional(cx).FirstDayOfWeek % 7), where the
-// app reads it.
-func FirstDayOfWeek(locale string) time.Weekday { return weekdata.FirstDay(locale) }
+// such as "en-US", "de" or "ar-EG", by i18n.RegionalOf: what its -u-fw-
+// extension sets, else its region's, given or likely, by CLDR's week data;
+// Monday, as ISO 8601 has it, for "". Pass the user's own setting,
+// time.Weekday(i18n.Regional(cx).FirstDayOfWeek % 7), where the app reads
+// it.
+func FirstDayOfWeek(locale string) time.Weekday {
+	if locale == "" {
+		return time.Monday
+	}
+	return time.Weekday(i18n.RegionalOf(locale).FirstDayOfWeek % 7)
+}
 
 // Width is how long month and weekday names are.
 type Width uint8
@@ -28,41 +32,29 @@ const (
 	Abbreviated
 	// Narrow is a letter or so, for calendar headings: "N", "W".
 	Narrow
+	// ShortWidth is between Abbreviated and Narrow for weekdays, "We";
+	// months take their abbreviated names.
+	ShortWidth
 )
 
-// skeleton is the CLDR skeleton writing a month (letter 'M') or weekday
-// ('E') name of width w.
-func (w Width) skeleton(letter byte) string {
-	n := 4
+func (w Width) i18n() i18n.NameWidth {
 	switch w {
 	case Abbreviated:
-		n = 3
+		return i18n.AbbreviatedName
 	case Narrow:
-		n = 5
+		return i18n.NarrowName
+	case ShortWidth:
+		return i18n.ShortName
 	}
-	return strings.Repeat(string(letter), n)
+	return i18n.WideName
 }
-
-type namesKey struct {
-	locale string
-	width  Width
-}
-
-var monthNames, weekdayNames sync.Map // namesKey → [12]string, [7]string
 
 // MonthNames returns the names of the months in locale as they stand alone,
-// in a calendar's heading, January first. "" writes English names.
+// in a calendar's heading, January first, by i18n.MonthNames. "" writes
+// English names.
 func MonthNames(locale string, width Width) [12]string {
-	key := namesKey{locale, width}
-	if v, ok := monthNames.Load(key); ok {
-		return v.([12]string)
-	}
 	var names [12]string
-	for i := range names {
-		names[i] = i18n.FormatDate(locale, time.Date(2026, time.Month(i+1), 15, 12, 0, 0, 0, time.UTC),
-			i18n.DateOptions{Skeleton: width.skeleton('M')})
-	}
-	monthNames.Store(key, names)
+	copy(names[:], i18n.MonthNames(locale, width.i18n(), i18n.StandAloneContext))
 	return names
 }
 
@@ -70,17 +62,8 @@ func MonthNames(locale string, width Width) [12]string {
 // stand alone, indexed by time.Weekday: Sunday first. Rotate them by
 // FirstDayOfWeek for a calendar's columns. "" writes English names.
 func WeekdayNames(locale string, width Width) [7]string {
-	key := namesKey{locale, width}
-	if v, ok := weekdayNames.Load(key); ok {
-		return v.([7]string)
-	}
 	var names [7]string
-	for i := range names {
-		// 2026-11-22 is a Sunday.
-		names[i] = i18n.FormatDate(locale, time.Date(2026, time.November, 22+i, 12, 0, 0, 0, time.UTC),
-			i18n.DateOptions{Skeleton: width.skeleton('E')})
-	}
-	weekdayNames.Store(key, names)
+	copy(names[:], i18n.WeekdayNames(locale, width.i18n(), i18n.StandAloneContext))
 	return names
 }
 
@@ -187,40 +170,6 @@ func tokens(s string) []string {
 	}
 	if cur.Len() > 0 {
 		out = append(out, cur.String())
-	}
-	return out
-}
-
-// changed reports which tokens of a are not in a longest common
-// subsequence of a and b.
-func changed(a, b []string) []bool {
-	n, m := len(a), len(b)
-	lcs := make([][]int, n+1)
-	for i := range lcs {
-		lcs[i] = make([]int, m+1)
-	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
-			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-			}
-		}
-	}
-	out := make([]bool, n)
-	i, j := 0, 0
-	for i < n {
-		switch {
-		case j < m && a[i] == b[j]:
-			i++
-			j++
-		case j < m && lcs[i][j+1] >= lcs[i+1][j]:
-			j++
-		default:
-			out[i] = true
-			i++
-		}
 	}
 	return out
 }

@@ -2,7 +2,6 @@ package date
 
 import (
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -71,44 +70,38 @@ type Part struct {
 }
 
 // FormatDateToParts writes d as FormatDate does, split into typed parts
-// to style or announce separately; their values joined are FormatDate's
-// text.
+// to style or announce separately, by i18n.FormatDateToParts; their values
+// joined are FormatDate's text.
 func FormatDateToParts(d ISODate, locale string, o FormatOptions) []Part {
 	if locale == "" {
 		return isoParts(fmtNum(d.Year, 4), fmtNum(int(d.Month), 2), fmtNum(d.Day, 2))
 	}
-	format := func(x ISODate) []string { return tokens(FormatDate(x, locale, o)) }
-	toks := format(d)
-	types := make([]PartType, len(toks))
-	for i := range types {
-		types[i] = PartLiteral
-	}
-	mark := func(alt ISODate, t PartType) {
-		if alt.IsZero() {
-			return
-		}
-		for i, c := range changed(toks, format(alt)) {
-			if c && types[i] == PartLiteral {
-				types[i] = t
-			}
-		}
-	}
-	// Each alternative changes one field more than those marked before it.
-	mark(sameWeekday(d, true, false), PartYear)
-	mark(AddDays(d, weekInMonth(d)), PartDay)
-	mark(sameWeekday(d, false, true), PartMonth)
-	mark(AddDays(d, dayInMonth(d)), PartWeekday)
-	growNames(toks, types, locale)
-
 	var parts []Part
-	for i, t := range toks {
-		if n := len(parts); n > 0 && parts[n-1].Type == types[i] {
-			parts[n-1].Value += t
+	for _, p := range i18n.FormatDateToParts(locale, d.noon(), o.i18n()) {
+		t := partType(p.Field)
+		if n := len(parts); n > 0 && t == PartLiteral && parts[n-1].Type == PartLiteral {
+			parts[n-1].Value += p.Value
 			continue
 		}
-		parts = append(parts, Part{types[i], t})
+		parts = append(parts, Part{t, p.Value})
 	}
 	return parts
+}
+
+// partType is the PartType of a date field; others, such as an era, are
+// literal.
+func partType(f i18n.DateField) PartType {
+	switch f {
+	case i18n.YearField:
+		return PartYear
+	case i18n.MonthField:
+		return PartMonth
+	case i18n.DayField:
+		return PartDay
+	case i18n.WeekdayField:
+		return PartWeekday
+	}
+	return PartLiteral
 }
 
 func isoParts(y, m, d string) []Part {
@@ -122,88 +115,6 @@ func fmtNum(n, width int) string {
 		n /= 10
 	}
 	return string(s)
-}
-
-// weekInMonth is the days to the same weekday a week away in d's month.
-func weekInMonth(d ISODate) int {
-	if d.Day+7 <= DaysInMonth(d.Year, d.Month) {
-		return 7
-	}
-	return -7
-}
-
-// dayInMonth is the days to a neighboring day in d's month.
-func dayInMonth(d ISODate) int {
-	if d.Day < DaysInMonth(d.Year, d.Month) {
-		return 1
-	}
-	return -1
-}
-
-// sameWeekday returns a date on d's weekday and day of the month, in
-// another year (newYear) or month (newMonth), or both; the year stays
-// where it can.
-func sameWeekday(d ISODate, newYear, newMonth bool) ISODate {
-	for dy := 0; dy <= 40; dy++ {
-		if newYear && dy == 0 {
-			continue
-		}
-		for _, y := range []int{d.Year + dy, d.Year - dy} {
-			for m := time.January; m <= time.December; m++ {
-				if (m != d.Month) != newMonth {
-					continue
-				}
-				alt, ok := New(y, m, d.Day)
-				if ok && Weekday(alt) == Weekday(d) && (y == d.Year || y%100 != d.Year%100) {
-					return alt
-				}
-			}
-		}
-	}
-	return ISODate{}
-}
-
-// growNames extends month and weekday tokens over the literal tokens next
-// to them that make a whole name with them, as 月 makes "11月" or 星期
-// makes "星期三".
-func growNames(toks []string, types []PartType, locale string) {
-	names := map[PartType]map[string]bool{PartMonth: {}, PartWeekday: {}}
-	for _, w := range []Width{Wide, Abbreviated} {
-		for _, n := range MonthNames(locale, w) {
-			names[PartMonth][n] = true
-		}
-		for _, n := range WeekdayNames(locale, w) {
-			names[PartWeekday][n] = true
-		}
-	}
-	for i := 0; i < len(toks); i++ {
-		t := types[i]
-		if t != PartMonth && t != PartWeekday || i > 0 && types[i-1] == t {
-			continue
-		}
-		end := i + 1
-		for end < len(toks) && types[end] == t {
-			end++
-		}
-		bestLo, bestHi := i, end
-		for lo := i; lo >= max(0, i-3); lo-- {
-			if lo < i && types[lo] != PartLiteral {
-				break
-			}
-			for hi := end; hi <= min(len(toks), end+3); hi++ {
-				if hi > end && types[hi-1] != PartLiteral {
-					break
-				}
-				if hi-lo > bestHi-bestLo && names[t][strings.Join(toks[lo:hi], "")] {
-					bestLo, bestHi = lo, hi
-				}
-			}
-		}
-		for j := bestLo; j < bestHi; j++ {
-			types[j] = t
-		}
-		i = bestHi - 1
-	}
 }
 
 // RangeSeparator is what FormatDateRange writes between a range's ends.
@@ -230,7 +141,9 @@ func FormatDateRange(start, end ISODate, locale string, o FormatOptions) string 
 		if a[i].Type != b[i].Type {
 			return full
 		}
-		if a[i].Type == PartMonth && strings.IndexFunc(a[i].Value, unicode.IsLetter) >= 0 {
+		// The month is a word, or marked by one: "Nov", "11月".
+		if a[i].Type == PartMonth && (strings.IndexFunc(a[i].Value, unicode.IsLetter) >= 0 ||
+			i+1 < len(a) && unicode.IsLetter(firstRune(a[i+1].Value))) {
 			worded = true
 		}
 		// The day and weekday are written for both ends even when they

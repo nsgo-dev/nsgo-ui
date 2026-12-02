@@ -3,7 +3,6 @@ package date
 import (
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -83,39 +82,18 @@ const (
 // Is12Hour reports whether c writes AM and PM.
 func (c HourCycle) Is12Hour() bool { return c == H11 || c == H12 }
 
-var cycles sync.Map // locale → HourCycle
-
-// HourCycleOf returns the hour cycle locale writes times in: what its
-// -u-hc- extension sets, else its own, by CLDR's data; H23 for "". Pass
-// the user's own setting, HourCycle(i18n.Regional(cx).HourCycle), where
-// the app reads it.
+// HourCycleOf returns the hour cycle locale writes times in, by
+// i18n.RegionalOf: what its -u-hc- extension sets, else its own, by
+// CLDR's data; H23 for "". Pass the user's own setting,
+// HourCycle(i18n.Regional(cx).HourCycle), where the app reads it.
 func HourCycleOf(locale string) HourCycle {
 	if locale == "" {
 		return H23
 	}
-	if c, ok := cycles.Load(locale); ok {
-		return c.(HourCycle)
+	if c := HourCycle(i18n.RegionalOf(locale).HourCycle); c != "" {
+		return c
 	}
-	digits := digitsOf(locale)
-	hour := func(h int) int {
-		for _, t := range tokens(i18n.FormatDate(locale, time.Date(2026, 1, 1, h, 30, 0, 0, time.UTC), i18n.DateOptions{Skeleton: "jm"})) {
-			if v, ok := number(t, digits); ok {
-				return v
-			}
-		}
-		return -1
-	}
-	c := H23
-	switch at13, at0 := hour(13), hour(0); {
-	case at13 == 1 && at0 == 0:
-		c = H11
-	case at13 == 1:
-		c = H12
-	case at0 == 24:
-		c = H24
-	}
-	cycles.Store(locale, c)
-	return c
+	return H23
 }
 
 // DisplayHour returns how a clock of cycle c shows hour, 0 through 23, and
@@ -183,40 +161,44 @@ func FormatTime(t TimeOfDay, locale string, o TimeOptions) string {
 	return i18n.FormatDate(locale, t.On(ISODate{2026, 1, 1}, nil), i18n.DateOptions{Skeleton: skeleton})
 }
 
-var periods sync.Map // locale → map[string]bool
+// period is a day period's name as ParseTime reads it, and the minutes
+// after midnight it runs from and before.
+type period struct {
+	name         string
+	from, before int
+}
 
-// dayPeriods returns the lower-cased names locale gives the hours of the
-// morning (false) and of the afternoon and evening (true): AM and PM, and
-// the flexible periods some locales write, as 中午 and 晚上.
-func dayPeriods(locale string) map[string]bool {
-	if p, ok := periods.Load(locale); ok {
-		return p.(map[string]bool)
-	}
-	p := map[string]bool{}
-	both := map[string]bool{}
-	for _, loc := range []string{locale, locale + "-u-hc-h12"} {
-		for h := range 24 {
-			var b strings.Builder
-			for _, r := range i18n.FormatDate(loc, time.Date(2026, 1, 1, h, 30, 0, 0, time.UTC), i18n.DateOptions{Skeleton: "jm"}) {
-				if k := kindOf(r); k == tokenWord || k == tokenIdeograph || r == '.' || r == ' ' && b.Len() > 0 {
-					b.WriteRune(r)
-				}
+// dayPeriods returns locale's day periods, lower-cased, by i18n.DayPeriods:
+// AM and PM and the flexible periods it names, as 中午 and 晚上.
+func dayPeriods(locale string) []period {
+	var out []period
+	for _, w := range []i18n.NameWidth{i18n.WideName, i18n.AbbreviatedName, i18n.NarrowName} {
+		for _, p := range i18n.DayPeriods(locale, w) {
+			from, before := p.From, p.Before
+			switch p.Type {
+			case "am":
+				from, before = 0, 12*60
+			case "pm":
+				from, before = 12*60, 24*60
 			}
-			name := strings.TrimSpace(strings.ToLower(b.String()))
-			if name == "" {
-				continue
+			if name := strings.ToLower(p.Name); name != "" {
+				out = append(out, period{name, from, before})
 			}
-			if pm, ok := p[name]; ok && pm != (h >= 12) {
-				both[name] = true
-			}
-			p[name] = h >= 12
 		}
 	}
-	for name := range both {
-		delete(p, name)
+	return out
+}
+
+// in reports whether minute, after midnight, falls in p; a period of an
+// instant, noon or midnight, holds the hour it starts.
+func (p period) in(minute int) bool {
+	switch {
+	case p.from == p.before:
+		return minute/60 == p.from/60
+	case p.from < p.before:
+		return minute >= p.from && minute < p.before
 	}
-	periods.Store(locale, p)
-	return p
+	return minute >= p.from || minute < p.before
 }
 
 // ParseTime reads a time typed in locale's way, or in 24-hour or AM/PM
@@ -228,24 +210,22 @@ func ParseTime(text, locale string) (TimeOfDay, bool) {
 	if t, err := ParseTimeOfDay(text); err == nil {
 		return t, true
 	}
-	names := map[string]bool{"a.m.": false, "p.m.": true, "am": false, "pm": true, "a": false, "p": true}
+	names := []period{{"a.m.", 0, 720}, {"p.m.", 720, 1440}, {"am", 0, 720}, {"pm", 720, 1440}, {"a", 0, 720}, {"p", 720, 1440}}
 	if locale != "" {
-		for name, pm := range dayPeriods(locale) {
-			names[name] = pm
-		}
+		names = append(dayPeriods(locale), names...)
 	}
-	best, at, pm := "", -1, false
-	for name, isPM := range names {
-		if len(name) <= len(best) {
+	best, at := period{}, -1
+	for _, p := range names {
+		if len(p.name) <= len(best.name) {
 			continue
 		}
-		if j := indexWord(text, name); j >= 0 {
-			best, at, pm = name, j, isPM
+		if j := indexWord(text, p.name); j >= 0 {
+			best, at = p, j
 		}
 	}
 	marked := at >= 0
 	if marked {
-		text = text[:at] + " " + text[at+len(best):]
+		text = text[:at] + " " + text[at+len(best.name):]
 	}
 	var nums []int
 	digits := digitsOf(locale)
@@ -274,7 +254,13 @@ func ParseTime(text, locale string) (TimeOfDay, bool) {
 		if t.Hour > 12 {
 			return TimeOfDay{}, false
 		}
-		t.Hour = HourFrom(t.Hour, pm, H12)
+		// The hour of the period's half of the day: 晚上11 is 23, 凌晨1 is 1.
+		am := t.Hour % 12
+		if best.in(am*60+t.Minute) || !best.in((am+12)*60+t.Minute) && best.from < 12*60 {
+			t.Hour = am
+		} else {
+			t.Hour = am + 12
+		}
 	}
 	return t, t.IsValid()
 }
