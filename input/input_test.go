@@ -163,12 +163,6 @@ func TestEscapeBeforeDialog(t *testing.T) {
 	}, contract.Desktop)
 
 	app.Type("id:q", "abc")
-	app.Compose("id:q", "か")
-	app.Key("escape")
-	if v := app.Find("id:q"); v.Text != "abc" || !open.GetUntracked() {
-		t.Fatalf("Escape while composing cleared %q or closed the dialog", v.Text)
-	}
-	app.Compose("id:q", "")
 	app.Key("escape")
 	if v := app.Find("id:q"); v.Text != "" || !open.GetUntracked() || !v.Focused {
 		t.Fatalf("the first Escape left %q, open=%v focused=%v", v.Text, open.GetUntracked(), v.Focused)
@@ -308,4 +302,34 @@ func TestReadOnlyAndDisabledAgents(t *testing.T) {
 	if v := app.Find("id:ro"); !v.Input.Readonly || v.Text != "a" {
 		t.Fatalf("a read-only input is editable or lost its text %q", v.Text)
 	}
+}
+
+func TestEscapeWhileComposing(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return input.Root{View: core.Input{TestID: "q", Label: "Query"}, ClearOnEscape: true}
+	}, contract.Desktop)
+	app.Type("id:q", "abc")
+	app.Compose("id:q", "か")
+	app.Key("escape")
+	if v := app.Find("id:q"); v.Text != "abc" {
+		t.Fatalf("Escape while an input method composes cleared the input to %q", v.Text)
+	}
+	app.Compose("id:q", "")
+	app.Key("escape")
+	if v := app.Find("id:q"); v.Text != "" {
+		t.Fatalf("Escape after the composition left %q", v.Text)
+	}
+}
+
+func TestStatesOnTheField(t *testing.T) {
+	var probe *contract.DataProbe
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		probe = contract.NewDataProbe(cx)
+		return core.View{Children: []core.Node{
+			input.Root{View: core.Input{TestID: "name", Label: "Name", ClassFunc: probe.Bind(core.View{}).ClassFunc}, ReadOnly: func() bool { return false }},
+		}}
+	}, contract.Desktop)
+	probe.CheckData(t, app, "id:name", []string{"slot=input"}, primitive.DataFilled, primitive.DataFocused)
+	app.Type("id:name", "Ada")
+	probe.CheckData(t, app, "id:name", []string{primitive.DataFilled, primitive.DataFocused})
 }

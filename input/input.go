@@ -15,18 +15,18 @@
 // and the platform field goes back to it with the caret where it was before
 // the refused edit, as it does when a controlled Value does not follow.
 //
-// With ClearOnEscape, Escape empties a filled input that has the focus,
-// before an enclosing dialog or popover hears it, so a second Escape closes
-// them. While an input method composes text, Escape is the input method's
-// and closes nothing. Enter in the input
+// With ClearOnEscape, Escape empties a filled input that has the focus
+// (in its View.OnKeyDown, after the caller's), before an enclosing dialog
+// or popover hears it, so a second Escape closes them. While an input
+// method composes text, Escape is the input method's. Enter in the input
 // runs View.OnSubmit and then submits an enclosing form.Root.
 //
-// A Group holds the input and its adornments and shows the input's states
-// (data-slot "input-group", and "filled", "focused", "disabled",
-// "readonly", "required", "invalid" or "valid"), which a base.Input cannot
-// show on itself yet. A Clear inside the Group is mounted only while the
-// input is filled and editable; pressing it empties the input and gives it
-// back the focus.
+// The input shows data-slot "input" and the data states "filled",
+// "focused", "disabled", "readonly", "required" and "invalid" or "valid".
+// A Group holds the input and its adornments, such as an icon, and shows
+// the same states as "input-group", for the box drawn around them. A Clear
+// inside the Group is mounted only while the input is filled and editable;
+// pressing it empties the input and gives it back the focus.
 //
 // Inside a field.Root the input takes the field's label, description,
 // disabled, read-only, required and invalid states and validates against its
@@ -92,6 +92,7 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	}
 	f := textfield.New(cx, textfield.Options{
 		Kind:          "input",
+		Slot:          primitive.Slot("input", ""),
 		Input:         in,
 		Value:         r.Value,
 		DefaultValue:  r.DefaultValue,
@@ -125,11 +126,11 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	if r.As != nil {
 		out = r.As(in)
 	}
-	return core.Group{out, f.Keys()}
+	return out
 }
 
 // Group holds a Root and its adornments, such as an icon and a Clear
-// button, and shows the input's slot ("input-group") and states. Style it
+// button, and shows its own slot ("input-group") and the input's states. Style it
 // as the field's box.
 type Group struct {
 	View core.View

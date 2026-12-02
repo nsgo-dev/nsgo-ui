@@ -11,8 +11,9 @@
 // uncontrolled from DefaultValue, OnValueChange runs before each change with
 // its Reason and Source and can cancel it, and a refused change puts the
 // text and the caret back. Inside a field.Root and a form.Root it takes the
-// field's label and states and submits its text under Name; inside an
-// input.Group the group shows its states, and an input.Clear empties it.
+// field's label and states and submits its text under Name. It shows
+// data-slot "textarea" and the states an input.Root shows; inside an
+// input.Group the group shows them too, and an input.Clear empties it.
 //
 // With AutoResize the textarea grows with its lines from MinHeight to
 // MaxHeight and scrolls past it; without it the textarea keeps MinHeight
@@ -102,6 +103,7 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	}
 	f := textfield.New(cx, textfield.Options{
 		Kind:          "textarea",
+		Slot:          primitive.Slot("textarea", ""),
 		Input:         in,
 		Value:         r.Value,
 		DefaultValue:  r.DefaultValue,
@@ -156,22 +158,22 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		return v, nil
 	})
 
-	keys := core.Show{
-		When: func() bool { return submits && f.Focused() && !f.Composing() && !f.Comp.Disabled() },
-		Then: func(cx *core.Scope) core.Node {
-			bind := func(key string, fn func()) {
-				cx.OnKeyWith(key, core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, fn))
+	if submits {
+		f.OnKey(func(ev core.KeyEvent) bool {
+			if ev.Key != "enter" || ev.Modifiers.Alt {
+				return false
 			}
-			switch r.SubmitShortcut {
-			case SubmitModEnter:
-				bind("mod+enter", func() { submit(behavior.ReasonSubmit) })
-			case SubmitEnter:
-				bind("shift+enter", func() { newLine(f) })
+			switch {
+			case r.SubmitShortcut == SubmitModEnter && f.IsMod(ev) && !ev.Modifiers.Shift:
+				return submit(behavior.ReasonSubmit)
+			case r.SubmitShortcut == SubmitEnter && ev.Modifiers.Shift && !ev.Modifiers.Control && !ev.Modifiers.Platform:
+				newLine(f)
+				return true
 			}
-			return nil
-		},
+			return false
+		})
 	}
-	return core.Group{in, keys, f.Keys()}
+	return in
 }
 
 // size is the textarea's height: between MinHeight and MaxHeight with

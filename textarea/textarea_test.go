@@ -184,3 +184,16 @@ func TestCancel(t *testing.T) {
 		t.Fatalf("a refused edit left %q with %v", v.Text, v.Selection)
 	}
 }
+
+func TestStatesOnTheField(t *testing.T) {
+	var probe *contract.DataProbe
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		probe = contract.NewDataProbe(cx)
+		return field.Root{Label: "Notes", Required: func() bool { return true }, View: core.View{Children: []core.Node{
+			textarea.Root{View: core.Input{TestID: "notes", ClassFunc: probe.Bind(core.View{}).ClassFunc}},
+		}}}
+	}, contract.Desktop)
+	probe.CheckData(t, app, "id:notes", []string{"slot=textarea", primitive.DataRequired}, primitive.DataFilled)
+	app.Type("id:notes", "a\nb")
+	probe.CheckData(t, app, "id:notes", []string{primitive.DataFilled, primitive.DataFocused})
+}
