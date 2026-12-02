@@ -140,19 +140,19 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。
 
-展示类组件（progress、meter、avatar、pagination、carousel、scrollarea、resizable、toast）的现状。`base` 的 `Progress`、`Avatar`、`Pagination` 以 `Parts` 让应用自己放置部件，nsgo-ui 的部件渲染这些 `base` 部件；其余组件的 `base` 实现仍缺下表的能力，只渲染能单独使用的 `base` 部件：
+展示类组件（progress、meter、avatar、pagination、carousel、scrollarea、resizable、toast）的现状。progress、meter、avatar、pagination、scrollarea 与 toast 渲染 `base` 的组件及其部件；carousel 与 resizable 的 `base` 实现是另一套引擎，换用要改变下表所列的行为，仍只渲染能单独使用的 `base` 部件：
 
 | 组件 | 渲染的 base 组件 | 仍由 nsgo-ui 实现 | 原因 |
 | --- | --- | --- | --- |
-| `progress`、`meter` | `Root` 是 `base.Progress`（`Parts`、`Min` / `Max`），`Track` 是 `base.ProgressTrack`，`Indicator` 是 `base.ProgressIndicator` | `Label`、`Value`、meter 的分档，以及指示器的填充宽度优先于应用的宽度 | `base.ProgressIndicator` 让应用的宽度优先于填充 |
-| `avatar` | `Root` 是 `base.Avatar`（`Parts`、`LabelFunc`），`Fallback` 是 `base.AvatarFallback` | `Image`（换图时保留旧图） | `base.AvatarImage` 只按 URI 加载根部件的来源，不接受图片自己的来源与加载回调 |
-| `pagination` | `Root` 是 `base.Pagination`（`Parts`），按钮与 `Ellipsis` 是 `base.PaginationControl` | `Pages` 的页码区间（`Siblings`） | `base.PaginationItems` 按可见页数取区间，没有当前页两侧的页数 |
-| `carousel` | `Item` 是 `base.CarouselItem`，按钮与 `Indicator` 是 `base.Button` | `Root`、`Viewport`、`Content` 的轨道、手势与自动播放 | `base.Carousel` 报告的变更不带原因、不能在发生时取消，不给偏移与进度，不能按每张的尺寸分页，自动播放不是应用可控的状态 |
-| `scrollarea` | `ScrollToEnd` 是 `base.Button` | `Scrollbar`、`Thumb`、`Corner` | `base.Scrollbar` 按压轨道时把拇指移到按压处而不是翻一页，不能用 Escape 取消拖动，不带动画 |
-| `resizable` | 无 | `Root`、`Panel`、`Handle` | `base.ResizablePanelGroup` 只在拖动结束后报告布局，不带原因、不能取消；手柄只为读屏按点步进，没有方向键、Home、End 与 Enter，也不能用 Escape 退回拖动 |
-| `toast` | `Action`、`Close`、`Cancel` 是 `base.Button` | `Toaster`、`Toast`、`Manager` | `base/toast` 的 `Toast` 把根视图包在自己的视图里，不报告滑动的开始与结束（计时器要据此暂停），滑动方向只在创建时读一次，不随是否可关闭变化 |
+| `progress`、`meter` | `Root` 是 `base.Progress`（`Parts`、`Min` / `Max`），`Track` 是 `base.ProgressTrack`，`Indicator` 是 `base.ProgressIndicator`（`FillWins`） | `Label`、`Value`、meter 的分档 | `base` 没有标签、数值文本与分档 |
+| `avatar` | `Root` 是 `base.Avatar`（`Parts`、`KeepPrevious`、`LabelFunc`），`Image` 是 `base.AvatarImage`，`Fallback` 是 `base.AvatarFallback` | `Fallback` 的 `Delay`、`StateOf` 与 Agent 状态 | — |
+| `pagination` | `Root` 是 `base.Pagination`（`Parts`），按钮与 `Ellipsis` 是 `base.PaginationControl` | `Pages` 的页码区间（`behavior.PageRange`） | `base.PaginationRange` 的算法相同，但页数或边界页数极大（如 `math.MaxInt`）时会溢出、不返回 |
+| `carousel` | `Item` 是 `base.CarouselItem`，按钮与 `Indicator` 是 `base.Button` | `Root`、`Viewport`、`Content` 的轨道、手势与自动播放 | `base.Carousel` 用原生滚动视图吸附，nsgo-ui 用平移与弹簧；`Viewport` 与 `Content` 两个部件在 `base` 是一个 `CarouselContent`，换用要改变拖动、回弹与分页的手感，待单独迁移 |
+| `scrollarea` | `Scrollbar` 是 `base.Scrollbar`（`ForceMount`、`Parts`、`PageOnTrackPress`），`Thumb` 是 `base.ScrollbarThumb`，`ScrollToEnd` 是 `base.Button` | `Root`、`Viewport`、`Corner`，按 `Type` 挂载滚动条 | `base` 没有滚动区域本身 |
+| `resizable` | 无 | `Root`、`Panel`、`Handle` | `base.ResizablePanelGroup` 的键盘步长以点计（nsgo-ui 以百分比），手柄是 `base` 自己的条带与中线（应用的样式落在中线上，nsgo-ui 的 `Handle` 是应用自己的视图），持久化的格式与存储不同；换用要改变这些行为，待单独迁移 |
+| `toast` | `Toast` 是 `base/toast` 的 `Toast`（`SwipeOnRoot`、`NoAnnounce`），按钮是 `base.Button` | `Toaster`、`Manager`、滑动（`behavior.Swipe`） | `base` 的滑动位移只在原生动画值里，读不成 `toast-swipe-movement-*` 变量；`Manager` 的计时器按原因暂停 |
 
-这一组的 Go API 没有破坏；行为上的变化是：上表 `orientation` 的改名，progress 与 meter 的根视图成为 `base.Progress`（`Accessible`，子孙合并为一个无障碍元素），pagination 的根视图默认横向排列（`base.Pagination` 的 `Direction: Row`，应用的 `Style` 仍可覆盖），avatar 的 `Fallback` 默认与头像同大（`base.AvatarFallback`）。
+这一组的 Go API 没有破坏；行为上的变化是：上表 `orientation` 的改名，progress 与 meter 的根视图成为 `base.Progress`（`Accessible`，子孙合并为一个无障碍元素），pagination 的根视图默认横向排列（`base.Pagination` 的 `Direction: Row`，应用的 `Style` 仍可覆盖），avatar 的 `Image` 叠在头像上（绝对定位铺满），`Fallback` 默认与头像同大，换图时保留的旧图不再有 `-previous` 结尾的 `TestID`，scrollarea 按压轨道总带动画（除非系统减少动态效果），拇指的位置在 `base` 外层视图的平移上。
 
 ### 组件调研
 
@@ -170,7 +170,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `menubar` | `Toolbar` 中的 `Menu`（工具栏内菜单互相切换） | 单一停靠点、打开时悬停切换菜单 | 记住上次的触发器、菜单栏角色 | 菜单栏角色与左右键在菜单间切换 | compose（`Toolbar` + `Menu`）+ upstream |
 | `tooltip` | `Tooltip` | 悬停延迟、键盘焦点立即显示、Escape | 共享延迟组、点按打开、多 Trigger 共用、指针可移入 | 共享延迟组、指针移入内容 | wrap + upstream |
 | `hovercard` | `HoverCard` | 打开与关闭延迟、键盘焦点、触屏按压 | 多 Trigger 与 payload、Agent 描述 | 多 Trigger | wrap |
-| `toast` | `base/toast`（`Toast`、`Manager`） | 队列、优先级、按 id 合并、超时与按条暂停、多方向滑动 | 区域角色、异步动作、堆叠变量 | 见上表 | wrap（已迁移：按钮）+ upstream |
+| `toast` | `base/toast`（`Toast`、`Manager`） | 队列、优先级、按 id 合并、超时与按条暂停、多方向滑动 | 区域角色、异步动作、堆叠变量、可读的滑动位移 | 见上文 | wrap（已迁移：`Toast` 与按钮）+ upstream |
 | `listbox` | `List` / `Selection` | 虚拟化、光标式选择与按键、typeahead | 真实焦点、禁用与分组、方向、循环、取消选择、`form` | 见上表 | compose（原型：`List`）+ upstream |
 | `combobox` | `Combobox` | 输入过滤、弹出列表、单选与多选 | 异步选项、自定义过滤、芯片、`form` | 项的部件化、异步加载状态 | wrap + upstream |
 | `command` | `Command` | 搜索、过滤、虚拟化、高亮、分组 | 页面（Pages）、快捷键、异步动作 | 页面栈 | wrap + upstream |
@@ -182,10 +182,10 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `toggle` | `Toggle`、`ToggleGroup` | 按下状态、组内单一停靠点 | 组的值（单选或多选）、`form` | 组的值 | wrap |
 | `segmented` | `ToggleGroup`（单选） | 单一停靠点 | 必选、指示器与方向 | 必选单选与指示器 | compose（`ToggleGroup` + 指示器）+ upstream |
 | `toolbar` | `Toolbar`、`ToolbarGroup`、`ToolbarSeparator` | 单一停靠点、记住上次项、轴向 | 项的 Agent 动作 | 无 | wrap |
-| `progress` | `Progress`、`ProgressTrack`、`ProgressIndicator` | 轨道、指示器、不确定状态、无障碍范围 | Label、Value 文本、`progress-value` | 指示器填充优先于应用的宽度 | wrap（已迁移）+ upstream |
+| `progress` | `Progress`、`ProgressTrack`、`ProgressIndicator` | 轨道、指示器、不确定状态、无障碍范围 | Label、Value 文本、`progress-value` | — | wrap（已迁移） |
 | `meter` | 无（`Progress` 的外形可复用） | — | 度量范围与分档 | 度量角色 | compose（已迁移：`Progress` 及其部件） |
 | `pagination` | `Pagination`、`PaginationControl` | 页码区间、省略号、上一页与下一页、首页与末页 | 当前页两侧页数、Controller | 当前页两侧的页数 | wrap（已迁移：根部件与按钮）+ upstream |
-| `avatar` | `Avatar`、`AvatarImage`、`AvatarFallback`、`AvatarGroup` | 图片加载、回退、延迟显示、保留旧图 | 加载状态回调与 Agent 描述 | 图片自己的来源与加载回调 | wrap（已迁移：根部件与回退）+ upstream |
+| `avatar` | `Avatar`、`AvatarImage`、`AvatarFallback`、`AvatarGroup` | 图片加载、回退、延迟显示、保留旧图 | 加载状态回调与 Agent 描述 | — | wrap（已迁移） |
 | `carousel` | `Carousel` 及其部件、`CarouselState` | 吸附滚动、循环、每页张数、对齐、自由拖动、自动播放 | 带原因且可取消的翻页、偏移与进度、按尺寸分页、可控的播放状态 | 见上表 | wrap（已迁移：`Item` 与按钮）+ upstream |
 | `numberinput` | `NumberInput` | 解析、步进、范围、拖动调值（`Scrub`）、按住连发 | `form`、本地化格式（`value/number`） | 递增与递减按钮的部件化 | wrap |
 | `otpinput` | `OtpInput` | 单个原生输入、自动填充、分组 | `form`、遮罩切换 | 无 | wrap |
@@ -195,7 +195,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `colorpicker` | `ColorPicker` 及 `ColorArea`、`ColorSlider`、`ColorField`、`ColorSwatch`、`ColorEyeDropper` 等 | 颜色模型、各部件、吸管 | `value/color` 的色域与格式、Agent | 色域映射等由 `value/color` 提供的能力 | wrap + upstream |
 | `imagecropper` | 无 | — | 裁剪、缩放、旋转、翻转与输出 | 整个组件 | core（暂留）：依赖 `value/image` 的裁剪数学，`base` 没有对应组件 |
 | `resizable` | `ResizablePanelGroup`、`ResizablePanel`、`ResizableHandle` | 面板尺寸、百分比、折叠、持久化、占空间的手柄 | 带原因且可取消的布局变更、键盘调整、Escape 退回 | 见上表 | core（暂留，见上表）+ upstream |
-| `scrollarea` | `Scrollbar`、`ScrollbarThumb` | 拇指、拖动、轨道按压、显隐、悬停区域与强制挂载 | 视口与角落部件、滚动到底、溢出状态、按页滚动的轨道 | 见上表 | compose（已迁移：`ScrollToEnd`）+ upstream |
+| `scrollarea` | `Scrollbar`、`ScrollbarThumb` | 拇指、拖动、按页滚动的轨道、Escape 取消、显隐、强制挂载 | 视口与角落部件、滚动到底、溢出状态 | 滚动区域本身 | compose（已迁移：`Scrollbar`、`Thumb`、`ScrollToEnd`） |
 | `separator` | 无 | — | 分隔角色与方向 | 无（太小，不值得进 `base`） | core（暂留）：只是一个带角色的视图 |
 | `navigationmenu` | 无 | — | 披露式导航、共享视口与动效 | 整个组件 | upstream |
 | `timeline` | 无 | — | 有序条目与标记 | 整个组件 | core（暂留）：纯布局与语义，没有行为可复用 |
