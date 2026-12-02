@@ -37,16 +37,17 @@
 // "hovering"; a Scrollbar and its Thumb show their orientation, Presence's
 // "starting-style" and "ending-style", and the Thumb "dragging".
 //
-// The ScrollToEnd button renders base.Button. base.Scrollbar draws its own
-// thumb, takes no Thumb part in its place and shows by rules of its own,
-// so the Scrollbar and Thumb stay nsgo-ui's. Every part but the Viewport, a
-// core.Scroll that takes no part states, shows its slot ("scroll-area",
-// "scroll-area-content", "scroll-area-scrollbar", "scroll-area-thumb",
-// "scroll-area-corner", "scroll-area-scroll-to-end"); a Scrollbar and its
-// Thumb show the "orientation" data state. Inside the Root, primitive.Var
-// reads the "scroll-area-corner-width" and "-height" variables, the
-// thickness of the vertical and the horizontal Scrollbar, and inside a
-// Scrollbar "scroll-area-thumb-width" and "-height", its Thumb's size.
+// The ScrollToEnd button renders base.Button. base.Scrollbar moves the
+// thumb to a press on its track rather than scrolling a page, cannot
+// cancel a drag with Escape and does not animate, so the Scrollbar and
+// Thumb stay nsgo-ui's. Every part shows its slot ("scroll-area",
+// "scroll-area-viewport", "scroll-area-content", "scroll-area-scrollbar",
+// "scroll-area-thumb", "scroll-area-corner", "scroll-area-scroll-to-end");
+// a Scrollbar and its Thumb show the "orientation" data state. Inside the
+// Root, primitive.Var reads the "scroll-area-corner-width" and "-height"
+// variables, the thickness of the vertical and the horizontal Scrollbar,
+// and inside a Scrollbar "scroll-area-thumb-width" and "-height", its
+// Thumb's size.
 //
 // Root registers a "scrollarea" component with the active agent.Bridge,
 // named by its View.Label, exposing the "progress" along its main axis,
@@ -465,6 +466,8 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	}
 	r.axes.Set(axes{x: horizontal || vp.Both, y: !horizontal})
 	sc.HideIndicator = true
+	sc.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("scroll-area", "viewport")),
+		func() core.PartStates { return core.PartStates{Data: r.data()} }), sc.PartStates)
 	content := core.View{
 		Style: core.Style{FlexShrink: core.NoShrink, AlignSelf: core.AlignStart},
 		OnLayout: func(b core.Bounds) {
