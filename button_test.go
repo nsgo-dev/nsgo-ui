@@ -89,8 +89,8 @@ func TestButtonAsyncAction(t *testing.T) {
 	if got == nil || !got.OK {
 		t.Fatalf("agent press = %+v", got)
 	}
-	// ui.Button's OnPress carries no event, so a person's device is unknown.
-	if want := []string{"triggerPress:user", "triggerPress:agent"}; !slices.Equal(starts, want) {
+	// The press comes through button.Root, which knows the device.
+	if want := []string{"triggerPress:keyboard", "triggerPress:agent"}; !slices.Equal(starts, want) {
 		t.Fatalf("starts = %v, want %v", starts, want)
 	}
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{

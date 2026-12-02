@@ -1,4 +1,4 @@
-# Inputs, files, forms, feedback, pickers, command and tree
+# Inputs, text controls, files, forms, feedback, pickers, command and tree
 
 Snippets for the components with more parts than a field or a tab list. [build-interface.md](build-interface.md) lists every field and what agents see; this page shows them wired together.
 
@@ -50,6 +50,43 @@ func Inputs(cx *core.Scope) core.Node {
 			}},
 		},
 	}}
+}
+```
+
+## Text controls
+
+`button`, `input`, `textarea` and `label` are the headless forms of `nsgoui.Button` and `nsgoui.Input`, built on `base.Button` and `base.Input`, for controls in your own look:
+
+- `button.Root` runs `View.OnPress`, then `OnAction`, staying pending (busy, `data-pending:`, presses ignored, still focusable) until `done`; a failure leaves `data-error:`. `Type: button.Submit` or `button.Reset` submits or resets the enclosing `form.Root` once the press and its action succeeded. `FocusableWhenDisabled` keeps a disabled button a Tab stop. Its text names it for agents when `View.Label` is empty; `As` renders the bound view as another element.
+- `input.Root` owns its text (`Value` / `DefaultValue` / `OnValueChange`): a canceled change, or a controlled `Value` that does not follow, puts the text and the caret back. Typing reports `inputChange`, pasting `paste`, `input.Clear` `clearPress` (it shows only while the input is filled and editable, and gives the focus back), and with `ClearOnEscape` Escape empties a filled input (`escapeKey`) before an enclosing dialog's Escape closes it. Enter runs `View.OnSubmit` and submits the form.
+- `textarea.Root` is the same for several lines: `AutoResize` grows it from `MinHeight` to `MaxHeight`, `OnSubmit` with `SubmitShortcut` sends on Mod+Enter (`SubmitModEnter`, the default) or Enter (`SubmitEnter`, Shift+Enter for a new line), never while an input method composes; without `OnSubmit` the shortcut submits the form.
+- `label.Root{For: ref, Text: "To"}` focuses an input or textarea, checks a checkbox or presses a button, not while it is disabled; `Text` names the control for agents. In a `field.Root` it labels the field's control without `For`.
+- A `base.Input` cannot show `data-*` states yet: style the `input.Group` around an `input.Root` or `textarea.Root`, which shows `data-slot=input-group` and `filled`, `focused`, `disabled`, `readonly`, `required` and `invalid` / `valid`.
+
+```go
+// Compose is a message form of headless text controls: a search with a
+// Clear button, a growing message that sends on Mod+Enter, and buttons
+// that send after a slow action or reset the form.
+func Compose(cx *core.Scope) core.Node {
+	toRef := new(core.Ref)
+	return form.Root{
+		OnSubmit: func(v form.Values, _ *primitive.Details) { posted = append(posted, v.String("to")+": "+v.String("body")) },
+		View: core.View{Label: "New message", Style: core.Style{Gap: 8}, Children: []core.Node{
+			label.Root{For: toRef, Text: "To"},
+			input.Group{View: core.View{Class: "data-focused:ring-2 data-invalid:ring-red-500", Style: core.Style{Direction: core.Row}, Children: []core.Node{
+				input.Root{Name: "to", ClearOnEscape: true, View: core.Input{Ref: toRef, TestID: "to", Style: core.Style{FlexGrow: 1}}},
+				input.Clear{View: core.View{TestID: "clear-to", Label: "Clear recipient", Children: text("×")}},
+			}}},
+			field.Root{Label: "Message", Name: "body", Required: func() bool { return true }, View: core.View{Children: []core.Node{
+				field.Label{},
+				textarea.Root{AutoResize: true, MinHeight: 48, MaxHeight: 160,
+					View: core.Input{TestID: "body", Placeholder: "Mod+Enter sends"}},
+			}}},
+			button.Root{Type: button.Submit, View: core.View{TestID: "send", Class: "data-pending:opacity-50", Children: text("Send")},
+				OnAction: primitive.Go(func() error { return nil })},
+			button.Root{Type: button.Reset, View: core.View{TestID: "discard", Children: text("Discard")}},
+		}},
+	}
 }
 ```
 
