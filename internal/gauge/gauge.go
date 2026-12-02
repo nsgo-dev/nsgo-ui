@@ -29,50 +29,33 @@ func Percent(r behavior.NumberRange, value float64, locale string) string {
 	return number.FormatNumber(r.Fraction(value), locale, number.FormatOptions{Percent: true})
 }
 
-// Value returns the AccessibilityValue of value in r with text; a NaN value
-// leaves the range without its current value. Now is clamped to the range so
-// assistive technology stays within Min and Max while raw values stay
-// available on the component state.
-func Value(r behavior.NumberRange, value float64, text string) core.AccessibilityValue {
-	lo, hi := r.Bounds()
-	av := core.AccessibilityValue{Min: float32(lo), Max: float32(hi), Text: text}
-	if math.IsNaN(value) {
-		av.NoNow = true
-	} else {
-		av.Now = float32(r.Clamp(value))
-	}
-	return av
-}
-
-// Root renders v, a gauge's root, as a base.Progress filled to the share
-// fraction returns, indeterminate while it reports false: the root's role,
-// label and hooks are base's. base.Progress draws its own track and
-// indicator before v's children and takes no parts in their place, so they
-// are dropped: the gauge's Track and Indicator parts, which v holds where
-// the app puts them, stand in for them. The views inside it read the share
-// in percent, 0 while indeterminate, as the variable name (primitive.Var).
-func Root(cx *core.Scope, v core.View, name string, fraction func() (float64, bool)) core.View {
-	percent := func() float64 {
-		if f, ok := fraction(); ok {
-			return f * 100
+// Root renders v, a gauge's root, as a base.Progress over r with value,
+// NaN while indeterminate, and the value text: the root's role, label,
+// hooks and accessibility value are base's, and the app places the Track
+// and Indicator parts among v's children (base.Progress's Parts). The views
+// inside it read the share of r the value covers in percent, 0 while
+// indeterminate, as the variable name (primitive.Var).
+func Root(cx *core.Scope, v core.View, name string, r behavior.NumberRange, value func() float64, text func() string) core.View {
+	determinate := func() bool { return !math.IsNaN(value()) }
+	primitive.ProvideVars(cx, primitive.Vars{name: func() float64 {
+		if !determinate() {
+			return 0
 		}
-		return 0
-	}
-	primitive.ProvideVars(cx, primitive.Vars{name: percent})
+		return r.Fraction(value()) * 100
+	}})
+	lo, hi := r.Bounds()
 	out := primitive.Adopt(cx, base.Progress{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Value: func() float32 { return float32(percent()) },
-		Indeterminate: func() bool {
-			_, ok := fraction()
-			return !ok
-		},
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true,
+		Min: float32(lo), Max: float32(hi),
+		Value:         func() float32 { return float32(value()) },
+		Indeterminate: func() bool { return !determinate() },
+		ValueText:     func(float32) string { return text() },
+		Class:         v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
 		Label: v.Label, LabelFunc: v.LabelFunc, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}, v)
-	if len(out.Children) != len(v.Children)+1 {
-		panic("gauge: base.Progress did not render its track before the children")
+	if v.AccessibilityValue != nil {
+		out.AccessibilityValue = v.AccessibilityValue
 	}
-	out.Children = out.Children[1:]
 	return out
 }
 
@@ -117,8 +100,12 @@ func LabelText(v core.View) func() string {
 	}
 }
 
-// Track binds v as the background track holding a gauge's Indicator.
-func Track(v core.View, slot string, states func() core.PartStates) core.View {
+// Track renders v as the base.ProgressTrack holding a gauge's Indicator.
+func Track(cx *core.Scope, v core.View, slot string, states func() core.PartStates) core.View {
+	v = primitive.Adopt(cx, base.ProgressTrack{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+	}, v)
 	return primitive.Part{
 		Slot:       slot,
 		NoFocus:    true,
@@ -126,23 +113,32 @@ func Track(v core.View, slot string, states func() core.PartStates) core.View {
 	}.Bind(v)
 }
 
-// Fill sets v's width to the percent of its container that fraction
-// returns, after the caller's style; fraction reporting false leaves the
-// caller's width, as for an indeterminate progress bar.
-func Fill(v core.View, slot string, fraction func() (float64, bool), states func() core.PartStates) core.View {
-	style, styleFunc := v.Style, v.StyleFunc
-	v.Style = core.Style{}
-	v.StyleFunc = func() core.Style {
-		s := style
-		if styleFunc != nil {
-			s = s.Merge(styleFunc())
-		}
-		if f, ok := fraction(); ok {
-			s = s.Merge(core.Style{Width: core.Pct(float32(f * 100))})
-		}
-		return s
-	}
+// Fill renders v as the base.ProgressIndicator filling the share of the
+// track the gauge's value covers, clamped, over the caller's width; while
+// determinate reports false its width is the caller's.
+func Fill(cx *core.Scope, v core.View, slot string, determinate func() bool, states func() core.PartStates) core.View {
 	v.ImportantForAccessibility = core.ImportantNoHideDescendants
+	// base.ProgressIndicator lets the caller's width win over the fill.
+	style, styleFunc := v.Style, v.StyleFunc
+	width := style.Width
+	style.Width = core.Length{}
+	v = primitive.Adopt(cx, base.ProgressIndicator{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Class: v.Class, Style: style, Children: v.Children, TestID: v.TestID,
+		StyleFunc: func() core.Style {
+			var s core.Style
+			if styleFunc != nil {
+				s = styleFunc()
+			}
+			switch {
+			case determinate():
+				s.Width = core.Length{}
+			case s.Width == (core.Length{}):
+				s.Width = width
+			}
+			return s
+		},
+	}, v)
 	return primitive.Part{
 		Slot:       slot,
 		NoFocus:    true,
@@ -150,8 +146,9 @@ func Fill(v core.View, slot string, fraction func() (float64, bool), states func
 	}.Bind(v)
 }
 
-// Text sets t's content to text.
-func Text(t core.Text, text func() string) core.Text {
+// Text sets t's content to text and shows slot and states on it.
+func Text(t core.Text, slot string, text func() string, states func() core.PartStates) core.Text {
 	t.Content, t.ContentFunc = "", text
+	t.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(slot), states), t.PartStates)
 	return t
 }

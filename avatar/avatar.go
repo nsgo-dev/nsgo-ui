@@ -16,12 +16,12 @@
 // fails drops it. The Fallback shows while no picture is shown, after its
 // Delay, so a picture that loads quickly never flashes the Fallback.
 //
-// Root renders base.Avatar, which gives it its role, label, hooks and
-// whether assistive technology hears it; base.Avatar's own picture and
-// fallback give way to the Image and Fallback parts, which keep the picture
-// loaded before while a new one loads. Root and Fallback show their slot
-// ("avatar", "avatar-fallback"); the Image, a core.Image, takes no part
-// states.
+// Root renders base.Avatar with its parts placed by the app, which gives
+// it its role, label, hooks and whether assistive technology hears it, and
+// the Fallback base.AvatarFallback, as large as the avatar unless its
+// style says otherwise. The Image stays nsgo-ui's: base.AvatarImage loads
+// only the root's source by URI and takes no image handlers. Every part
+// shows its slot ("avatar", "avatar-image", "avatar-fallback").
 //
 // Root is one image for assistive technology, named by its View.Label; the
 // pictures and the Fallback inside it are hidden from it. Root registers an
@@ -127,21 +127,10 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	})
 	rootKey.Provide(cx, r)
 	out := primitive.Adopt(cx, base.Avatar{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Label: v.Label, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true,
+		Label: v.Label, LabelFunc: v.LabelFunc, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
 		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}, v)
-	// base.Avatar's picture and fallback come before the children; the
-	// Image and Fallback parts among them stand in for them.
-	if len(out.Children) != len(v.Children)+2 {
-		panic("avatar: base.Avatar did not render its picture and fallback before the children")
-	}
-	out.Children = out.Children[2:]
-	if v.Label == "" && v.LabelFunc != nil {
-		// base.Avatar takes no LabelFunc and hides an avatar without a
-		// Label from assistive technology.
-		out.Accessible, out.ImportantForAccessibility = true, core.ImportantAuto
-	}
 	v = comp.Root(out)
 	return primitive.Part{PartStates: r.states}.Bind(v)
 }
@@ -226,6 +215,7 @@ func (i Image) Render(cx *core.Scope) core.Node {
 	current := view
 	current.Source, current.SourceFunc = core.ImageSource{}, func() core.ImageSource { return want.Get().src }
 	current.ElementsHidden = true
+	current.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("avatar", "image")), r.states), view.PartStates)
 	own := view.StyleFunc
 	current.StyleFunc = func() core.Style {
 		s := view.Style
@@ -299,13 +289,27 @@ func (f Fallback) Render(cx *core.Scope) core.Node {
 	if f.Delay > 0 {
 		cx.AfterFunc(f.Delay, func() { waited.Set(true) })
 	}
-	v := primitive.Part{
-		Slot:       primitive.Slot("avatar", "fallback"),
-		Hidden:     func() bool { return true },
-		PartStates: r.states,
-	}.Bind(f.View)
 	return core.Show{
 		When: func() bool { return waited.Get() && !r.shown.Get() },
-		Then: func(*core.Scope) core.Node { return v },
+		Then: func(cx *core.Scope) core.Node {
+			v := f.View
+			// base.AvatarFallback shows, through a core.Show, while
+			// base.Avatar, which takes no source here, has no picture:
+			// always. Its view is what that Show makes, which takes the
+			// rest of v, its hooks too, as Adopt does.
+			show, ok := base.AvatarFallback{
+				Ref:   v.Ref,
+				Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+			}.Render(cx).(core.Show)
+			if !ok {
+				panic("avatar: base.AvatarFallback did not render a core.Show")
+			}
+			v = primitive.Adopt(cx, core.Func(show.Then), v)
+			return primitive.Part{
+				Slot:       primitive.Slot("avatar", "fallback"),
+				Hidden:     func() bool { return true },
+				PartStates: r.states,
+			}.Bind(v)
+		},
 	}
 }

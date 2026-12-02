@@ -75,10 +75,6 @@ func (r *rootCtx) Fraction() float64 { return r.rng.Fraction(r.value()) }
 func (r *rootCtx) Level() string     { return r.level() }
 func (r *rootCtx) ValueText() string { return r.valueText() }
 
-// fraction returns the clamped share of the range the value covers; a
-// meter is always determinate.
-func (r *rootCtx) fraction() (float64, bool) { return r.rng.Fraction(r.value()), true }
-
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/meter.Root", nil)
 
 func use(cx *core.Scope, part string) *rootCtx {
@@ -227,17 +223,8 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		}
 	})
 	rootKey.Provide(cx, r)
-	own := v.AccessibilityValue
-	v = gauge.Root(cx, v, "meter-value", r.fraction)
+	v = gauge.Root(cx, v, "meter-value", r.rng, r.value, r.valueText)
 	v = comp.Root(v)
-	// The range is Min and Max's, which base.Progress, in percent, does not
-	// take.
-	v.AccessibilityValue = own
-	if own == nil {
-		v.AccessibilityValue = func() core.AccessibilityValue {
-			return gauge.Value(r.rng, r.value(), r.valueText())
-		}
-	}
 	return primitive.Part{
 		LabelledBy: []*core.Ref{r.labelRef},
 		PartStates: r.states,
@@ -270,7 +257,7 @@ type Track struct {
 // Render implements core.Node.
 func (t Track) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Track")
-	return gauge.Track(t.View, primitive.Slot("meter", "track"), r.states)
+	return gauge.Track(cx, t.View, primitive.Slot("meter", "track"), r.states)
 }
 
 // Indicator is the filled share of the meter: its View's width is set to the
@@ -282,7 +269,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(i.View, primitive.Slot("meter", "indicator"), r.fraction, r.states)
+	return gauge.Fill(cx, i.View, primitive.Slot("meter", "indicator"), func() bool { return true }, r.states)
 }
 
 // Value shows the value text in its Text.
@@ -292,5 +279,6 @@ type Value struct {
 
 // Render implements core.Node.
 func (t Value) Render(cx *core.Scope) core.Node {
-	return gauge.Text(t.Text, use(cx, "Value").valueText)
+	r := use(cx, "Value")
+	return gauge.Text(t.Text, primitive.Slot("meter", "value"), r.valueText, r.states)
 }
