@@ -249,7 +249,7 @@ func TestCheckboxForm(t *testing.T) {
 	app.Press("id:tue")
 	app.Post(func() { ctl.Submit() })
 	app.Settle()
-	if got.String("terms") != "on" || got.String("news") != "no" || !slices.Equal(got.All("days"), []any{"mon", "tue"}) {
+	if got.Get("terms") != true || got.String("news") != "no" || !slices.Equal(got.All("days"), []any{"mon", "tue"}) {
 		t.Fatalf("submitted %v", got)
 	}
 	app.Post(func() { ctl.Reset() })

@@ -14,9 +14,9 @@
 // unchecked or indeterminate checkbox and unchecks a checked one; Enter
 // does nothing, as the WAI-ARIA checkbox pattern says. Indeterminate shows
 // it neither checked nor unchecked until the app clears it. Inside a
-// form.Root it submits Value ("on" when empty) under Name while checked,
-// and UncheckedValue, when set, while unchecked; a required field misses
-// it while unchecked.
+// form.Root it submits its checked state, true or false, under Name, or
+// with a Value that Value while checked and UncheckedValue, when set,
+// while unchecked; a required field misses it while unchecked.
 //
 // Inside a Group a Root with a Value is checked while the group's value
 // holds it, and the Group, not the Root, submits the checked values. A
@@ -75,11 +75,12 @@ type Root struct {
 	// takes the enclosing field.Root's Name. A checkbox of a Group submits
 	// nothing itself.
 	Name string
-	// Value is what the form submits while it is checked, "on" when empty,
-	// and inside a Group the value it stands for.
+	// Value is what the form submits while it is checked, and inside a
+	// Group the value it stands for; without it the form gets the checked
+	// state, true or false.
 	Value string
-	// UncheckedValue is what the form submits while it is unchecked;
-	// nothing when empty.
+	// UncheckedValue is what the form submits while a checkbox with a Value
+	// is unchecked; nothing when empty.
 	UncheckedValue string
 	// Parent makes it a Group's select-all checkbox.
 	Parent bool
@@ -124,6 +125,12 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		opts.Value = func() bool { return slices.Contains(g.state.Get(), value) }
 		opts.OnChange = g.itemChange(value, c.OnCheckedChange)
 	}
+	// canceled records whether the last change's callbacks canceled it, so
+	// an agent's write a controlled value does not follow is not one.
+	canceled := false
+	if change := opts.OnChange; change != nil {
+		opts.OnChange = func(next bool, d *primitive.Details) { change(next, d); canceled = d.Canceled() }
+	}
 	state := primitive.NewState(cx, opts)
 	c.Controller.Attach(cx, state)
 	mixed := func() bool { return indeterminate != nil && indeterminate() }
@@ -135,11 +142,14 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		return nil
 	})
 	set := func(checked bool) (any, error) {
+		canceled = false
 		if !state.Set(checked, behavior.ReasonImperative) && state.Peek() != checked {
 			if err := primitive.Blocked(comp, state, behavior.ReasonImperative); err != nil {
 				return nil, err
 			}
-			return nil, primitive.ErrCanceled
+			if canceled {
+				return nil, primitive.ErrCanceled
+			}
 		}
 		return checked, nil
 	}
@@ -155,22 +165,10 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	if inGroup && !c.Parent {
 		g.add(cx, comp.Ref(), c.Value, primitive.LabelOf(v, c.Value), disabled)
 	} else if !inGroup {
-		submitted := c.Value
-		if submitted == "" {
-			submitted = "on"
-		}
 		primitive.RegisterState(comp, state, primitive.FormValue{
-			Name: c.Name,
-			Entries: func() []any {
-				switch {
-				case state.Get():
-					return []any{submitted}
-				case c.UncheckedValue != "":
-					return []any{c.UncheckedValue}
-				}
-				return nil
-			},
-			Empty: func() bool { return !state.Get() },
+			Name:    c.Name,
+			Entries: entries(state.Get, c.Value, c.UncheckedValue),
+			Empty:   func() bool { return !state.Get() },
 		})
 	}
 	field := comp.Field()
@@ -286,5 +284,22 @@ func (i Indicator) Render(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return i.KeepMounted || p.Mounted() },
 		Then: func(cx *core.Scope) core.Node { return p.Bind(cx, part.Bind(i.View)) },
+	}
+}
+
+// entries submits checked as a bool, or without one Value while checked and
+// UncheckedValue, when set, while unchecked.
+func entries(checked func() bool, value, unchecked string) func() []any {
+	return func() []any {
+		on := checked()
+		switch {
+		case value == "":
+			return []any{on}
+		case on:
+			return []any{value}
+		case unchecked != "":
+			return []any{unchecked}
+		}
+		return nil
 	}
 }

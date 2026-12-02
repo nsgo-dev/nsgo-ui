@@ -92,6 +92,9 @@ type rootCtx struct {
 	deselect bool
 	label    func(float64) string
 	stars    map[int]*core.Ref
+	// canceled records whether the last change's callback canceled it, so
+	// an agent's write a controlled value does not follow is not one.
+	canceled bool
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/rating.Root", nil)
@@ -131,7 +134,12 @@ func (rt Root) Render(cx *core.Scope) core.Node {
 		Default:  rt.DefaultValue,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
-		OnChange: rt.OnValueChange,
+		OnChange: func(next float64, d *primitive.Details) {
+			if rt.OnValueChange != nil {
+				rt.OnValueChange(next, d)
+			}
+			r.canceled = d.Canceled()
+		},
 		OnCommit: rt.OnValueCommit,
 	})
 	rt.Controller.Attach(cx, r.state)
@@ -282,11 +290,14 @@ func (r *rootCtx) setValue(args []any) (any, error) {
 			return nil, fmt.Errorf("rating %q takes scores from %v to %d in steps of %v", r.comp.Label(), r.step, r.max, r.step)
 		}
 	}
+	r.canceled = false
 	if !r.state.Set(want, behavior.ReasonImperative) && r.peek() != want {
 		if err := primitive.Blocked(r.comp, r.state, behavior.ReasonImperative); err != nil {
 			return nil, err
 		}
-		return nil, primitive.ErrCanceled
+		if r.canceled {
+			return nil, primitive.ErrCanceled
+		}
 	}
 	return want, nil
 }

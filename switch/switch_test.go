@@ -149,7 +149,7 @@ func TestSwitchForm(t *testing.T) {
 	app.Press("id:dark")
 	app.Post(func() { ctl.Submit() })
 	app.Settle()
-	if got.String("consent") != "on" || got.String("dark") != "no" {
+	if got.Get("consent") != true || got.String("dark") != "no" {
 		t.Fatalf("submitted %v", got)
 	}
 	app.Post(func() { ctl.Reset() })
