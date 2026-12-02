@@ -70,7 +70,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternWindowSplitter` | `Selector` (a `resizable.Handle`), `Items` (the panes before and after it), `ForwardKey`/`BackwardKey` (`"down"`/`"up"` for a vertical group), `Collapsible` when Enter should collapse and restore the pane |
 | `PatternCarousel` | `Selector` (`carousel.Root`, named `RoleRegion`), `Items` (`carousel.Item` slides labelled `"N of M"`, off-screen inert), optional `Previous`/`Next`, `Content` (`IndicatorGroup` tablist) + `SubItems` (`Indicator` tabs), and `Trigger` (`PlayToggle`) |
 | `PatternFeed` | `Selector` (`timeline.Root{Feed: true}`, named `RoleRegion`/`RoleGroup`), `Items` (roving focus entries), optional `Disabled`, verifying arrows, `Home`/`End` and `PageDown`/`PageUp` |
-| `PatternSlider` | `Selector` (a `RoleAdjustable` slider thumb, e.g. `colorpicker.SliderThumb`), optional `ForwardKey`/`BackwardKey` (`"up"`/`"down"` for a vertical slider); checks range, value text, Home/End, arrow and PageUp/PageDown stepping |
+| `PatternSlider` | `Selector` (a `RoleAdjustable` slider thumb, e.g. `colorpicker.SliderThumb`, `imagecropper.Selection` or `Handle`), optional `ForwardKey`/`BackwardKey` (`"up"`/`"down"` for a vertical slider, `"left"`/`"right"` for a left-edge crop handle); checks range, value text, Home/End, arrow and PageUp/PageDown stepping |
 
 The checks are stricter than the minimum of the authoring practices: listboxes, tabs and toolbars need Home and End, every tab list needs a name, and a modal dialog, drawer or sheet must be marked modal. NSGo marks a view modal for screen readers by its dialog role, so the open panel must have `core.RoleDialog` or `core.RoleAlertDialog`, or lie inside a view that has one (a sheet menu does).
 
