@@ -72,5 +72,6 @@ func init() {
 		PatternFeed:                 {"feed", checkFeed},
 		PatternSlider:               {"slider", checkSlider},
 		PatternDateGrid:             {"date-grid", checkDateGrid},
+		PatternMultiThumbSlider:     {"slider-multithumb", checkMultiThumbSlider},
 	}
 }

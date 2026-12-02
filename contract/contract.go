@@ -241,6 +241,13 @@ const (
 	// supplied, Next names the grid by another month and Previous by the
 	// first again; Page Down and Page Up do the same from the keyboard.
 	PatternDateGrid
+	// PatternMultiThumbSlider verifies a slider of several thumbs (Items,
+	// in order from the minimum), each a named RoleAdjustable Tab stop
+	// whose range ends at its neighbors' values: Tab moves through them in
+	// order, Home and End move a thumb only as far as its neighbors, the
+	// arrow keys (ForwardKey and BackwardKey, "right" and "left" by
+	// default) move only the focused thumb, and the values stay in order.
+	PatternMultiThumbSlider
 )
 
 // String returns the pattern's lower-case name.
