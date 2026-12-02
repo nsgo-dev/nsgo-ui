@@ -6,54 +6,56 @@
 //	  calendar.Previous{View: ...}
 //	  calendar.Heading{View: ...}
 //	  calendar.Next{View: ...}
-//	  calendar.Grid{View: ...}            // Offset 1, 2, ... for more months
-//	    calendar.Weekdays{View: ...}      // Weekday{Day} per column
-//	    calendar.Weeks{View: ..., Day: func(cx *core.Scope, day date.ISODate) core.Node {
-//	      return calendar.Day{Date: day, View: ...}
-//	    }}
+//	  calendar.Grid{View: ..., Row: ..., Weekday: ..., Day: func(cx *core.Scope) core.Node {
+//	    return calendar.Day{View: ...}       // StateOf(cx) reads the day
+//	  }}                                     // Offset 1, 2, ... for more months
 //
-// A Grid with no children renders Weekdays and Weeks itself, and a Day with
-// no children shows its day number. MonthSelect and YearSelect jump to a
-// month or a year through a base.Select.
+// A Grid lays out a row of Weekday column headers and the weeks of Day
+// buttons itself, the same cells showing other days as the months turn; a
+// Weekday or Day with no children shows the weekday's or the day's name.
+// MonthSelect and YearSelect jump to a month or a year through a
+// base.Select.
 //
 // The value is a []date.ISODate: one date in Single mode, the dates picked
 // in Multiple mode (ascending) and a range's start and end in Range mode. A
-// range takes two picks: the first is its anchor, the days between it and
+// range takes two picks in either order: after the first, the days up to
 // the day under the pointer or the keyboard show "preview", and the second
-// pick reports the range, in either order. Escape drops the anchor.
+// reports the range; a second pick that would break MinDays, MaxDays or
+// span an unavailable day starts a new range instead. Escape drops the
+// first pick.
 //
-// The days are one Tab stop: the day the keyboard was last on while it is
-// shown, else the first selected day shown, else today, else the first day
-// that can be picked. The arrows move a day (Left and Right mirrored in RTL)
-// and a week, Home and End to the week's edges, Page Up and Page Down a
-// month and with Shift a year, turning the months as the keyboard leaves
-// them; Enter and Space pick. A change of month is announced.
+// The days are one Tab stop: the day the keyboard is on, else a selected
+// day shown, else today, else the first day that can be picked. The arrows
+// move a day (Left and Right mirrored in RTL) and a week, Home and End to
+// the week's edges, Page Up and Page Down a month and with Shift a year,
+// turning the months as the keyboard leaves them; Enter and Space pick. A
+// turn of the months is announced.
 //
-// Days before Min or after Max are disabled, and the keyboard stays within
-// them; days Unavailable matches, and while a range is drafted the days
-// that would make it shorter than MinDays, longer than MaxDays or span an
-// unavailable day (unless AllowUnavailable), keep the focus but cannot be
-// picked.
+// Days before Min or after Max are disabled, and the keyboard and the
+// months stop at them; days Unavailable matches keep the focus but cannot
+// be picked.
 //
-// Every part renders on base: Previous, Next and every Day are base.Button,
-// MonthSelect and YearSelect base.Select, and the matchers On, Between,
-// DaysOfWeek, Before and After are base's DisabledMatcher functions. The
-// month grid itself is nsgo-ui's until base.Calendar takes parts placed by
-// the app (see docs/architecture.md). Every part shows its slot
-// ("calendar", "calendar-previous", "calendar-next", "calendar-heading",
+// Root renders base.Calendar with the parts placed by the app: Previous
+// and Next are base.CalendarControl, Heading base.CalendarHeading, Grid
+// base.CalendarGrid, Weekday base.CalendarHeaderCell and Day
+// base.CalendarCell, so the selection, the keys, the focus, the preview
+// and the announcements are base's. nsgo-ui adds the parts' slots and
+// states, the names in Locale, the value as ISO dates with cancelable
+// changes and their reasons and sources, the form value, the Controller
+// and the agent actions. Every part shows its slot ("calendar",
+// "calendar-previous", "calendar-next", "calendar-heading",
 // "calendar-month-select", "calendar-year-select", "calendar-grid",
-// "calendar-weekdays", "calendar-weekday", "calendar-weeks",
-// "calendar-week", "calendar-day"); a Day shows "selected", "today",
+// "calendar-weekday", "calendar-day"); a Day shows "selected", "today",
 // "disabled", "unavailable", "outside", "range-start", "range-middle",
 // "range-end" and "preview", Previous and Next "disabled", and the root
 // "disabled" and "readonly".
 //
 // Root registers a "calendar" component with the active agent.Bridge
-// exposing "value" (ISO dates), "month" ("YYYY-MM"), "mode" and, while a
-// range is drafted, "anchor", with the "select" (a date, picked as a press
-// would), "setValue" (dates), "clear", "setMonth" ("YYYY-MM" or a date),
-// "next" and "previous" actions. Inside a form.Root the value is submitted
-// under Name: each date, or a range as "start/end".
+// exposing "value" (ISO dates), "month" ("YYYY-MM") and "mode", with the
+// "select" (a date, or a range's start and end, picked as presses would),
+// "setValue" (dates), "clear", "setMonth" ("YYYY-MM" or a date), "next"
+// and "previous" actions. Inside a form.Root the value is submitted under
+// Name: each date, or a range as "start/end".
 package calendar
 
 import (
@@ -62,8 +64,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
+	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 	"github.com/oneo-me/nsgo-ui/value/date"
@@ -128,7 +132,7 @@ func (f WeekdayFormat) width() date.Width {
 }
 
 // Data states of a Day beside the shared ones (primitive.DataSelected,
-// primitive.DataDisabled).
+// primitive.DataDisabled), as base.CalendarCell names them.
 const (
 	DataToday       = "today"
 	DataUnavailable = "unavailable"
@@ -140,10 +144,11 @@ const (
 )
 
 // The reasons of a calendar's changes: a day pressed or picked with Enter
-// or Space is behavior.ReasonItemPress, a month turned by Previous or Next
-// ReasonItemPress too, by the keyboard leaving the months shown
-// ReasonListNavigation, by MonthSelect or YearSelect ReasonSelect, and by a
-// Controller or an agent ReasonImperative.
+// or Space is behavior.ReasonItemPress, the months turned by Previous or
+// Next ReasonItemPress too, by the keyboard leaving the months shown
+// ReasonListNavigation, by MonthSelect or YearSelect ReasonSelect, by a
+// Controller or an agent ReasonImperative, and following the app's value
+// ReasonProgrammatic.
 
 // Root owns the value and the month shown. Its View defaults to RoleGroup
 // labelled "Calendar"; View.Disabled disables every part.
@@ -161,8 +166,8 @@ type Root struct {
 	// OnValueCommit reports each change once it is applied.
 	OnValueCommit func(value []date.ISODate, details *primitive.Details)
 	// Deselectable lets a press on the selected date clear it in Single
-	// mode, and on a range's anchor drop it in Range mode; Multiple always
-	// removes a selected date.
+	// mode, and on an end of the range clear it in Range mode; Multiple
+	// always removes a selected date.
 	Deselectable bool
 	// Month makes the first month shown controlled, any day of it;
 	// OnMonthChange must store it.
@@ -204,7 +209,8 @@ type Root struct {
 	// ShowOutsideDays shows the days of the months around in the first and
 	// last weeks; otherwise their cells stay empty and hidden.
 	ShowOutsideDays bool
-	// Today returns today's date; the wall clock's in TimeZone when nil.
+	// Today returns today's date, read as the calendar mounts; the wall
+	// clock's in TimeZone when nil.
 	Today func() date.ISODate
 	// TimeZone is the IANA time zone today is read in, as "Asia/Shanghai";
 	// the local one when empty.
@@ -226,17 +232,10 @@ type rootCtx struct {
 
 	locale    string
 	weekStart time.Weekday
-	today     *core.Memo[date.ISODate]
-
-	// anchor is a drafted range's first pick; preview the day the pointer
-	// or the keyboard is on while it is; cursor the day the keyboard was
-	// last on and focusTo the day it goes to next.
-	anchor, preview, cursor, focusTo *core.Signal[date.ISODate]
-	// reach is how far a drafted range may go from its anchor before an
-	// unavailable day stops it.
-	reach *core.Memo[[2]date.ISODate]
-	// tabStop is stop's day, worked out once for every day.
-	tabStop *core.Memo[date.ISODate]
+	today     date.ISODate
+	// resync has base show the value again after a change it reported was
+	// refused, as it shows its own pick at once.
+	resync *core.Signal[int]
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/calendar.Root", nil)
@@ -290,6 +289,15 @@ func ISOStrings(dates []date.ISODate) []string {
 	return out
 }
 
+// toTime is d as base's calendars hold days, midnight UTC; the zero time
+// for the zero date.
+func toTime(d date.ISODate) time.Time {
+	if d.IsZero() {
+		return time.Time{}
+	}
+	return at(d)
+}
+
 // Render implements core.Node.
 func (c Root) Render(cx *core.Scope) core.Node {
 	v := c.View
@@ -298,7 +306,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	if label == "" && v.LabelFunc == nil {
 		label = "Calendar"
 	}
-	r := &rootCtx{cx: cx, cfg: c}
+	r := &rootCtx{cx: cx, cfg: c, resync: core.NewSignal(cx, 0)}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "calendar",
 		Slot:      primitive.Slot("calendar", ""),
@@ -321,22 +329,21 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	default:
 		r.weekStart = time.Weekday(core.Untracked(cx, func() int { return i18n.Regional(cx).FirstDayOfWeek }) % 7)
 	}
-	r.today = core.NewMemo(cx, func() date.ISODate {
-		if c.Today != nil {
-			return c.Today()
+	var loc *time.Location
+	if c.TimeZone != "" {
+		if l, err := time.LoadLocation(c.TimeZone); err == nil {
+			loc = l
 		}
-		loc := time.Local
-		if c.TimeZone != "" {
-			if l, err := time.LoadLocation(c.TimeZone); err == nil {
-				loc = l
-			}
+	}
+	if c.Today != nil {
+		r.today = core.Untracked(cx, c.Today)
+	} else {
+		now := cx.WallTime()
+		if loc != nil {
+			now = now.In(loc)
 		}
-		return date.FromTime(cx.WallTime().In(loc))
-	})
-	r.anchor = core.NewSignal(cx, date.ISODate{})
-	r.preview = core.NewSignal(cx, date.ISODate{})
-	r.cursor = core.NewSignal(cx, date.ISODate{})
-	r.focusTo = core.NewSignal(cx, date.ISODate{})
+		r.today = date.FromTime(now)
+	}
 
 	var value func() []date.ISODate
 	if c.Value != nil {
@@ -360,32 +367,20 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		if v := r.state.Peek(); len(v) > 0 {
 			first = v[0]
 		} else {
-			first = r.today.GetUntracked()
+			first = r.today
 		}
 	}
 	r.month = primitive.NewState(cx, primitive.StateOptions[date.ISODate]{
-		Value:   month,
-		Default: r.clampPage(date.StartOfMonth(first)),
-		OnChange: func(m date.ISODate, d *primitive.Details) {
-			if c.OnMonthChange != nil {
-				c.OnMonthChange(m, d)
-			}
-		},
-		OnCommit: func(m date.ISODate, d *primitive.Details) {
-			if d.Reason != behavior.ReasonProgrammatic {
-				behavior.Announce(cx, core.Untracked(cx, r.title), behavior.Polite)
-			}
-		},
+		Value:    month,
+		Default:  r.clampPage(date.StartOfMonth(first)),
+		OnChange: c.OnMonthChange,
 	})
-	r.reach = core.NewMemo(cx, r.computeReach)
-	r.tabStop = core.NewMemo(cx, r.stop)
 
 	c.Controller.attach(cx, r)
 	r.register()
 	primitive.RegisterState(r.comp, r.state, primitive.FormValue{
 		Name:    c.Name,
 		Entries: func() []any { return entries(r.state.Get(), c.Mode) },
-		Focus:   r.focusStop,
 	})
 	rootKey.Provide(cx, r)
 	v.PartStates = primitive.MergeStates(v.PartStates, primitive.DataStates(func() []string {
@@ -394,7 +389,109 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		}
 		return nil
 	}))
-	return r.comp.Root(v)
+
+	firstDay := int(r.weekStart)
+	if firstDay == 0 {
+		firstDay = 7
+	}
+	pageBy := base.CalendarPageByVisible
+	if c.PageBy == PageSingle {
+		pageBy = base.CalendarPageBySingle
+	}
+	out := primitive.Adopt(cx, base.Calendar{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Value: func() base.DateValue {
+			r.resync.Get()
+			v := r.state.Get()
+			d := base.DateValue{Range: c.Mode == Range}
+			if c.Mode != Multiple && len(v) > 0 {
+				d.Start = toTime(v[0])
+				if c.Mode == Range {
+					d.End = toTime(v[len(v)-1])
+				}
+			}
+			return d
+		},
+		Range:    c.Mode == Range,
+		Multiple: c.Mode == Multiple,
+		Dates: func() []time.Time {
+			r.resync.Get()
+			v := r.state.Get()
+			out := make([]time.Time, len(v))
+			for i, d := range v {
+				out[i] = toTime(d)
+			}
+			return out
+		},
+		Deselectable: c.Deselectable,
+		ReadOnly:     r.comp.ReadOnly,
+		Month:        func() time.Time { return toTime(r.page()) },
+		OnMonthChange: func(m time.Time, reason base.CalendarReason) {
+			r.fromBase(reason, func(rs behavior.Reason) { r.setMonth(date.FromTime(m), rs) }, true)
+		},
+		CalendarConfig: base.CalendarConfig{
+			NumberOfMonths:     r.months(),
+			FirstDayOfWeek:     firstDay,
+			DisabledMatcher:    func(time.Time) bool { return r.comp.Disabled() },
+			UnavailableMatcher: func(t time.Time) bool { return r.unavailable(date.FromTime(t)) },
+			Min:                toTime(c.Min),
+			Max:                toTime(c.Max),
+			MinDays:            c.MinDays,
+			MaxDays:            c.MaxDays,
+			AllowUnavailable:   c.AllowUnavailable,
+			PageBy:             pageBy,
+			FitWeeks:           !c.FixedWeeks,
+			HideOutsideDays:    !c.ShowOutsideDays,
+			Today:              toTime(r.today),
+			TimeZone:           loc,
+		},
+		OnValueChange: r.changed,
+		Parts:         true,
+		Children:      v.Children,
+		Class:         v.Class, Style: v.Style, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+	}, v)
+	return r.comp.Root(out)
+}
+
+// fromBase runs set with the reason base's reason maps to, under the
+// keyboard's source for a key; month says the months turned.
+func (r *rootCtx) fromBase(reason base.CalendarReason, set func(behavior.Reason), month bool) {
+	rs := behavior.ReasonItemPress
+	switch reason {
+	case base.CalendarReasonKeyboard:
+		if month {
+			rs = behavior.ReasonListNavigation
+		}
+		agent.WithSource(r.cx, agent.SourceKeyboard, func() { set(rs) })
+		return
+	case base.CalendarReasonSelect:
+		rs = behavior.ReasonSelect
+	case base.CalendarReasonValue:
+		rs = behavior.ReasonProgrammatic
+	}
+	set(rs)
+}
+
+// changed takes a change base.Calendar reports.
+func (r *rootCtx) changed(ch base.CalendarChange) {
+	var next []date.ISODate
+	if r.cfg.Mode == Multiple {
+		for _, t := range ch.Dates {
+			next = append(next, date.FromTime(t))
+		}
+	} else if ch.Value.IsSet() {
+		next = append(next, date.FromTime(ch.Value.Start))
+		if r.cfg.Mode == Range && !ch.Value.End.IsZero() {
+			next = append(next, date.FromTime(ch.Value.End))
+		}
+	}
+	next = normalize(next, r.cfg.Mode)
+	r.fromBase(ch.Reason, func(rs behavior.Reason) {
+		if !r.state.Set(next, rs) {
+			// base shows its pick already: show the value again.
+			r.resync.Set(r.resync.GetUntracked() + 1)
+		}
+	}, false)
 }
 
 // entries submits each date, or a range as "start/end".
@@ -433,18 +530,10 @@ func (r *rootCtx) page() date.ISODate { return r.clampPage(date.StartOfMonth(r.m
 // monthAt returns the first of the month shown at offset, tracked.
 func (r *rootCtx) monthAt(offset int) date.ISODate { return date.AddMonths(r.page(), offset) }
 
-// shows reports whether d is in a month shown, tracked.
-func (r *rootCtx) shows(d date.ISODate) bool {
-	p := r.page()
-	return !d.Before(p) && d.Before(date.AddMonths(p, r.months()))
-}
-
 // inBounds reports whether d is within Min and Max.
 func (r *rootCtx) inBounds(d date.ISODate) bool {
 	return (r.cfg.Min.IsZero() || !d.Before(r.cfg.Min)) && (r.cfg.Max.IsZero() || !d.After(r.cfg.Max))
 }
-
-func (r *rootCtx) clamp(d date.ISODate) date.ISODate { return date.ClampDate(d, r.cfg.Min, r.cfg.Max) }
 
 // unavailable reports whether a matcher of Unavailable matches d.
 func (r *rootCtx) unavailable(d date.ISODate) bool {
@@ -456,179 +545,62 @@ func (r *rootCtx) unavailable(d date.ISODate) bool {
 	return false
 }
 
-// spanScan is how far computeReach looks for an unavailable day.
-const spanScan = 400
+// pickable reports whether d can be picked.
+func (r *rootCtx) pickable(d date.ISODate) bool { return r.inBounds(d) && !r.unavailable(d) }
 
-// computeReach is the days a drafted range may run to from its anchor:
-// up to the nearest unavailable day on each side, within spanScan days.
-func (r *rootCtx) computeReach() [2]date.ISODate {
-	a := r.anchor.Get()
-	if a.IsZero() || r.cfg.AllowUnavailable || len(r.cfg.Unavailable) == 0 {
-		return [2]date.ISODate{}
+// spans reports whether a range may run from a to b, a not after b.
+func (r *rootCtx) spans(a, b date.ISODate) bool {
+	n := date.DaysBetween(a, b) + 1
+	if r.cfg.MinDays > 0 && n < r.cfg.MinDays || r.cfg.MaxDays > 0 && n > r.cfg.MaxDays {
+		return false
 	}
-	var out [2]date.ISODate
-	for i, step := range []int{-1, 1} {
-		for n := 1; n <= spanScan; n++ {
-			d := date.AddDays(a, step*n)
+	if !r.cfg.AllowUnavailable {
+		for d := a; !d.After(b); d = date.AddDays(d, 1) {
 			if r.unavailable(d) {
-				out[i] = d
-				break
-			}
-		}
-	}
-	return out
-}
-
-// draftBlocks reports whether a drafted range cannot end on d, tracked.
-func (r *rootCtx) draftBlocks(d date.ISODate) bool {
-	a := r.anchor.Get()
-	if a.IsZero() {
-		return false
-	}
-	n := abs(date.DaysBetween(a, d)) + 1
-	if r.cfg.MinDays > 0 && n < r.cfg.MinDays && !(d == a && r.cfg.Deselectable) {
-		return true
-	}
-	if r.cfg.MaxDays > 0 && n > r.cfg.MaxDays {
-		return true
-	}
-	if r.cfg.AllowUnavailable || len(r.cfg.Unavailable) == 0 {
-		return false
-	}
-	reach := r.reach.Get()
-	lo, hi := d, a
-	if a.Before(d) {
-		lo, hi = a, d
-	}
-	if n > spanScan {
-		return true
-	}
-	return !reach[0].IsZero() && !reach[0].Before(lo) || !reach[1].IsZero() && !reach[1].After(hi)
-}
-
-func abs(n int) int {
-	if n < 0 {
-		return -n
-	}
-	return n
-}
-
-// blocked reports whether d keeps the focus but cannot be picked: it is
-// unavailable, or a drafted range cannot end on it. Tracked.
-func (r *rootCtx) blocked(d date.ISODate) bool { return r.unavailable(d) || r.draftBlocks(d) }
-
-// pickable reports whether a press on d changes the value, tracked.
-func (r *rootCtx) pickable(d date.ISODate) bool {
-	return !r.comp.Disabled() && !r.comp.ReadOnly() && r.inBounds(d) && !r.blocked(d)
-}
-
-// drafting reports whether a range is half picked, tracked.
-func (r *rootCtx) drafting() bool { return !r.anchor.Get().IsZero() }
-
-// selected reports whether d shows selected, tracked.
-func (r *rootCtx) selected(d date.ISODate) bool {
-	if a := r.anchor.Get(); !a.IsZero() {
-		return d == a
-	}
-	v := r.state.Get()
-	if r.cfg.Mode == Range {
-		return len(v) == 2 && !d.Before(v[0]) && !d.After(v[1])
-	}
-	return slices.Contains(v, d)
-}
-
-// rangeData returns the range states of d, tracked.
-func (r *rootCtx) rangeData(d date.ISODate) []string {
-	if r.cfg.Mode != Range || r.drafting() {
-		return nil
-	}
-	v := r.state.Get()
-	if len(v) != 2 || d.Before(v[0]) || d.After(v[1]) {
-		return nil
-	}
-	var out []string
-	if d == v[0] {
-		out = append(out, DataRangeStart)
-	}
-	if d == v[1] {
-		out = append(out, DataRangeEnd)
-	}
-	if d != v[0] && d != v[1] {
-		out = append(out, DataRangeMiddle)
-	}
-	return out
-}
-
-// previewed reports whether d is in the range a drafted range would make
-// ending on the day the pointer or the keyboard is on, tracked.
-func (r *rootCtx) previewed(d date.ISODate) bool {
-	a, p := r.anchor.Get(), r.preview.Get()
-	if a.IsZero() || p.IsZero() {
-		return false
-	}
-	lo, hi := a, p
-	if p.Before(a) {
-		lo, hi = p, a
-	}
-	return !d.Before(lo) && !d.After(hi)
-}
-
-// pick picks d as a press would for reason, and reports whether it did.
-func (r *rootCtx) pick(d date.ISODate, reason behavior.Reason) bool {
-	cx := r.cx
-	if !core.Untracked(cx, func() bool { return r.pickable(d) }) {
-		return false
-	}
-	cur := r.state.Peek()
-	switch r.cfg.Mode {
-	case Single:
-		next := []date.ISODate{d}
-		if slices.Equal(cur, next) {
-			if !r.cfg.Deselectable {
 				return false
 			}
-			next = nil
 		}
-		return r.state.Set(next, reason)
-	case Multiple:
-		next := slices.Clone(cur)
-		if i := slices.Index(next, d); i >= 0 {
-			next = slices.Delete(next, i, i+1)
-		} else {
-			next = normalize(append(next, d), Multiple)
-		}
-		if len(next) == 0 {
-			next = nil
-		}
-		return r.state.Set(next, reason)
 	}
-	a := r.anchor.GetUntracked()
-	if a.IsZero() {
-		cx.Batch(func() {
-			r.anchor.Set(d)
-			r.preview.Set(d)
-		})
-		return true
-	}
-	if d == a && r.cfg.Deselectable {
-		r.cancelDraft()
-		return true
-	}
-	r.cancelDraft()
-	return r.state.Set(normalize([]date.ISODate{a, d}, Range), reason)
+	return true
 }
 
-// cancelDraft drops a drafted range's anchor, and reports whether there
-// was one.
-func (r *rootCtx) cancelDraft() bool {
-	if r.anchor.GetUntracked().IsZero() {
-		return false
+// picked returns the value after dates are picked as presses would: a
+// date, a date toggled or a range from its start and end.
+func (r *rootCtx) picked(dates []date.ISODate) ([]date.ISODate, error) {
+	cur := r.state.Peek()
+	for _, d := range dates {
+		if !r.pickable(d) {
+			return nil, fmt.Errorf("calendar %q cannot pick %s", r.comp.Label(), d)
+		}
 	}
-	r.cx.Batch(func() {
-		r.anchor.Set(date.ISODate{})
-		r.preview.Set(date.ISODate{})
-	})
-	return true
+	switch r.cfg.Mode {
+	case Single:
+		if len(dates) != 1 {
+			return nil, fmt.Errorf("calendar %q picks one date", r.comp.Label())
+		}
+		if r.cfg.Deselectable && slices.Equal(cur, dates) {
+			return nil, nil
+		}
+		return dates, nil
+	case Multiple:
+		next := slices.Clone(cur)
+		for _, d := range dates {
+			if i := slices.Index(next, d); i >= 0 {
+				next = slices.Delete(next, i, i+1)
+			} else {
+				next = append(next, d)
+			}
+		}
+		return normalize(next, Multiple), nil
+	}
+	if len(dates) != 2 {
+		return nil, fmt.Errorf("calendar %q picks a range's start and end", r.comp.Label())
+	}
+	next := normalize(dates, Range)
+	if !r.spans(next[0], next[1]) {
+		return nil, fmt.Errorf("calendar %q cannot pick the range %s to %s", r.comp.Label(), next[0], next[1])
+	}
+	return next, nil
 }
 
 // setMonth shows the months from m's for reason.
@@ -656,88 +628,15 @@ func (r *rootCtx) canTurn(n int) bool {
 
 // reveal turns the months so d shows, for reason.
 func (r *rootCtx) reveal(d date.ISODate, reason behavior.Reason) {
-	if core.Untracked(r.cx, func() bool { return r.shows(d) }) {
+	p := core.Untracked(r.cx, r.page)
+	if !d.Before(p) && d.Before(date.AddMonths(p, r.months())) {
 		return
 	}
 	m := date.StartOfMonth(d)
-	if !d.Before(core.Untracked(r.cx, r.page)) {
+	if !d.Before(p) {
 		m = date.AddMonths(m, 1-r.months())
 	}
 	r.setMonth(m, reason)
-}
-
-// moveTo moves the keyboard to d, within Min and Max, turning the months
-// to show it.
-func (r *rootCtx) moveTo(d date.ISODate) {
-	d = r.clamp(d)
-	r.cx.Batch(func() {
-		r.reveal(d, behavior.ReasonListNavigation)
-		r.cursor.Set(d)
-		r.focusTo.Set(d)
-		if r.drafting() {
-			r.preview.Set(d)
-		}
-	})
-}
-
-// stop returns the day that is the Tab stop, tracked: the cursor while it
-// shows, else the first selected day shown, else today, else the first day
-// that can be picked, else the first day shown.
-func (r *rootCtx) stop() date.ISODate {
-	if r.comp.Disabled() {
-		return date.ISODate{}
-	}
-	ok := func(d date.ISODate) bool { return !d.IsZero() && r.shows(d) && r.inBounds(d) }
-	if c := r.cursor.Get(); ok(c) {
-		return c
-	}
-	if a := r.anchor.Get(); ok(a) {
-		return a
-	}
-	for _, d := range r.state.Get() {
-		if ok(d) {
-			return d
-		}
-	}
-	if r.cfg.Mode == Range {
-		if v := r.state.Get(); len(v) == 2 && v[0].Before(r.page()) && !v[1].Before(r.page()) {
-			return r.page()
-		}
-	}
-	if t := r.today.Get(); ok(t) && !r.blocked(t) {
-		return t
-	}
-	p := r.page()
-	end := date.AddMonths(p, r.months())
-	for d := p; d.Before(end); d = date.AddDays(d, 1) {
-		if r.inBounds(d) && !r.blocked(d) {
-			return d
-		}
-	}
-	for d := p; d.Before(end); d = date.AddDays(d, 1) {
-		if r.inBounds(d) {
-			return d
-		}
-	}
-	return date.ISODate{}
-}
-
-// focusStop moves the keyboard to the Tab stop.
-func (r *rootCtx) focusStop() {
-	if d := r.tabStop.GetUntracked(); !d.IsZero() {
-		r.focusTo.Set(d)
-	}
-}
-
-// title names the months shown, tracked: "November 2026", or with several
-// "November – December 2026".
-func (r *rootCtx) title() string {
-	first := r.page()
-	if r.months() == 1 {
-		return r.monthTitle(first)
-	}
-	last := date.AddMonths(first, r.months()-1)
-	return date.FormatDateRange(first, last, r.locale, date.FormatOptions{Skeleton: "yMMMM"})
 }
 
 // monthTitle names m's month, "November 2026".
@@ -774,41 +673,58 @@ func parseMonth(s string) (date.ISODate, error) {
 	return d, nil
 }
 
+// parseDates reads ISO dates for action.
+func parseDates(ss []string, action string) ([]date.ISODate, error) {
+	var out []date.ISODate
+	for _, s := range ss {
+		d, err := date.ParseISO(strings.TrimSpace(s))
+		if err != nil {
+			return nil, fmt.Errorf("%s wants dates as YYYY-MM-DD, got %q", action, s)
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// pick applies dates picked as presses would, for reason, turning the
+// months to the first.
+func (r *rootCtx) pick(dates []date.ISODate, reason behavior.Reason) error {
+	if err := primitive.Blocked(r.comp, r.state, reason); err != nil {
+		return err
+	}
+	next, err := r.picked(dates)
+	if err != nil {
+		return err
+	}
+	if slices.Equal(next, r.state.Peek()) {
+		return nil
+	}
+	if !r.state.Set(next, reason) {
+		return primitive.ErrCanceled
+	}
+	r.reveal(dates[0], reason)
+	return nil
+}
+
 // register exposes the calendar to agents.
 func (r *rootCtx) register() {
 	cx, comp := r.cx, r.comp
 	primitive.ExposeAs(comp, "value", r.state, func(v []date.ISODate) any { return ISOStrings(v) })
 	comp.SetState(func() map[string]any {
-		st := map[string]any{"month": fmt.Sprintf("%04d-%02d", r.page().Year, int(r.page().Month)), "mode": r.cfg.Mode.String()}
-		if a := r.anchor.Get(); !a.IsZero() {
-			st["anchor"] = a.String()
-		}
-		return st
+		p := r.page()
+		return map[string]any{"month": fmt.Sprintf("%04d-%02d", p.Year, int(p.Month)), "mode": r.cfg.Mode.String()}
 	})
-	blocked := func() error {
-		if err := primitive.Blocked(comp, r.state, behavior.ReasonImperative); err != nil {
-			return err
-		}
-		return primitive.ErrCanceled
-	}
 	comp.Action("select", func(args []any) (any, error) {
-		s, err := primitive.ArgString(args, "select")
+		ss, err := primitive.ArgStrings(args, "select")
 		if err != nil {
 			return nil, err
 		}
-		d, err := date.ParseISO(strings.TrimSpace(s))
+		dates, err := parseDates(ss, "select")
 		if err != nil {
-			return nil, fmt.Errorf("select wants a date as YYYY-MM-DD, got %q", s)
-		}
-		if err := primitive.Blocked(comp, r.state, behavior.ReasonImperative); err != nil {
 			return nil, err
 		}
-		if !core.Untracked(cx, func() bool { return r.inBounds(d) && !r.blocked(d) }) {
-			return nil, fmt.Errorf("calendar %q cannot pick %s", comp.Label(), d)
-		}
-		r.reveal(d, behavior.ReasonImperative)
-		if !r.pick(d, behavior.ReasonImperative) {
-			return nil, primitive.ErrCanceled
+		if err := r.pick(dates, behavior.ReasonImperative); err != nil {
+			return nil, err
 		}
 		return ISOStrings(r.state.Peek()), nil
 	})
@@ -817,34 +733,36 @@ func (r *rootCtx) register() {
 		if err != nil {
 			return nil, err
 		}
-		var v []date.ISODate
-		for _, s := range ss {
-			d, err := date.ParseISO(strings.TrimSpace(s))
-			if err != nil {
-				return nil, fmt.Errorf("setValue wants dates as YYYY-MM-DD, got %q", s)
-			}
-			if !r.inBounds(d) || r.unavailable(d) {
+		v, err := parseDates(ss, "setValue")
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range v {
+			if !r.pickable(d) {
 				return nil, fmt.Errorf("calendar %q cannot pick %s", comp.Label(), d)
 			}
-			v = append(v, d)
 		}
 		v = normalize(v, r.cfg.Mode)
-		r.cancelDraft()
 		if slices.Equal(v, r.state.Peek()) {
 			return ISOStrings(v), nil
 		}
 		if !r.state.Set(v, behavior.ReasonImperative) {
-			return nil, blocked()
+			if err := primitive.Blocked(comp, r.state, behavior.ReasonImperative); err != nil {
+				return nil, err
+			}
+			return nil, primitive.ErrCanceled
 		}
 		return ISOStrings(v), nil
 	})
 	comp.Action("clear", func([]any) (any, error) {
-		r.cancelDraft()
 		if len(r.state.Peek()) == 0 {
 			return nil, nil
 		}
 		if !r.state.Set(nil, behavior.ReasonImperative) {
-			return nil, blocked()
+			if err := primitive.Blocked(comp, r.state, behavior.ReasonImperative); err != nil {
+				return nil, err
+			}
+			return nil, primitive.ErrCanceled
 		}
 		return nil, nil
 	})
@@ -867,7 +785,7 @@ func (r *rootCtx) register() {
 		}
 		return month(m)
 	})
-	turn := func(n int, edge string) agentAction {
+	turn := func(n int, edge string) func([]any) (any, error) {
 		return func([]any) (any, error) {
 			if !core.Untracked(cx, func() bool { return r.canTurn(n) }) {
 				return nil, fmt.Errorf("calendar %q shows its %s month", comp.Label(), edge)
@@ -878,5 +796,3 @@ func (r *rootCtx) register() {
 	comp.Action("next", turn(r.pageStep(), "last"))
 	comp.Action("previous", turn(-r.pageStep(), "first"))
 }
-
-type agentAction = func([]any) (any, error)

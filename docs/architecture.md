@@ -2,7 +2,7 @@
 
 ## 技术栈与交付形态
 
-- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子与 CLDR 数字格式）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
+- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式与日历部件）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
 - **交付方式**：标准 Go Module（`github.com/oneo-me/nsgo-ui`），通过 `go get` 引入；仓库内同时维护面向 AI Agent 的技能文档目录 `skills/nsgo-ui/`。
 - **依赖约束**：零额外第三方运行时依赖；所有自动化验证基于 `go tool nsgo check` 与 `go tool nsgo test ./...` 无头执行。
 
@@ -219,7 +219,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `tokeninput` | 无（`ui.TagInput` 只在 `ui`） | — | 令牌编辑、粘贴拆分、建议 | 整个组件 | upstream（提议把 `TagInput` 下沉到 `base`；`base` 有了 `TagInput` 之后再迁移，此前只补样式约定） |
 | `fileinput` | 无 | — | 系统选择器、拖放、粘贴、校验、列表 | 整个组件 | core（暂留）：依赖平台文件 API，先在 nsgo-ui 稳定形态 |
 | `colorpicker` | `ColorPicker` 及 `ColorArea`、`ColorSlider`、`ColorField`、`ColorSwatch`、`ColorEyeDropper` 等 | 颜色模型、各部件、吸管 | `value/color` 的色域与格式、Agent | 色域映射等由 `value/color` 提供的能力 | wrap + upstream |
-| `calendar` | `Calendar`（整体组件：头部、月与年的切换、日期网格一体渲染，`DateValue` 单日或区间，`DisabledMatcher`，`NumberOfMonths`） | 单日与区间、禁用匹配、多月、键盘按天按周按月按年、单一停靠点 | 部件拆分（`Grid` 按偏移显示多月、`Weekdays` / `Weeks` / `Day`）、多选、可取消选择、受控月份与 `PageBy`、`Min` / `Max`、不可选（与禁用分开）、区间天数与跨越不可选日、只读、`FixedWeeks` / `ShowOutsideDays`、按 locale 的星期名与日期标签、`Today` / `TimeZone`、区间预览与 Escape 取消、翻月播报、`MonthSelect` / `YearSelect` | 见下文 | wrap（部件：`Previous` / `Next` / `Day` 是 `base.Button`，`MonthSelect` / `YearSelect` 是 `base.Select`，不可选匹配器是 `base.DaysOfWeek` / `DatesBetween` / `DatesOutside`）+ upstream |
+| `calendar` | `Calendar`（`Parts` 下由应用放置 `CalendarControl`、`CalendarHeading`、`CalendarGrid`、`CalendarHeaderCell`、`CalendarCell`） | 单日、多选与区间、可取消选择、只读、受控月份与 `PageBy`、`Min` / `Max`、不可选与禁用之分、区间天数与跨越不可选日、`FitWeeks` / `HideOutsideDays`、`Today` / `TimeZone`、键盘按天按周按月按年、单一停靠点、区间预览与 Escape 取消、翻月播报、变更原因 | 值为 ISO 日期并可取消的变更（`Reason` 与来源）、`Locale` 指定的月份、星期与日期标签、`WeekdayFormat`、各部件的 slot 与 `selected` / `disabled` 状态、`MonthSelect` / `YearSelect`（`base.Select`）、`form`、Controller、Agent | 区间第一次选择不对外报告（Agent 与 Controller 一次给出起止）；`Today` 在挂载时读取；行没有单独的部件 | wrap（已迁移） |
 | `imagecropper` | 无 | — | 裁剪、缩放、旋转、翻转与输出 | 整个组件 | core（暂留）：依赖 `value/image` 的裁剪数学，`base` 没有对应组件 |
 | `resizable` | `ResizablePanelGroup`、`ResizablePanel`、`ResizableHandle` | 面板尺寸、百分比、折叠、持久化、占空间的手柄 | 带原因且可取消的布局变更、键盘调整、Escape 退回 | 见上表 | core（暂留，见上表）+ upstream |
 | `scrollarea` | `Scrollbar`、`ScrollbarThumb` | 拇指、拖动、按页滚动的轨道、Escape 取消、显隐、强制挂载 | 视口与角落部件、滚动到底、溢出状态 | 滚动区域本身 | compose（已迁移：`Scrollbar`、`Thumb`、`ScrollToEnd`） |
@@ -232,7 +232,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `primitive`、`agent`、`contract` | — | — | nsgo-ui 自己的内核、Agent 运行时与契约测试 | — | 不迁移 |
 | `value/*` | — | — | 纯函数值工具 | — | 不迁移 |
 
-`calendar` 的现状：`base.Calendar` 把头部、月与年的切换和日期网格渲染成一个整体，应用只能给各类项统一的类名或用 `RenderItem` 画项的内容，放不进按部件拆分的组件；它也没有多选、取消选择、受控月份、不可选与禁用之分、区间天数、只读、悬停预览、Escape 取消区间、选中原因与翻月播报，星期与月份只给数字，停靠点在没有可选日时落在月初（即使它被禁用）。这些已提给 NSGo 上游（`base.Calendar` 接受应用放置的部件，并补上上述能力）。上游合入之前，`calendar` 的临时做法是：网格、选择与按键由 nsgo-ui 在 `core` 上实现（`value/date` 做日期运算与本地化），能单独使用的 `base` 部件照常渲染——`Previous`、`Next` 与每个 `Day` 是 `base.Button`，`MonthSelect` 与 `YearSelect` 是 `base.Select`，`On` 以外的不可选匹配器包的是 `base` 的 `DisabledMatcher` 函数。按键没有用 `behavior.GridFocus`：日历按日期移动，方向键与 Page 键要跨月并翻动月份，而 `GridFocus` 只在已绑定的单元格间移动、Page 键按行翻。上游合入后，`Root` 改为渲染 `base.Calendar` 的部件，公开 API 不变。
+`calendar` 的现状：`Root` 渲染 `base.Calendar`（`Parts: true`），`Previous` / `Next` 是 `base.CalendarControl`，`Heading` 是 `base.CalendarHeading`，`Grid` 是 `base.CalendarGrid`，`Weekday` 与 `Day` 是它的 `CalendarHeaderCell` 与 `CalendarCell`；选择、按键、焦点、预览、翻月与播报都由 `base` 完成。nsgo-ui 保存值与月份（`primitive.State`），把它们作为受控的 `Value` / `Dates` / `Month` 交给 `base`，`base` 报告的变更经 `OnValueChange` 与 `OnMonthChange` 映射成 `Reason`（键盘变更带上键盘来源）；被取消的变更会让 `base` 重新显示当前值。`base.CalendarGrid` 自己排出星期行与 6 周的行，格子只创建一次、翻月时换显示的日期，所以 `Grid` 以 `Weekday` / `Day` 工厂与 `Row` 的类名样式取代原来的 `Weekdays` / `Weeks` 部件，`Day` 通过 `StateOf(cx)` 读出它当前显示的日期与状态。`base` 的标签用应用语言，nsgo-ui 用 `Locale`（默认 `i18n.Language(cx)`）经 `value/date` 覆盖月份、星期与日期的名字，翻月播报仍是 `base` 的。区间的第一次选择保存在 `base` 内部，Agent 的 `select` 与 `Controller.Select` 因此一次给出区间的起止。
 
 ### behavior 对照
 
