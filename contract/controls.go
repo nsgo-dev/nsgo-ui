@@ -357,6 +357,80 @@ func checkSlider(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	expectFocus(t, app, p, opts.Selector, "the keys")
 }
 
+func checkMultiThumbSlider(t testing.TB, app *nsgotest.App, opts PatternOptions) {
+	t.Helper()
+	const p = PatternMultiThumbSlider
+	if len(opts.Items) < 2 {
+		t.Fatalf("CheckPattern(%s): needs at least 2 thumbs in Items, got %d", p, len(opts.Items))
+	}
+	checkRoles(t, app, p, opts.Items, core.RoleAdjustable)
+	value := func(sel string) core.AccessibilityValue { return app.Find(sel).Props.Value }
+	ordered := func(after string) []float32 {
+		t.Helper()
+		vals := make([]float32, len(opts.Items))
+		for i, sel := range opts.Items {
+			v := value(sel)
+			vals[i] = v.Now
+			if i > 0 && v.Now < vals[i-1]-0.01 {
+				t.Errorf("CheckPattern(%s): %q at %v is below %q at %v after %s", p, sel, v.Now, opts.Items[i-1], vals[i-1], after)
+			}
+			if v.Now < v.Min-0.01 || v.Now > v.Max+0.01 {
+				t.Errorf("CheckPattern(%s): %q value %v outside [%v, %v] after %s", p, sel, v.Now, v.Min, v.Max, after)
+			}
+			if i > 0 && v.Min < vals[i-1]-0.01 {
+				t.Errorf("CheckPattern(%s): %q reports a minimum %v below its neighbor %q at %v", p, sel, v.Min, opts.Items[i-1], vals[i-1])
+			}
+		}
+		for i := 0; i < len(opts.Items)-1; i++ {
+			if m := value(opts.Items[i]).Max; m > vals[i+1]+0.01 {
+				t.Errorf("CheckPattern(%s): %q reports a maximum %v above its neighbor %q at %v", p, opts.Items[i], m, opts.Items[i+1], vals[i+1])
+			}
+		}
+		return vals
+	}
+	for _, sel := range opts.Items {
+		if !isFocusable(app.Find(sel)) {
+			t.Fatalf("CheckPattern(%s): %q is not a Tab stop", p, sel)
+		}
+		if strings.TrimSpace(app.Find(sel).Props.Label) == "" {
+			t.Errorf("CheckPattern(%s): %q has no name", p, sel)
+		}
+	}
+	app.Focus(opts.Items[0])
+	for _, sel := range opts.Items[1:] {
+		app.Key("tab")
+		expectFocus(t, app, p, sel, "Tab")
+	}
+	fwd, bwd := opts.keys("right", "left")
+	for i, sel := range opts.Items {
+		app.Focus(sel)
+		before := ordered("focusing " + sel)
+		app.Key("home")
+		after := ordered("Home on " + sel)
+		if i > 0 && after[i] < before[i-1]-0.01 {
+			t.Errorf("CheckPattern(%s): Home took %q to %v, past its neighbor at %v", p, sel, after[i], before[i-1])
+		}
+		if i == 0 && abs32(after[0]-value(sel).Min) > 0.01 {
+			t.Errorf("CheckPattern(%s): Home took %q to %v, want its minimum %v", p, sel, after[0], value(sel).Min)
+		}
+		app.Key(fwd)
+		stepped := ordered(fwd + " on " + sel)
+		for j := range stepped {
+			if j != i && stepped[j] != after[j] {
+				t.Errorf("CheckPattern(%s): %s on %q moved %q", p, fwd, sel, opts.Items[j])
+			}
+		}
+		app.Key("end")
+		end := ordered("End on " + sel)
+		if i < len(opts.Items)-1 && end[i] > before[i+1]+0.01 {
+			t.Errorf("CheckPattern(%s): End took %q to %v, past its neighbor at %v", p, sel, end[i], before[i+1])
+		}
+		app.Key(bwd)
+		ordered(bwd + " on " + sel)
+		expectFocus(t, app, p, sel, "the keys")
+	}
+}
+
 // findRole returns the views inside v, v included, with role, in tree order.
 func findRole(v *nsgotest.View, role core.Role) []*nsgotest.View {
 	if v == nil {
