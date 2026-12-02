@@ -22,6 +22,13 @@
 // StateOf gives parts inside Root reactive signals for Value, Min, Max,
 // Fraction, Level and ValueText.
 //
+// Root renders base.Progress, which gives it its role, label and hooks;
+// base.Progress's own track and indicator give way to the Track and
+// Indicator parts, placed by the app. Every part shows its slot ("meter",
+// "meter-label", "meter-track", "meter-indicator") and the level as data
+// states; inside the Root, primitive.Var reads the "meter-value" variable,
+// the percent of the range the value covers.
+//
 // Root registers a read-only "meter" component with the active agent.Bridge
 // exposing "value" (raw value), "min", "max", "fraction" (clamped 0..1),
 // "low", "high", "optimum", "valueText" and "level", without actions.
@@ -67,6 +74,10 @@ func (r *rootCtx) Max() float64      { _, hi := r.rng.Bounds(); return hi }
 func (r *rootCtx) Fraction() float64 { return r.rng.Fraction(r.value()) }
 func (r *rootCtx) Level() string     { return r.level() }
 func (r *rootCtx) ValueText() string { return r.valueText() }
+
+// fraction returns the clamped share of the range the value covers; a
+// meter is always determinate.
+func (r *rootCtx) fraction() (float64, bool) { return r.rng.Fraction(r.value()), true }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/meter.Root", nil)
 
@@ -196,6 +207,7 @@ func (m Root) Render(cx *core.Scope) core.Node {
 			}
 			return ""
 		},
+		Slot: primitive.Slot("meter", ""),
 		Ref:  v.Ref,
 		Role: core.RoleProgressBar,
 	})
@@ -215,8 +227,13 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		}
 	})
 	rootKey.Provide(cx, r)
+	own := v.AccessibilityValue
+	v = gauge.Root(cx, v, "meter-value", r.fraction)
 	v = comp.Root(v)
-	if v.AccessibilityValue == nil {
+	// The range is Min and Max's, which base.Progress, in percent, does not
+	// take.
+	v.AccessibilityValue = own
+	if own == nil {
 		v.AccessibilityValue = func() core.AccessibilityValue {
 			return gauge.Value(r.rng, r.value(), r.valueText())
 		}
@@ -241,7 +258,7 @@ func (l Label) Render(cx *core.Scope) core.Node {
 		r.labelRef = v.Ref
 	}
 	r.labelText = gauge.LabelText(v)
-	return gauge.Label(v, r.labelRef, r.states)
+	return gauge.Label(v, primitive.Slot("meter", "label"), r.labelRef, r.states)
 }
 
 // Track is the meter's background track holding the Indicator. It carries the
@@ -253,7 +270,7 @@ type Track struct {
 // Render implements core.Node.
 func (t Track) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Track")
-	return gauge.Track(t.View, r.states)
+	return gauge.Track(t.View, primitive.Slot("meter", "track"), r.states)
 }
 
 // Indicator is the filled share of the meter: its View's width is set to the
@@ -265,7 +282,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(i.View, func() (float64, bool) { return r.rng.Fraction(r.value()), true }, r.states)
+	return gauge.Fill(i.View, primitive.Slot("meter", "indicator"), r.fraction, r.states)
 }
 
 // Value shows the value text in its Text.
