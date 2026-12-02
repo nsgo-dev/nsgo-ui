@@ -7,7 +7,7 @@
 // An overlay's content stays mounted while it is closed, hidden with
 // DisplayNone, so the components inside it stay registered with agents:
 // Reveals can open the overlay for them and a menu's items are listed while
-// it is closed. A closing overlay stays shown in its "ending" motion phase
+// it is closed. A closing overlay stays shown in its "ending-style" motion phase
 // until its panel's exit transition ends.
 //
 // Overlays nest: one rendered inside another's content is its child, which
@@ -494,7 +494,9 @@ type TriggerOptions struct {
 }
 
 // TriggerPart binds v as a button that opens the overlay with
-// opts.Payload, as TriggerWith does, and toggles it on opts.Shortcut.
+// opts.Payload, as TriggerWith does, and toggles it on opts.Shortcut. It
+// shows the "popup-open" data state while the overlay is open with its
+// payload.
 func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) core.View {
 	payload := opts.Payload
 	ref := new(core.Ref)
@@ -531,6 +533,12 @@ func (r *Root) TriggerPart(cx *core.Scope, v core.View, opts TriggerOptions) cor
 		ShowsExpanded:         true,
 		OnPress:               func(core.PressEvent) { activate(behavior.ReasonTriggerPress) },
 		FocusableWhenDisabled: r.fwd,
+		PartStates: func() core.PartStates {
+			if opened() {
+				return core.PartStates{Data: []string{primitive.DataPopupOpen}}
+			}
+			return core.PartStates{}
+		},
 	}.Bind(v)
 	mine = v.Ref
 	if r.triggers == 1 {
@@ -765,13 +773,18 @@ func (r *Root) SetHoverOpen(open bool, reason behavior.Reason) {
 // the Title part, hidden while closed and, for modal overlays, keeps focus.
 // The agent components inside cx's subtree become the overlay's content.
 //
-// The panel shows the overlay's states as data states: "starting" and
-// "ending" in those motion phases, "side-*" and "align-*" once anchored
-// content is placed, "nested" inside another open overlay, "nested-open"
-// with one open inside it and "sheet" when presented as a sheet. Its
+// The panel shows the overlay's states as data states: "open" or
+// "closed", "starting-style" and "ending-style" in those motion phases,
+// "side" and "align" (side=top, align=start) once anchored content is
+// placed, "nested" inside another open overlay, "nested-open" with one
+// open inside it and "presentation=sheet" when presented as a sheet; the
+// views inside it read primitive.Var's "anchor-width", "anchor-height",
+// "available-width", "available-height", "transform-origin-x",
+// "transform-origin-y" and "nested-open". Its
 // OnTransitionEnd ends the motion phases.
 func (r *Root) Panel(cx *core.Scope, v core.View, role core.Role) core.View {
 	r.comp.Region(cx, content, r.state.Get)
+	primitive.ProvideVars(cx, r.vars())
 	if v.Ref == nil {
 		v.Ref = new(core.Ref)
 	}
@@ -792,10 +805,29 @@ func (r *Root) Panel(cx *core.Scope, v core.View, role core.Role) core.View {
 	return r.dismiss.BindPanel(cx, v)
 }
 
+// vars are the panel's styling variables: where anchored content went
+// (anchor-width, anchor-height, available-width, available-height,
+// transform-origin-x and transform-origin-y, in points) and how many
+// overlays are open inside it (nested-open).
+func (r *Root) vars() primitive.Vars {
+	pos := func(fn func(behavior.Position) core.Points) func() float64 {
+		return func() float64 { return float64(fn(r.pos.Get())) }
+	}
+	return primitive.Vars{
+		"anchor-width":       pos(func(p behavior.Position) core.Points { return p.AnchorWidth }),
+		"anchor-height":      pos(func(p behavior.Position) core.Points { return p.AnchorHeight }),
+		"available-width":    pos(func(p behavior.Position) core.Points { return p.AvailableWidth }),
+		"available-height":   pos(func(p behavior.Position) core.Points { return p.AvailableHeight }),
+		"transform-origin-x": pos(func(p behavior.Position) core.Points { return p.TransformOrigin.X }),
+		"transform-origin-y": pos(func(p behavior.Position) core.Points { return p.TransformOrigin.Y }),
+		"nested-open":        func() float64 { return float64(r.nested.Get()) },
+	}
+}
+
 func (r *Root) panelStates() core.PartStates {
-	var data []string
+	data := []string{primitive.OpenData(r.state.Get())}
 	if pos := r.pos.Get(); pos.Placed && !r.sheet.Get() {
-		data = append(data, "side-"+pos.Side.String(), "align-"+alignName(pos.Align))
+		data = append(data, primitive.DataValue(primitive.DataSide, pos.Side.String()), primitive.DataValue(primitive.DataAlign, alignName(pos.Align)))
 	}
 	if r.Nested() {
 		data = append(data, "nested")
@@ -804,7 +836,7 @@ func (r *Root) panelStates() core.PartStates {
 		data = append(data, "nested-open")
 	}
 	if r.sheet.Get() {
-		data = append(data, "sheet")
+		data = append(data, primitive.DataValue(primitive.DataPresentation, "sheet"))
 	}
 	return core.PartStates{Data: data}
 }
@@ -880,7 +912,8 @@ func (r *Root) Previewing() bool { return r.preview.Get() }
 
 // Backdrop binds v as a modal backdrop covering the host behind the panel:
 // it takes presses, which ask to close with ReasonBackdropPress, and is
-// hidden while closed. Render it before the content so it lies beneath.
+// hidden while closed. It shows "open" or "closed" and the motion phase's
+// data state. Render it before the content so it lies beneath.
 func (r *Root) Backdrop(cx *core.Scope, v core.View) core.Node {
 	v.Style = Fill.Merge(v.Style)
 	if v.Ref == nil {
@@ -895,7 +928,7 @@ func (r *Root) Backdrop(cx *core.Scope, v core.View) core.Node {
 		}
 	})
 	v = primitive.Part{Hidden: func() bool { return !r.state.Get() }, PartStates: func() core.PartStates {
-		return core.PartStates{Data: r.presence.Data()}
+		return core.PartStates{Data: append([]string{primitive.OpenData(r.state.Get())}, r.presence.Data()...)}
 	}}.Bind(v)
 	return core.Overlay{
 		Style: Cover,

@@ -36,13 +36,19 @@ func UseItem(cx *core.Scope, part string) *Item {
 func call(fn func() bool) bool { return fn != nil && fn() }
 
 // States are the option's states for the parts inside it to style by:
-// Selected, Disabled, Focused and the "highlighted" data state while
-// highlighted.
+// Selected, Disabled and Focused, and the "selected", "disabled" and
+// "highlighted" data states.
 func (it *Item) States() core.PartStates {
 	s := core.PartStates{Selected: call(it.Selected), Disabled: call(it.Disabled)}
+	if s.Selected {
+		s.Data = append(s.Data, primitive.DataSelected)
+	}
+	if s.Disabled {
+		s.Data = append(s.Data, primitive.DataDisabled)
+	}
 	if call(it.Highlighted) {
 		s.Focused = true
-		s.Data = []string{"highlighted"}
+		s.Data = append(s.Data, primitive.DataHighlighted)
 	}
 	return s
 }

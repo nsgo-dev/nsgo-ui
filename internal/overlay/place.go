@@ -296,7 +296,7 @@ func (r *Root) Arrow(cx *core.Scope, v core.View) core.View {
 		Hidden: func() bool { return true },
 		PartStates: func() core.PartStates {
 			pos := r.pos.Get()
-			data := []string{"side-" + pos.Side.Or(behavior.SideBottom).String()}
+			data := []string{primitive.DataValue(primitive.DataSide, pos.Side.Or(behavior.SideBottom).String())}
 			if pos.ArrowClamped {
 				data = append(data, "clamped")
 			}

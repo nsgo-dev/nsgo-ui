@@ -244,10 +244,10 @@ const (
 	// MotionIdle is a popup at rest, open or closed.
 	MotionIdle MotionPhase = iota
 	// MotionStarting is the first frame of an opening popup: styles for the
-	// "starting" data state are where its enter transition starts from.
+	// "starting-style" data state are where its enter transition starts from.
 	MotionStarting
 	// MotionEnding is a closing popup still shown for its exit transition,
-	// styled by the "ending" data state.
+	// styled by the "ending-style" data state.
 	MotionEnding
 )
 

@@ -165,8 +165,9 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 // while it closes until its transition ends. It closes for
 // ReasonAnchorHidden once its anchor unmounts or leaves the window.
 //
-// It shows the "starting" and "ending" data states in those motion phases,
-// "side-*" and "align-*" for where it went, and "sheet"; StateOf's Position
+// It shows the "starting-style" and "ending-style" data states in those motion phases,
+// "side" and "align" for where it went (side=top, align=start), and
+// "presentation=sheet"; StateOf's Position
 // gives the room it has, its anchor's size and its transform origin.
 type Content struct {
 	View core.View

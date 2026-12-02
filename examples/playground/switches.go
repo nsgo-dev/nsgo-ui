@@ -81,7 +81,7 @@ func switches(cx *core.Scope) core.Node {
 		return radiogroup.Item{Value: value, View: core.View{TestID: "ship-" + value, Label: label, Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pt(14), Height: core.Pt(14), CornerRadius: 7, BorderWidth: 1, BorderColor: t.Border(), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
 				radiogroup.Indicator{View: core.View{TestID: "ship-dot-" + value, Style: core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: t.Accent()},
-					Class: "transition-opacity duration-200 data-starting:opacity-0 data-ending:opacity-0"}},
+					Class: "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0"}},
 			}},
 			core.Text{Content: label},
 		}}}

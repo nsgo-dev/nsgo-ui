@@ -290,7 +290,7 @@ func (b Backdrop) Render(cx *core.Scope) core.Node { return use(cx).Backdrop(cx,
 // that lets presses around it through to the Backdrop. The panel spans the
 // side's length; its View sets how far it reaches in. It stays mounted,
 // hidden, while the drawer is closed, and shown while it closes until its
-// transition ends; it shows the "starting" and "ending" data states in
+// transition ends; it shows the "starting-style" and "ending-style" data states in
 // those motion phases.
 //
 // A finger dragging the panel moves it along its axis: it settles at a snap

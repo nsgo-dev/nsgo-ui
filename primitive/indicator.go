@@ -32,13 +32,12 @@ func (d ActivationDirection) String() string {
 	return "none"
 }
 
-// Data returns the data state styles read for d, "activation-left" to
-// "activation-down", none for ActivationNone.
+// Data returns the data state styles read for d: activation-direction
+// with d's name, "activation-direction=left" to "activation-direction=down"
+// or "activation-direction=none", which [&[data-activation-direction=left]]:
+// classes read.
 func (d ActivationDirection) Data() []string {
-	if d == ActivationNone {
-		return nil
-	}
-	return []string{"activation-" + d.String()}
+	return []string{DataValue(DataActivationDirection, d.String())}
 }
 
 // IndicatorOptions configures an Indicator.
@@ -99,6 +98,33 @@ func (i *Indicator) SetContainer(ref *core.Ref) {
 
 // Provide makes i what IndicatorOf returns under cx.
 func (i *Indicator) Provide(cx *core.Scope) { indicatorKey.Provide(cx, i) }
+
+// Vars returns the selected item's rectangle in the container as styling
+// variables named prefix-left, -top, -width, -height, -right and -bottom,
+// in points; prefix is "active-tab" for tabs.
+func (i *Indicator) Vars(prefix string) Vars {
+	rect := func(fn func(b, in core.Bounds) core.Points) func() float64 {
+		return func() float64 {
+			var in core.Bounds
+			if i.opts.Container != nil {
+				in, _ = i.opts.Container.Bounds()
+			}
+			return float64(fn(i.Rect(), in))
+		}
+	}
+	return Vars{
+		prefix + "-left":   rect(func(b, _ core.Bounds) core.Points { return b.Origin.X }),
+		prefix + "-top":    rect(func(b, _ core.Bounds) core.Points { return b.Origin.Y }),
+		prefix + "-width":  rect(func(b, _ core.Bounds) core.Points { return b.Size.Width }),
+		prefix + "-height": rect(func(b, _ core.Bounds) core.Points { return b.Size.Height }),
+		prefix + "-right": rect(func(b, in core.Bounds) core.Points {
+			return in.Size.Width - b.Origin.X - b.Size.Width
+		}),
+		prefix + "-bottom": rect(func(b, in core.Bounds) core.Points {
+			return in.Size.Height - b.Origin.Y - b.Size.Height
+		}),
+	}
+}
 
 // IndicatorOf returns the Indicator a component part provides to the
 // views inside it, as tabs.Indicator and segmented.Indicator do, or nil.
@@ -224,7 +250,7 @@ func (i *Indicator) BindContainer(v core.View) core.View {
 // sets the rest, such as an underline's height and bottom edge, after
 // Left, Top, Width and Height, which it may override), hidden from
 // assistive technology and out of the focus order. It shows the
-// "activation-left" to "activation-down" data states and "hovering" while
+// activation-direction data state and "hovering" while
 // following the pointer; it is hidden while no item is selected.
 func (i *Indicator) Bind(v core.View, followHover bool) core.View {
 	rect := i.Rect

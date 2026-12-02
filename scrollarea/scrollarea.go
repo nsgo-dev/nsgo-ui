@@ -35,7 +35,7 @@
 // "overflow-x-start" / "-end" and "overflow-y-start" / "-end" while content
 // is hidden before or after the viewport (for fading edges), "scrolling" and
 // "hovering"; a Scrollbar and its Thumb show their orientation, Presence's
-// "starting" and "ending", and the Thumb "dragging".
+// "starting-style" and "ending-style", and the Thumb "dragging".
 //
 // Root registers a "scrollarea" component with the active agent.Bridge,
 // named by its View.Label, exposing the "progress" along its main axis,

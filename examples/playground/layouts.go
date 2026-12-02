@@ -123,7 +123,7 @@ func buildLog(cx *core.Scope, t theme) core.Node {
 					Orientation: primitive.Vertical,
 					View: core.View{
 						TestID: "build-log-bar",
-						Class:  "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0",
+						Class:  "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
 						Style:  core.Style{Position: core.Absolute, Top: core.Pt(2), Bottom: core.Pt(2), Right: core.Pt(2), Width: core.Pt(6)},
 						Children: []core.Node{scrollarea.Thumb{View: core.View{
 							Style: core.Style{Width: core.Pt(6), CornerRadius: 3, Background: t.Border()},

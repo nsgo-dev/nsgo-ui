@@ -7,8 +7,8 @@
 // Arrow keys move focus to the previous or next enabled radio and check it,
 // Left and Right mirrored in RTL, wrapping around unless NoLoop; disabled
 // radios are skipped. With ReadOnly the arrows move the focus only. An
-// Indicator inside an Item shows while it is checked, with "starting" and
-// "ending" motion phases for its transitions. Inside a form.Root the value
+// Indicator inside an Item shows while it is checked, with "starting-style" and
+// "ending-style" motion phases for its transitions. Inside a form.Root the value
 // is submitted under Name.
 //
 // Root registers a "radiogroup" component with the active agent.Bridge
@@ -157,9 +157,9 @@ var itemKey = core.NewKey[*itemCtx]("nsgo-ui/radiogroup.Item", nil)
 // Indicator is the mark inside an Item, as a radio's dot: it is mounted
 // while the item is checked, or always with KeepMounted, and skipped by
 // assistive technology, which hears the radio's own state. As the item is
-// checked it shows the "starting" data state for one commit, so a
+// checked it shows the "starting-style" data state for one commit, so a
 // transition starts from those styles, and as it is unchecked it stays
-// mounted in "ending" until its transition ends (behavior.Presence). It
+// mounted in "ending-style" until its transition ends (behavior.Presence). It
 // shows "checked" or "unchecked" and the item's disabled state.
 type Indicator struct {
 	View core.View

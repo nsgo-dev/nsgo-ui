@@ -19,7 +19,7 @@ type PresenceOptions struct {
 
 // Presence keeps a view shown through its enter and exit transitions. As
 // Present turns true the view mounts in MotionStarting for one commit, so
-// styles for the "starting" data state are where its enter transition
+// styles for the "starting-style" data state are where its enter transition
 // starts from, then goes idle; as Present turns false it stays mounted in
 // MotionEnding until its exit transition ends. The bound view's
 // OnTransitionEnd ends a phase; a view without a transition ends it at
@@ -167,11 +167,11 @@ func (p *Presence) Settled(present bool) bool {
 // ended, so it can unmount. Tracked.
 func (p *Presence) Exited() bool { return p.Settled(false) }
 
-// Data returns the "starting" or "ending" data state of the phase in
-// progress, none at rest. Tracked.
+// Data returns the "starting-style" or "ending-style" data state of the
+// phase in progress, none at rest. Tracked.
 func (p *Presence) Data() []string {
 	if ph := p.phase.Get(); ph != MotionIdle {
-		return []string{ph.String()}
+		return []string{ph.String() + "-style"}
 	}
 	return nil
 }
@@ -179,7 +179,7 @@ func (p *Presence) Data() []string {
 // Bind makes v the view whose transition ends the phases: its
 // OnTransitionEnd calls Done, and its style or classes, read once, tell
 // whether it has a transition to wait for. It shows the phase as the
-// "starting" and "ending" data states. Mount it while Mounted holds.
+// "starting-style" and "ending-style" data states. Mount it while Mounted holds.
 func (p *Presence) Bind(cx *core.Scope, v core.View) core.View {
 	if v.Ref == nil {
 		v.Ref = new(core.Ref)
