@@ -78,6 +78,7 @@ The checks are stricter than the minimum of the authoring practices: listboxes, 
 
 ## Helpers
 
+- `contract.NewDataProbe(cx)` reads the `data-*` states parts show: wrap each part's `View` in `probe.Bind(v)` while building the tree, then `probe.CheckData(t, app, "id:tab", []string{"slot=tabs-tab", "selected"}, "disabled")` checks the states shown and those absent (`probe.Shows` for one). Assert a new part's `data-slot` and state names this way.
 - `contract.Changes(app, bridge)` records the committed changes agents observe. `Expect(t, contract.ChangeCheck{...})` checks the changes since the last `Expect` include each in order: `Label`, `Key`, `After` (by `fmt.Sprint`), `Reason` (the `behavior.Reason` name) and `Source` (`keyboard`, `mouse`, `touch`, `pen`, `virtual`, `agent`, `programmatic`, `user`); empty fields match anything, and `Expect(t)` checks that nothing changed.
 - `contract.Announced(t, app, want...)` checks what screen readers were asked to say since the last call, in order; with no `want`, that nothing was said.
 - `contract.Drag(app, sel, contract.To(target))` drags onto another view, `contract.By(core.Point{...})` by a distance.
@@ -131,7 +132,7 @@ if got := app.Find("id:search-hint").Text; got != "Search Ctrl+K" {
 
 ## Rules
 
-- A step (`Press`, `Key`, `Drag`) waits for the transitions it starts, so an animated overlay is already shown or hidden after it; `Post` a change and `Settle` to see its `data-starting` / `data-ending` phase, then `Advance` past the transition.
+- A step (`Press`, `Key`, `Drag`) waits for the transitions it starts, so an animated overlay is already shown or hidden after it; `Post` a change and `Settle` to see its `data-starting-style` / `data-ending-style` phase, then `Advance` past the transition.
 - `CheckPattern` changes state, though overlays end closed. Order the checks, and press parts back (`app.Press("id:tab-general")`) when a later check needs them.
 - A slow action: keep its `done` and call it inside `app.Post`, then `app.Settle()`. `app.Advance(time.Second)` makes the pending announcement due, and `contract.Announced` checks what was said. Wait on agents with `bridge.ActAsync`.
 - One `App` belongs to the test goroutine. Run several cases in a loop, not in `t.Run` subtests that share the app.
