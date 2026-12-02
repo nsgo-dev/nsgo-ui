@@ -37,10 +37,10 @@
 // primitive.Preference) as it is committed, and restored the next time a
 // group of the same ID and panel IDs mounts.
 //
-// base.ResizablePanelGroup takes its panels as data, sized in points
-// without collapsing or percent layouts, and base.ResizeHandle is a band
-// laid over the boundary that takes no room, so the Root, Panel and Handle
-// stay nsgo-ui's. Every part shows its slot ("resizable",
+// base.ResizablePanelGroup reports a layout only once a drag ends, with
+// no reason and no way to cancel it, steps its handles by points only for
+// screen readers, without arrow, Home, End or Enter keys, and cannot put a
+// drag back with Escape, so the Root, Panel and Handle stay nsgo-ui's. Every part shows its slot ("resizable",
 // "resizable-panel", "resizable-handle") and the "orientation" data state;
 // inside a Panel, primitive.Var reads the "resizable-panel-size" variable,
 // its size in percent.

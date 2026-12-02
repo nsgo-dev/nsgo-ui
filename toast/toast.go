@@ -30,9 +30,10 @@
 //	toasts.Add(toast.Message{Title: "Saved", Action: &toast.MessageAction{Label: "Undo", OnPress: undo}})
 //
 // The Action, Close and Cancel buttons render base.Button. base/toast's
-// Toast takes no Ref or hooks, swipes one way only and reads itself out,
-// and its Manager pauses every toast at once, so the Toaster, the Toast and
-// the Manager stay nsgo-ui's. Every part shows its slot ("toaster",
+// Toast wraps its root in a view of its own, tells no swipe starting or
+// ending, which the timers hold for, and reads its swipe directions once,
+// not following whether the toast is dismissible, so the Toaster, the
+// Toast and the Manager stay nsgo-ui's. Every part shows its slot ("toaster",
 // "toast", "toast-title", "toast-description", "toast-action",
 // "toast-close", "toast-cancel"); a Toast shows "swiping" while it is
 // swiped. Inside a Toast, primitive.Var reads the "toast-index",
