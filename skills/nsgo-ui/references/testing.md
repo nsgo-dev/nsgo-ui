@@ -52,7 +52,9 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternProgress`, `PatternMeter` | `Selector` |
 | `PatternPagination` | `Selector` (the nav), `Items` (pages from 1, at least 3), `Next`, `Previous` |
 | `PatternDateGrid` | `Selector` (a `calendar.Grid`), `Items` (at least two weeks of its days by label, `"label:Sunday, November 1, 2026"`, from a week's first day, none disabled or unavailable), optional `Next`/`Previous`; `CheckRTL` with one week's days as `Items` |
-| `PatternSpinButton` | `Selector` (a `numberinput.Input` with finite `Min` and `Max`), optional `Next`/`Previous` (increment and decrement) |
+| `PatternSpinButton` | `Selector` (a `numberinput.Input` with finite `Min` and `Max`, or one segment of a `dateinput` / `timeinput`), optional `Next`/`Previous` (increment and decrement) |
+| `PatternSpinButtonSegments` | `Selector` (the `dateinput.Root` / `timeinput.Root`), `Items` (its segments by name in visual order, `"label:Month"`), optional `Text` (digits that fill them all); `CheckRTL` with the segments as `Items` |
+| `PatternDatePickerDialog` | `Selector` (the `datepicker.Input`), `Trigger`, `Content`, `Items` (a day to pick by label) |
 | `PatternOTP` | `Items` (the empty slots in order), optional `Text` (the code typed, digits by default) |
 | `PatternTokenInput` | `Trigger` (the input), `Content` (the `tokeninput.List`), optional `Text` (a token it accepts) |
 | `PatternTooltip`, `PatternHoverCard` | `Trigger` (the focusable control inside `Trigger`), `Content` |
