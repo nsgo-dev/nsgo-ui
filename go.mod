@@ -2,7 +2,7 @@ module github.com/oneo-me/nsgo-ui
 
 go 1.27.3
 
-require github.com/nsgo-dev/nsgo v0.4.1-nightly.20261201.0.20261202082556-eb315df857e4
+require github.com/nsgo-dev/nsgo v0.4.1-nightly.20261201.0.20261202100516-3f3a5e368905
 
 require (
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect

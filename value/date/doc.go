@@ -15,19 +15,13 @@
 //
 // # Locale data
 //
-// The locale data come from the Unicode CLDR, release 48.2.0 (cldr-json):
-//
-//   - Month and weekday names, the formats FormatDate, FormatDateToParts
-//     and FormatDateRange write, the numeric field order, separators and
-//     digits DatePattern and ParseDate read, and the hour cycle and day
-//     periods of FormatTime and ParseTime are read off what nsgo's
-//     i18n.FormatDate and i18n.FormatInteger write by CLDR's data.
-//   - The first day of the week, FirstDayOfWeek, comes from CLDR's
-//     supplemental weekData and likelySubtags, in a small table generated
-//     by go generate in internal/weekdata from the cldr-core package at a
-//     pinned version and checksum, as i18n gives it only for the locale an
-//     app runs in (i18n.Regional). The table goes once i18n reads it for
-//     any locale.
+// All locale data come from the Unicode CLDR through nsgo's i18n, which
+// holds release 48.2.0: the first day of the week and the hour cycle
+// (i18n.RegionalOf), month and weekday names (i18n.MonthNames,
+// WeekdayNames), the formats and their parts (i18n.FormatDate,
+// FormatDateToParts), the numeric field order and separators of
+// DatePattern, day periods (i18n.DayPeriods) and the locale's digits
+// (read off i18n.FormatInteger). The package vendors no tables.
 //
 // Where the app reads the user's own settings, prefer them:
 // time.Weekday(i18n.Regional(cx).FirstDayOfWeek % 7) and
