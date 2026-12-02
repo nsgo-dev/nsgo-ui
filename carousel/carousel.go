@@ -33,9 +33,10 @@
 //
 // Every Item renders base.CarouselItem and every button base.Button, which
 // give them their roles, labels and hooks; the Root, Viewport and Content
-// keep nsgo-ui's track and gestures (base.Carousel's own scroll view and
-// slide state take no slides per page, alignment, free dragging or
-// autoplay). Every part shows its slot ("carousel", "carousel-viewport",
+// keep nsgo-ui's track and gestures: base.Carousel reports a change with
+// neither its reason nor a way to cancel it while it is made, gives no
+// offset or progress, cannot measure each slide for its pages, and its
+// autoplay is not a state the app controls. Every part shows its slot ("carousel", "carousel-viewport",
 // "carousel-content", "carousel-item", "carousel-previous",
 // "carousel-next", "carousel-indicator-group", "carousel-indicator",
 // "carousel-play-toggle") and the "orientation" data state; the Root shows
