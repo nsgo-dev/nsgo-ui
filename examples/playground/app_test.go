@@ -294,7 +294,7 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 		}
 	}
 	more := map[string]bool{
-		"rating-5":     app.Find("id:rating-5").Props.Selected,
+		"rating-5":     app.Find("id:rating-5").Props.Checked,
 		"pin":          app.Find("id:pin").Props.Pressed,
 		"align-center": app.Find("id:align-center").Props.Pressed,
 		"page-3":       app.Find("id:page-3").Props.Selected,

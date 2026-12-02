@@ -393,12 +393,7 @@ func customSection(t theme, s *state) core.Node {
 		Style: t.card(),
 		Children: []core.Node{
 			title("Custom Components (behavior + primitive)"),
-			labelled(t, "Rating — primitive.State + Component + Choice, behavior.RovingFocus", Rating{
-				View:          core.View{Label: "Rating"},
-				Value:         s.rating.Get,
-				OnValueChange: func(v string, _ *primitive.Details) { s.rating.Set(v) },
-				TestIDPrefix:  "rating-",
-			}),
+			labelled(t, "Rating — the rating package", core.Func(func(cx *core.Scope) core.Node { return stars(cx, s.rating) })),
 			labelled(t, "Tags — behavior.FocusRecovery on delete", core.Func(func(cx *core.Scope) core.Node { return tagChips(cx, s.tags) })),
 			labelled(t, "Quick matrix — behavior.GridFocus 2D arrows", core.Func(quickMatrix)),
 		},
