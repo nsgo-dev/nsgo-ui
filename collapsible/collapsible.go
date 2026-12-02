@@ -18,9 +18,20 @@
 // parts inside Root its Panel, whose Height, Width and Measured size drive
 // an animation of their own. Closing it with the focus inside sends the
 // focus to the Trigger.
+//
+// Root renders a base.Collapsible and Trigger a base.Button. Content is
+// nsgo-ui's own panel: base.Collapsible makes its content the first time
+// it opens, after its children, while Content stays mounted wherever it
+// sits so agents can reveal what is inside, and animates its size. The
+// parts show the styling contract's states: each its slot (collapsible,
+// collapsible-trigger, collapsible-content), "open" or "closed" and
+// "disabled". The views inside Root read the Content's measured size as
+// the "collapsible-panel-height" and "collapsible-panel-width" variables
+// (primitive.Var).
 package collapsible
 
 import (
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -78,6 +89,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	r := &rootCtx{}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:  "collapsible",
+		Slot:  primitive.Slot("collapsible", ""),
 		Label: v.Label,
 		LabelFunc: func() string {
 			if v.LabelFunc != nil {
@@ -135,7 +147,35 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		return r.comp.Contains(region, target) && r.set(true, behavior.ReasonImperative)
 	})
 	rootKey.Provide(cx, r)
-	return r.comp.Root(v)
+	primitive.ProvideVars(cx, primitive.Vars{
+		"collapsible-panel-height": func() float64 { return float64(r.panel.Measured().Height) },
+		"collapsible-panel-width":  func() float64 { return float64(r.panel.Measured().Width) },
+	})
+	root := v
+	root.PartStates = primitive.MergeStates(r.states(""), root.PartStates)
+	root = r.comp.Root(root)
+	// Content is a part of its own, so base's, made after the children,
+	// is left out.
+	return primitive.Adopt(cx, base.Collapsible{
+		Ref: root.Ref, Hooks: primitive.Hooks(root),
+		Class: root.Class, Style: root.Style, StyleFunc: root.StyleFunc, Children: root.Children,
+		TestID: root.TestID, OnLayout: root.OnLayout, Tooltip: root.Tooltip,
+	}, root)
+}
+
+// states returns the part states of the part slot: its slot when set,
+// "open" or "closed" and "disabled".
+func (r *rootCtx) states(slot string) func() core.PartStates {
+	return func() core.PartStates {
+		data := []string{primitive.OpenData(r.state.Get())}
+		if slot != "" {
+			data = append(data, primitive.DataValue(primitive.DataSlot, slot))
+		}
+		if r.comp.Disabled() {
+			data = append(data, primitive.DataDisabled)
+		}
+		return core.PartStates{Data: data}
+	}
 }
 
 // set requests open for reason and reports whether the collapsible is in
@@ -150,8 +190,8 @@ func (r *rootCtx) set(open bool, reason behavior.Reason) bool {
 // closes.
 func PanelOf(cx *core.Scope) *behavior.Panel { return use(cx, "PanelOf").panel }
 
-// Trigger toggles the collapsible when pressed. Its View defaults to
-// RoleButton and reports the expanded state.
+// Trigger toggles the collapsible when pressed, a base.Button. Its View
+// defaults to RoleButton and reports the expanded state.
 type Trigger struct {
 	View core.View
 }
@@ -163,9 +203,11 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 		r.triggerLabel = primitive.LabelOf(t.View, "")
 	}
 	return primitive.Part{
+		Slot:                  primitive.Slot("collapsible", "trigger"),
 		Scope:                 cx,
+		PartStates:            r.states(""),
 		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
-	}.Bind(r.disclosure.BindTrigger(t.View))
+	}.Bind(primitive.Button(cx, r.disclosure.BindTrigger(t.View)))
 }
 
 // Content shows its View while the collapsible is open, and through its
@@ -183,7 +225,9 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Content")
 	render := func(cx *core.Scope) core.Node {
 		r.comp.Region(cx, region, r.disclosure.Open)
-		return r.panel.Bind(cx, r.disclosure.BindPanel(c.View))
+		v := c.View
+		v.PartStates = primitive.MergeStates(r.states(primitive.Slot("collapsible", "content")), v.PartStates)
+		return r.panel.Bind(cx, r.disclosure.BindPanel(v))
 	}
 	if c.Lazy {
 		return core.Show{When: r.panel.Mounted, Then: render}
