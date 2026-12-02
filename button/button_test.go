@@ -312,8 +312,8 @@ func TestFieldLabel(t *testing.T) {
 			field.Root{Label: "Avatar", View: core.View{Children: []core.Node{
 				field.Label{},
 				button.Root{View: core.View{TestID: "pick", Style: core.Style{Width: core.Pt(20), Height: core.Pt(20)}}},
-				button.Root{View: core.View{TestID: "upload", Children: []core.Node{core.View{Children: text("Upload")}, core.Text{Content: "a file"}}}},
 			}}},
+			button.Root{View: core.View{TestID: "upload", Children: []core.Node{core.View{Children: text("Upload")}, core.Text{Content: "a file"}}}},
 			field.Root{Label: "Banner", Disabled: yes, View: core.View{Children: []core.Node{
 				button.Root{View: core.View{TestID: "banner", Children: text("Choose…")}},
 			}}},
