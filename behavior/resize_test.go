@@ -148,6 +148,9 @@ func TestResizeShiftKeepsShapeAndImperative(t *testing.T) {
 		t.Fatalf("shift corner: %v", b)
 	}
 	app.Post(func() {
+		if b := r.Resolve("img", behavior.ResizeE, core.Point{X: -1000}); b != box(100, 100, 1, 150) {
+			t.Errorf("Resolve: %v", b)
+		}
 		r.ResizeBy("img", behavior.ResizeW, core.Point{X: 20})
 		r.ResizeTo("img", box(0, 0, 10, 10))
 	})
