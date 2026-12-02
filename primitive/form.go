@@ -43,6 +43,9 @@ const (
 	// CustomError is a message from the field's Validate or the form's
 	// Errors.
 	CustomError ValidityKey = "customError"
+	// BadInput is a value the control cannot read, as a date with some of
+	// its segments empty, or one it cannot take, as an unavailable date.
+	BadInput ValidityKey = "badInput"
 )
 
 // Validity is what a control's value fails: no keys when it is valid.
@@ -588,7 +591,7 @@ func (c *FormControl) State(st map[string]any) map[string]any {
 	return st
 }
 
-var keyOrder = []ValidityKey{ValueMissing, TypeMismatch, PatternMismatch, TooShort, TooLong,
+var keyOrder = []ValidityKey{ValueMissing, BadInput, TypeMismatch, PatternMismatch, TooShort, TooLong,
 	RangeUnderflow, RangeOverflow, StepMismatch, CustomError}
 
 func ordered(keys []ValidityKey) []ValidityKey {
