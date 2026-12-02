@@ -68,8 +68,8 @@ func (t Type) String() string {
 }
 
 // Root is a button. Its View defaults to RoleButton; View.Label names it
-// for agents (the text of its children, else the enclosing field's label,
-// when empty), View.Disabled disables it and View.OnPress runs on each
+// for agents (the enclosing field's label, a label.Root's text, else the
+// text of its children, when empty), View.Disabled disables it and View.OnPress runs on each
 // press it takes, before OnAction.
 type Root struct {
 	View core.View
@@ -93,6 +93,8 @@ type Root struct {
 // Render implements core.Node.
 func (b Root) Render(cx *core.Scope) core.Node {
 	v := b.View
+	field := primitive.FieldOf(cx)
+	ref := field.ClaimRef(cx, v.Ref)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:  "button",
 		Slot:  primitive.Slot("button", ""),
@@ -106,6 +108,9 @@ func (b Root) Render(cx *core.Scope) core.Node {
 			}
 			if own.Label != "" || len(own.LabelledBy) > 0 {
 				return own.Label
+			}
+			if field.LabelText() != "" || primitive.LabelOfRef(cx, ref) != "" {
+				return ""
 			}
 			return textOf(own.Children)
 		},
