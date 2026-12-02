@@ -211,6 +211,22 @@ const (
 	// enabled item closes Content and changes the input's text, the
 	// focus staying in it.
 	PatternTriggerMenu
+	// PatternCarousel verifies a carousel: a named RoleRegion (Selector)
+	// holding RoleGroup slides (Items) labelled "N of M" where off-screen
+	// slides are hidden from assistive technology (ElementsHidden) and
+	// ignore pointer events (PointerEventsNone). When Next/Previous
+	// (RoleButton) are supplied, pressing Next advances the slide and
+	// Previous returns. When Content (a named RoleTabList) and SubItems
+	// (RoleTab indicators) are supplied, the indicators form a single Tab
+	// stop moving with ForwardKey/BackwardKey (Right/Left by default) and
+	// Home/End, selecting their page. When Trigger (a RoleButton play
+	// toggle) is supplied, pressing it flips Pressed.
+	PatternCarousel
+	// PatternFeed verifies a feed (Selector, a named RoleRegion or
+	// RoleGroup) of items (Items) sharing a single Tab stop: ForwardKey
+	// and BackwardKey (Down/Up by default), Home/End, and PageDown/PageUp
+	// move focus across enabled items, skipping Disabled.
+	PatternFeed
 )
 
 // String returns the pattern's lower-case name.
