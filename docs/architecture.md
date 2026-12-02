@@ -2,7 +2,7 @@
 
 ## 技术栈与交付形态
 
-- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式与日历部件）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
+- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式、日历部件与 accordion / collapsible 的部件和按键）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
 - **交付方式**：标准 Go Module（`github.com/oneo-me/nsgo-ui`），通过 `go get` 引入；仓库内同时维护面向 AI Agent 的技能文档目录 `skills/nsgo-ui/`。
 - **依赖约束**：零额外第三方运行时依赖；所有自动化验证基于 `go tool nsgo check` 与 `go tool nsgo test ./...` 无头执行。
 
@@ -145,11 +145,11 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | --- | --- | --- | --- |
 | `tabs` | `List` 是 `base.Tabs`，`Tab` 是 `base.Tab` | 方向键（`behavior.RovingFocus.KeyDown` 在标签的 `OnKeyDown` 里接管，并吞掉 `base.Tabs` 会响应的方向键）、`Indicator`、`Panel` | `base.Tabs` 不接受方向、手动激活、禁用项可聚焦，激活只报告一次按压（分不出键盘导航的 Reason）；指示器不跟随悬停、不给方向；没有 Panel |
 | `dialog` | `Trigger`、`Close` 是 `base.Button` | `Backdrop`、`Content`（`internal/overlay`） | `base.Dialog` 关闭时卸载内容（Agent 的 `Reveals` 需要内容保持挂载），只能是 `core.Modal` 模态（没有仅困住焦点和非模态），弹出层不接受 `Ref`、可聚焦、`LabelledBy`，`OnCancel` 不带原因，没有可动态判断的 `Dismissible`，没有嵌套状态 |
-| `accordion` | `Root`、`Item`、`Header`、`Trigger`、`Content` 依次是 `base.Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel` | 打开状态与 Reason、触发器之间的方向键（`behavior.RovingFocus`）、面板尺寸动画与退出阶段（`behavior.Panel`）、关闭时焦点回到触发器 | `base.Accordion` 的每个触发器各自是 Tab 停靠点，没有方向键；它的面板在项离开 `Value` 时立即隐藏，所以 nsgo-ui 交给它的 `Value` 是仍在显示（打开或正在退出）的项，展开与无障碍隐藏状态由 nsgo-ui 按真实的打开状态覆盖；`OnChange` 不区分按压来源，也不支持“单开且不可全部收起” |
-| `collapsible` | `Root` 是 `base.Collapsible`，`Trigger` 是 `base.Button` | `Content`（`behavior.Panel`） | `base.Collapsible` 的内容在首次打开时才创建，固定排在子节点之后，没有 Trigger 部件，也不给出面板尺寸与动画阶段；nsgo-ui 的 `Content` 默认保持挂载供 Agent `Reveals`，可以放在任意位置，所以不使用它的 `Content` |
+| `accordion` | `Root`、`Item`、`Header`、`Trigger`、`Content` 依次是 `base.Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel`；触发器之间的方向键、按压与“单开不可收起”（`NoCollapse`）用 `base` 的 | 打开状态与 Reason、逐项可取消的 `OnOpenChange`、面板尺寸动画与动作阶段（`behavior.Panel`，以 `Panel.EndingStyle` 作为 `base` 面板的 ending 部分，两边在同一次过渡结束时收起）、关闭时焦点回到触发器 | `base` 的方向键跳过禁用的触发器：`FocusableWhenDisabled` 时 nsgo-ui 不把禁用交给 `base`，由触发器的 `Part` 禁用它；`base` 面板的 `OnContentSize` 会给内容多包一层视图，所以面板尺寸仍由 `behavior.Panel` 测量 |
+| `collapsible` | `Root` 是 `base.Collapsible`，`Trigger` 是 `base.CollapsibleTrigger`，`Content` 是 `base.CollapsiblePanel` | 同 accordion：打开状态与 Reason、面板尺寸动画与动作阶段、关闭时焦点回到触发器 | 同 accordion 的 `FocusableWhenDisabled` 与面板尺寸 |
 | `listbox` | `VirtualList` 是 `base.List`（不带 `Selection`） | 选择、按键、焦点、`Option` | `base.List` 的行不能逐个禁用、分组或作为真实焦点，选择模型只有光标式（焦点停在列表上），没有方向、循环、取消选择、`PageSize`；它也不转发 `OnViewableItemsChange`、`ViewabilityConfig`、`LoadMoreThreshold`、`Horizontal`，由 `AdoptList` 补上 |
 
-公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。accordion 与 collapsible 的 Go API 也没有破坏：`accordion.Root` 的视图现在带 `RoleGroup`，各部件新增 `data-slot` 与 `open` / `closed`、`disabled` 状态。
+公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。accordion 与 collapsible 的 Go API 也没有破坏：`accordion.Root` 的视图现在带 `RoleGroup`，各部件新增 `data-slot` 与 `open` / `closed`、`disabled` 状态；accordion 的每个触发器都是 Tab 停靠点（`base` 的做法，也是 WAI-ARIA accordion 模式的做法），方向键只在它们之间移动焦点。
 
 展示类组件（progress、meter、avatar、pagination、carousel、scrollarea、resizable、toast）的现状。progress、meter、avatar、pagination、scrollarea 与 toast 渲染 `base` 的组件及其部件；carousel 与 resizable 的 `base` 实现是另一套引擎，换用要改变下表所列的行为，仍只渲染能单独使用的 `base` 部件：
 
@@ -204,8 +204,8 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `command` | `Command` | 搜索、过滤、虚拟化、高亮、分组 | 页面（Pages）、快捷键、异步动作 | 页面栈 | wrap + upstream |
 | `tree` | `Tree` | 虚拟化、展开与选择、按键 | 复选、延迟加载子项、拖动重排与嵌套 | 复选、延迟加载、重排 | wrap + upstream |
 | `triggermenu` | `SuggestList`（随 `core.Suggest`） | 光标处的建议列表与按键 | 触发字符、多种触发、异步建议 | 触发字符的配置 | wrap + upstream |
-| `accordion` | `Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel` | 单开或多开、展开动画 | 方向键在触发器间移动、`OnOpenChangeComplete`、面板尺寸变量 | 触发器间的方向键（`base` 的每个触发器各自是停靠点） | wrap + upstream |
-| `collapsible` | `Collapsible` | 展开收起、首次打开才创建并保留内容 | Trigger 部件、动画完成回调、面板尺寸变量 | Trigger 部件 | wrap |
+| `accordion` | `Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel` | 单开或多开、单开不可收起、触发器间的方向键、按压来源、退出阶段与内容尺寸 | `OnOpenChange` 逐项可取消、`OnOpenChangeComplete`、面板尺寸变量、Controller | 禁用的触发器保持可聚焦 | wrap（已迁移）+ upstream |
+| `collapsible` | `Collapsible`、`CollapsibleTrigger`、`CollapsiblePanel` | 展开收起、Trigger 与 Panel 部件、保持挂载、退出阶段与内容尺寸 | 动画完成回调、面板尺寸变量 | 禁用的触发器保持可聚焦 | wrap（已迁移） |
 | `radiogroup` | `RadioGroup`、`Radio` | 单一停靠点、方向键选中 | `form`、只读、Indicator 动效 | 只读、方向 | wrap + upstream |
 | `toggle` | `Toggle`、`ToggleGroup` | 按下状态、组内单一停靠点 | 组的值（单选或多选）、`form` | 组的值 | wrap |
 | `segmented` | `ToggleGroup`（单选） | 单一停靠点 | 必选、指示器与方向 | 必选单选与指示器 | compose（`ToggleGroup` + 指示器）+ upstream |
