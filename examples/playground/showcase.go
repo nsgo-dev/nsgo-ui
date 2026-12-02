@@ -216,7 +216,7 @@ func preferencesDemo(cx *core.Scope, t theme) core.Node {
 			TestID: "showcase-scheme",
 			Label:  "Preview scheme",
 			Style:  core.Style{Gap: 8, Padding: core.All(12), CornerRadius: 8, BorderWidth: 1, BorderColor: t.Border()},
-			Class:  "data-dark:bg-zinc-900 data-light:bg-white",
+			Class:  "[&[data-appearance=dark]]:bg-zinc-900 [&[data-appearance=light]]:bg-white",
 			Children: []core.Node{
 				core.Func(func(cx *core.Scope) core.Node {
 					cs := preferences.ColorSchemeOf(cx)

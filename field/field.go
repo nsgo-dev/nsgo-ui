@@ -34,7 +34,13 @@
 // a submit attempt the control fails, and updates as the value changes;
 // Error with Match shows for one primitive.ValidityKey. The field's parts
 // carry its part states: Disabled, Invalid and Focused, and the data
-// states "valid", "filled", "required" and "readonly".
+// states "disabled", "invalid", "valid", "focused", "filled", "required"
+// and "readonly".
+//
+// The parts show their slot as data-slot: "field" for Root, then
+// "field-label", "field-description", "field-error", "field-group" and
+// "field-control"; "fieldset" for FieldSet and "fieldset-legend", which
+// show "disabled" while the set is.
 //
 // FieldSet groups fields under a Legend, disabling or making read-only
 // every control inside it; Group holds several controls of one field
@@ -133,13 +139,14 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		},
 	}
 	primitive.ProvideField(cx, f)
-	return bindStates(f, r.View, true)
+	return bindStates(f, r.View, "", true)
 }
 
-// bindStates gives v the field's part states and, for the field's element
-// (within), tracks the keyboard focus inside it.
-func bindStates(f *primitive.FieldContext, v core.View, within bool) core.View {
-	v.PartStates = merge(f.PartStates, v.PartStates)
+// bindStates gives v, the field's part, its slot and the field's part
+// states and, for the field's element (within), tracks the keyboard focus
+// inside it.
+func bindStates(f *primitive.FieldContext, v core.View, part string, within bool) core.View {
+	v.PartStates = merge(primitive.MergeStates(primitive.SlotStates(primitive.Slot("field", part)), f.PartStates), v.PartStates)
 	if within {
 		v.OnFocusIn = primitive.Chain0(func() { f.SetFocused(true) }, v.OnFocusIn)
 		v.OnFocusOut = primitive.Chain0(func() { f.SetFocused(false) }, v.OnFocusOut)
@@ -199,7 +206,7 @@ func (l Label) Render(cx *core.Scope) core.Node {
 	if v.LabelFor == nil {
 		v.LabelFor = f.ControlRef
 	}
-	return withText(bindStates(f, v, false), f.LabelText)
+	return withText(bindStates(f, v, "label", false), f.LabelText)
 }
 
 // Description is the field's help text, read after nested controls' names.
@@ -211,7 +218,7 @@ type Description struct {
 // Render implements core.Node.
 func (d Description) Render(cx *core.Scope) core.Node {
 	f := use(cx, "Description")
-	return withText(bindStates(f, d.View, false), f.Description)
+	return withText(bindStates(f, d.View, "description", false), f.Description)
 }
 
 // Error is the field's error message, mounted only while the field is
@@ -232,7 +239,7 @@ func (e Error) Render(cx *core.Scope) core.Node {
 		when = func() bool { return f.IsInvalid() && f.Validity().Has(e.Match) }
 	}
 	return core.Show{When: when, Then: func(*core.Scope) core.Node {
-		return withText(bindStates(f, e.View, false), f.ErrorText)
+		return withText(bindStates(f, e.View, "error", false), f.ErrorText)
 	}}
 }
 
@@ -252,7 +259,7 @@ func (g Group) Render(cx *core.Scope) core.Node {
 	}
 	v.LabelledBy = f.LabelledBy(v.LabelledBy, v.Label != "" || v.LabelFunc != nil)
 	v.Disabled = f.AnyDisabled(v.Disabled)
-	return bindStates(f, v, false)
+	return bindStates(f, v, "group", false)
 }
 
 // Control wires a custom control, one that is neither a headless component
@@ -301,7 +308,7 @@ func (c Control) Render(cx *core.Scope) core.Node {
 			return !d.Canceled()
 		},
 	})
-	p := primitive.Part{Scope: cx, Ref: ref, PartStates: f.PartStates}
+	p := primitive.Part{Slot: primitive.Slot("field", "control"), Scope: cx, Ref: ref, PartStates: f.PartStates}
 	return f.Control(p).Bind(c.View)
 }
 
@@ -349,8 +356,21 @@ func (s FieldSet) Render(cx *core.Scope) core.Node {
 			v.LabelledBy = []*core.Ref{fs.legend}
 		}
 	}
-	v.PartStates = merge(func() core.PartStates { return core.PartStates{Disabled: fs.disabled()} }, v.PartStates)
+	v.PartStates = merge(fs.states(""), v.PartStates)
 	return v
+}
+
+// states returns the part states of the set's part: its slot, and
+// disabled while the set is.
+func (fs *fieldSet) states(part string) func() core.PartStates {
+	slot := primitive.DataValue(primitive.DataSlot, primitive.Slot("fieldset", part))
+	return func() core.PartStates {
+		st := core.PartStates{Disabled: fs.disabled(), Data: []string{slot}}
+		if st.Disabled {
+			st.Data = append(st.Data, primitive.DataDisabled)
+		}
+		return st
+	}
 }
 
 // Legend is a FieldSet's visible name. It renders the set's Label when its
@@ -369,7 +389,7 @@ func (l Legend) Render(cx *core.Scope) core.Node {
 	if v.Ref == nil {
 		v.Ref = fs.legend
 	}
-	v.PartStates = merge(func() core.PartStates { return core.PartStates{Disabled: fs.disabled()} }, v.PartStates)
+	v.PartStates = merge(fs.states("legend"), v.PartStates)
 	return withText(v, fs.label)
 }
 

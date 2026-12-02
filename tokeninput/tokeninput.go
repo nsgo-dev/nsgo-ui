@@ -46,6 +46,10 @@
 // button removes its token. Inside a field.Root the parts take the field's
 // label, description, error and invalid, required and disabled states.
 //
+// The parts show their slot as data-slot: "token-input", then
+// "token-input-list", "token-input-token" and "token-input-remove" (a
+// base.Button); the Input, a core.Input, takes no part states.
+//
 // Agents read "value", the list of tokens, and act with "setValue" (a whole
 // list), "add" and "remove" (one token or several) and "clear". A list with
 // a token the input would refuse is refused as a whole.
@@ -445,6 +449,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	}
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "tokeninput",
+		Slot:      primitive.Slot("token-input", ""),
 		Label:     t.View.Label,
 		LabelFunc: t.View.LabelFunc,
 		Ref:       primitive.RefOr(t.View.Ref),
@@ -1155,7 +1160,7 @@ type List struct {
 // Render implements core.Node.
 func (l List) Render(cx *core.Scope) core.Node {
 	r := use(cx, "List")
-	v := primitive.Part{Role: core.RoleListbox, LabelFunc: r.comp.Label}.Bind(l.View)
+	v := primitive.Part{Slot: primitive.Slot("token-input", "list"), Role: core.RoleListbox, LabelFunc: r.comp.Label}.Bind(l.View)
 	if l.Row == nil {
 		return v
 	}
@@ -1215,8 +1220,10 @@ func (l List) Render(cx *core.Scope) core.Node {
 // Token is the element of a List row's token. Pressing it selects the token
 // and keeps the focus in the Input; it is Selected, with the "selected"
 // data attribute, while selected. Pending tokens are Busy with the
-// "pending" data attribute; unresolved tokens are Invalid with "unresolved"
-// and "error" data attributes. View.Label names it; the token when empty.
+// "pending" data attribute; unresolved tokens are Invalid with "invalid",
+// "unresolved" and "error" data attributes, and every token shows
+// "disabled" while the input is. View.Label names it; the token when
+// empty.
 type Token struct {
 	View core.View
 }
@@ -1229,6 +1236,7 @@ func (t Token) Render(cx *core.Scope) core.Node {
 	}
 	own := primitive.LabelOf(t.View, "")
 	v := primitive.Part{
+		Slot:  primitive.Slot("token-input", "token"),
 		Scope: cx,
 		Role:  core.RoleOption,
 		LabelFunc: func() string {
@@ -1246,14 +1254,17 @@ func (t Token) Render(cx *core.Scope) core.Node {
 			var st core.PartStates
 			if selected() {
 				st.Selected = true
-				st.Data = append(st.Data, "selected")
+				st.Data = append(st.Data, primitive.DataSelected)
+			}
+			if r.comp.Disabled() {
+				st.Data = append(st.Data, primitive.DataDisabled)
 			}
 			switch w.info().Status {
 			case TokenPending:
-				st.Data = append(st.Data, "pending")
+				st.Data = append(st.Data, primitive.DataPending)
 			case TokenUnresolved:
 				st.Invalid = true
-				st.Data = append(st.Data, "unresolved", "error")
+				st.Data = append(st.Data, primitive.DataInvalid, "unresolved", "error")
 			}
 			return st
 		},
@@ -1280,8 +1291,8 @@ type Remove struct {
 func (b Remove) Render(cx *core.Scope) core.Node {
 	r, w := useRow(cx, "Remove")
 	return primitive.Part{
+		Slot:     primitive.Slot("token-input", "remove"),
 		Scope:    cx,
-		Role:     core.RoleButton,
 		Disabled: primitive.Any(r.comp.Disabled, r.comp.ReadOnly),
 		NoFocus:  true,
 		OnPress: func(core.PressEvent) {
@@ -1291,5 +1302,5 @@ func (b Remove) Render(cx *core.Scope) core.Node {
 			}
 			r.removeAt(w.index(), -1, behavior.ReasonClosePress)
 		},
-	}.Bind(b.View)
+	}.Bind(primitive.Button(cx, b.View))
 }

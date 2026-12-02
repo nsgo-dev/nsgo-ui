@@ -64,7 +64,7 @@ func start(t *testing.T, root imagecropper.Root, opts ...nsgotest.Option) *fixtu
 			imagecropper.Viewport{View: core.View{TestID: "viewport", Style: core.Style{Width: core.Pt(400), Height: core.Pt(300)},
 				Children: []core.Node{
 					imagecropper.Image{View: core.Image{TestID: "image", Source: core.Src("photo.png")}},
-					imagecropper.Selection{View: core.View{TestID: "selection", Class: "data-dragging:opacity-50 data-circle:opacity-75", Children: append([]core.Node{
+					imagecropper.Selection{View: core.View{TestID: "selection", Class: "data-dragging:opacity-50 [&[data-shape=circle]]:opacity-75", Children: append([]core.Node{
 						imagecropper.Grid{View: core.View{TestID: "grid"}, Line: core.View{TestID: "line"}},
 					}, hs...)}},
 				}}},

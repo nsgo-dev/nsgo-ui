@@ -58,13 +58,13 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	v := t.View
 	v.Ref = ref
 	return r.comp.Field().Control(primitive.Part{
+		Slot:     primitive.Slot("file-input", "trigger"),
 		Scope:    cx,
-		Role:     core.RoleButton,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
 		Invalid:  r.comp.Invalid,
 		OnPress:  func(core.PressEvent) { r.open(cx, t.Capture, t.Photo) },
-	}).Bind(v)
+	}).Bind(primitive.Button(cx, v))
 }
 
 // Dropzone is a view taking files and folders dropped on it from another
@@ -73,7 +73,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 // behavior.ReasonPaste. It shows the data states: "dragging" while files
 // are over it, with "accept" or "reject" saying whether the input
 // can take more, "rejected" after files were refused, "loading" while
-// folders are read, and "empty".
+// folders are read, "empty", and with Paste "focused".
 //
 // Target, a Root's Controller, makes it drop into that Root from outside
 // it: rendered as the window's outermost view around the app's content, it
@@ -128,6 +128,7 @@ func (d Dropzone) Render(cx *core.Scope) core.Node {
 		})
 	}
 	p := primitive.Part{
+		Slot:  primitive.Slot("file-input", "dropzone"),
 		Scope: cx,
 		PartStates: func() core.PartStates {
 			r := target()
@@ -137,6 +138,7 @@ func (d Dropzone) Render(cx *core.Scope) core.Node {
 			st := r.states(over.Get())
 			if focused.Get() {
 				st.Focused = true
+				st.Data = append(st.Data, primitive.DataFocused)
 			}
 			return st
 		},
@@ -248,7 +250,17 @@ func (l List) Render(cx *core.Scope) core.Node {
 			r.list = nil
 		}
 	})
-	v = primitive.Part{Role: core.RoleListbox, LabelFunc: r.comp.Label}.Bind(v)
+	orientation := primitive.Vertical
+	if l.Horizontal {
+		orientation = primitive.Horizontal
+	}
+	data := []string{primitive.DataValue(primitive.DataOrientation, orientation.String())}
+	v = primitive.Part{
+		Slot:       primitive.Slot("file-input", "list"),
+		Role:       core.RoleListbox,
+		LabelFunc:  r.comp.Label,
+		PartStates: func() core.PartStates { return core.PartStates{Data: data} },
+	}.Bind(v)
 	children := append(slices.Clip(v.Children), r.lb.Keys(), r.deleteKeys())
 	if l.Row != nil {
 		type entry struct {
@@ -331,7 +343,9 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	key := core.Untracked(cx, w.key)
 	v := r.lb.Item(cx, it.View, key)
 	own := primitive.LabelOf(it.View, "")
+	selected := func() bool { return r.lb.IsHighlighted(key) }
 	return primitive.Part{
+		Slot:  primitive.Slot("file-input", "item"),
 		Scope: cx,
 		LabelFunc: func() string {
 			if l := own(); l != "" {
@@ -340,7 +354,17 @@ func (it Item) Render(cx *core.Scope) core.Node {
 			return RelativePath(w.file())
 		},
 		Disabled: r.comp.Disabled,
-		Selected: func() bool { return r.lb.IsHighlighted(key) },
+		Selected: selected,
+		PartStates: func() core.PartStates {
+			var data []string
+			if selected() {
+				data = append(data, primitive.DataSelected)
+			}
+			if r.comp.Disabled() {
+				data = append(data, primitive.DataDisabled)
+			}
+			return core.PartStates{Data: data}
+		},
 	}.Bind(v)
 }
 
@@ -355,8 +379,8 @@ type ItemRemove struct {
 func (b ItemRemove) Render(cx *core.Scope) core.Node {
 	r, w := useRow(cx, "ItemRemove")
 	return primitive.Part{
+		Slot:     primitive.Slot("file-input", "item-remove"),
 		Scope:    cx,
-		Role:     core.RoleButton,
 		Disabled: primitive.Any(r.comp.Disabled, r.comp.ReadOnly),
 		NoFocus:  true,
 		OnPress: func(core.PressEvent) {
@@ -364,5 +388,5 @@ func (b ItemRemove) Render(cx *core.Scope) core.Node {
 				_ = r.removeAt(i, ReasonRemovePress)
 			}
 		},
-	}.Bind(b.View)
+	}.Bind(primitive.Button(cx, b.View))
 }
