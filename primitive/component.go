@@ -114,12 +114,16 @@ func (c *Component) Ref() *core.Ref { return c.spec.Ref }
 // Kind returns Spec.Kind.
 func (c *Component) Kind() string { return c.spec.Kind }
 
-// Label returns the component's current label, or else its field's.
+// Label returns the component's current label, or else its field's, or
+// else the one a visible label for its Ref gives it (ProvideLabel).
 func (c *Component) Label() string {
 	if l := c.ownLabel(); l != "" {
 		return l
 	}
-	return c.field.LabelText()
+	if l := c.field.LabelText(); l != "" {
+		return l
+	}
+	return LabelOfRef(c.cx, c.spec.Ref)
 }
 
 func (c *Component) ownLabel() string {
