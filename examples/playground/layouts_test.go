@@ -5,9 +5,23 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/contract"
 )
+
+// pictures counts the images in v: an avatar keeps its previous picture
+// under the new one while that loads.
+func pictures(v *nsgotest.View) int {
+	n := 0
+	if v.Kind == nsgotest.KindImage {
+		n++
+	}
+	for _, c := range v.Children {
+		n += pictures(c)
+	}
+	return n
+}
 
 func TestPlaygroundLayouts(t *testing.T) {
 	app, bridge := start(t)
@@ -18,11 +32,11 @@ func TestPlaygroundLayouts(t *testing.T) {
 		t.Fatalf("avatar status = %q", got)
 	}
 	app.Press("id:avatar-swap")
-	if got := app.Find("id:avatar-status").Text; got != "loading" || !app.Exists("id:avatar-ada-photo-previous") {
-		t.Fatalf("after a change: status %q previous %v", got, app.Exists("id:avatar-ada-photo-previous"))
+	if got := app.Find("id:avatar-status").Text; got != "loading" || pictures(app.Find("id:avatar-ada")) != 2 {
+		t.Fatalf("after a change: status %q pictures %v", got, pictures(app.Find("id:avatar-ada")))
 	}
 	app.Load("id:avatar-ada-photo", core.Size{Width: 32, Height: 32})
-	if app.Exists("id:avatar-ada-photo-previous") {
+	if pictures(app.Find("id:avatar-ada")) != 1 {
 		t.Fatal("the previous photo must go once the new one loads")
 	}
 
