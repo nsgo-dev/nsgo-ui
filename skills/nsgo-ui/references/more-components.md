@@ -1,4 +1,4 @@
-# Inputs, text controls, files, forms, feedback, pickers, command and tree
+# Inputs, text controls, choice controls, files, forms, feedback, pickers, command and tree
 
 Snippets for the components with more parts than a field or a tab list. [build-interface.md](build-interface.md) lists every field and what agents see; this page shows them wired together.
 
@@ -87,6 +87,57 @@ func Compose(cx *core.Scope) core.Node {
 			button.Root{Type: button.Submit, View: core.View{TestID: "send", Class: "data-pending:opacity-50", Children: text("Send")},
 				OnAction: primitive.Go(func() error { return nil })},
 			button.Root{Type: button.Reset, View: core.View{TestID: "discard", Children: text("Discard")}},
+		}},
+	}
+}
+```
+
+## Choice controls
+
+`checkbox`, `switch` (import it as `switchctl`), `slider` and `rating` are the headless forms of `nsgoui.Checkbox`, `nsgoui.Switch` and `nsgoui.Slider`, plus a star rating:
+
+- `checkbox.Root` checks on a press or Space, never Enter; `Indeterminate` shows it mixed until you clear it. `checkbox.Indicator` mounts while checked or indeterminate (`KeepMounted` keeps it). In a `checkbox.Group` a Root with a `Value` is checked while the group's value holds it, and a Root with `Parent` checks every enabled one (or unchecks them all) and is indeterminate while only some are; the Group submits the checked values under `Name`. A lone checkbox or switch submits `true` / `false`, or its `Value` while checked.
+- `switchctl.Root` flips on a press, Space or Enter; `switchctl.Thumb` is the knob, styled by `data-checked:`.
+- `slider.Root` holds `[]float64`, one value per `slider.Thumb{Index: i}`; thumbs stop at their neighbors, `MinStepsBetweenThumbs` apart. Arrows step, Shift+arrows and Page keys take `LargeStep`, Home/End go as far as the neighbors allow. Pressing `slider.Control` moves the nearest thumb there; a drag reports `drag` changes and one `OnValueCommit`. Put the `Indicator` and `Thumb`s in a positioned `Track`: they place themselves; read `slider-thumb-position`, `slider-indicator-start` and `slider-indicator-size` with `primitive.Var`. `Format`/`Locale` or `GetValueLabel` write the values for `slider.Value`, screen readers and agents. `Orientation: primitive.Vertical` puts Min at the bottom.
+- `rating.Root` is a radio group of `rating.Item{Index: i}` stars sharing one Tab stop; arrows move the score and the focus. `AllowHalf` takes the half under the pointer, the pointer previews the score (`OnHoverChange`, `data-highlighted:`), `Deselectable` clears it on a second press. Draw each star from its `rating-fill` (0, 0.5 or 1) or `data-filled:` / `data-half:`. A `ReadOnly` rating is one image named by `GetValueLabel`.
+
+```go
+// Order is a form of headless choice controls: toppings with a select-all
+// checkbox, a switch, a price range whose thumbs stay 10 apart and a
+// half-star score whose stars fill by rating-fill.
+func Order(cx *core.Scope) core.Node {
+	star := func(i int) core.Node {
+		return rating.Item{Index: i, View: core.View{TestID: "star", Children: []core.Node{core.Func(func(cx *core.Scope) core.Node {
+			fill := primitive.Var(cx, "rating-fill")
+			return core.Text{ContentFunc: func() string { return []string{"☆", "⯪", "★"}[int(fill()*2)] }}
+		})}}}
+	}
+	return form.Root{
+		Controller: orderForm,
+		OnSubmit:   func(v form.Values, _ *primitive.Details) { ordered = v },
+		View: core.View{Label: "Order", Children: []core.Node{
+			checkbox.Group{Name: "toppings", View: core.View{Label: "Toppings", Children: []core.Node{
+				checkbox.Root{Parent: true, View: core.View{TestID: "all", Label: "All toppings", Children: text("All")}},
+				checkbox.Root{Value: "cheese", View: core.View{Label: "Cheese", Children: []core.Node{
+					checkbox.Indicator{View: core.View{Class: "data-indeterminate:opacity-50", Children: text("✓")}},
+				}}},
+				checkbox.Root{Value: "olives", View: core.View{Label: "Olives"}},
+			}}},
+			switchctl.Root{Name: "gift", View: core.View{Label: "Gift wrap", Class: "data-checked:opacity-100 opacity-50",
+				Children: []core.Node{switchctl.Thumb{}}}},
+			slider.Root{Name: "price", DefaultValue: []float64{20, 80}, MinStepsBetweenThumbs: 10, LargeStep: 10,
+				View: core.View{Label: "Price", Children: []core.Node{
+					slider.Value{},
+					slider.Control{View: core.View{Style: core.Style{Width: core.Pt(200), Height: core.Pt(20)}, Children: []core.Node{
+						slider.Track{View: core.View{Style: core.Style{Position: core.Relative, FlexGrow: 1}, Children: []core.Node{
+							slider.Indicator{},
+							slider.Thumb{Index: 0, View: core.View{TestID: "min", Class: "size-3 data-dragging:scale-125"}},
+							slider.Thumb{Index: 1, View: core.View{TestID: "max", Class: "size-3"}},
+						}}},
+					}}},
+				}}},
+			rating.Root{Name: "score", AllowHalf: true, Deselectable: true, View: core.View{Label: "Score",
+				Style: core.Style{Direction: core.Row}, Children: []core.Node{star(1), star(2), star(3), star(4), star(5)}}},
 		}},
 	}
 }

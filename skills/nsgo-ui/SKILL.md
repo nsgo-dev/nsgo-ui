@@ -1,6 +1,6 @@
 ---
 name: nsgo-ui
-description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (button, input, textarea, label, tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, avatar, scrollarea, resizable, carousel, timeline, preferences, numberinput, passwordinput, otpinput, tokeninput, fileinput, calendar, triggermenu, colorpicker, imagecropper) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (button, input, textarea, label, checkbox, switch, slider, rating, tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, avatar, scrollarea, resizable, carousel, timeline, preferences, numberinput, passwordinput, otpinput, tokeninput, fileinput, calendar, triggermenu, colorpicker, imagecropper) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
 ---
 
 # Build with nsgo-ui
@@ -28,6 +28,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 | --- | --- |
 | Button, text input, switch, checkbox, select, slider | `nsgoui.Button`, `nsgoui.Input`, ... (root package), never bare `ui.*` |
 | Unstyled button (submit or reset a form, slow action), text input with clear button, growing textarea that sends on Mod+Enter, label for any control | `button`, `input` (`Group`, `Clear`), `textarea`, `label` ("Text controls" in [references/more-components.md](references/more-components.md)) |
+| Unstyled checkbox (mixed state, group with a select-all), switch, slider with one or several thumbs, star rating with half stars | `checkbox` (`Group`, `Parent`), `switch` (as `switchctl`), `slider`, `rating` ("Choice controls" in [references/more-components.md](references/more-components.md)) |
 | Label, help and error text for a control | `field` |
 | Submit, reset and validate a group of controls | `form` with `field` constraints |
 | Tabs, radio group, segmented control, toolbar | `tabs`, `radiogroup`, `segmented`, `toolbar` |
