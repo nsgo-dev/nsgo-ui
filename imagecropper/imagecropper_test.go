@@ -156,16 +156,20 @@ func TestSelectionKeyboard(t *testing.T) {
 	f.want(t, "End", 300, 110, 100, 50)
 	app.Key("right")
 	f.want(t, "Right at the edge", 300, 110, 100, 50)
+	app.Key("pagedown")
+	f.want(t, "Page Down", 290, 110, 100, 50)
 	app.Key("home")
 	f.want(t, "Home", 0, 110, 100, 50)
 	last := f.last(t)
 	if last.reason != behavior.ReasonMoveKey || last.source != agent.SourceKeyboard {
 		t.Fatalf("commit %+v, want a keyboard moveKey", last)
 	}
-	if n := len(f.commits); n != 4 {
+	if n := len(f.commits); n != 5 {
 		t.Fatalf("%d commits, want one a key that moved", n)
 	}
 	contract.Announced(t, app, "Crop 100 by 50 at 0, 110")
+	app.AccessibilityAction("selection", core.ActionIncrement)
+	f.want(t, "the increment action", 1, 110, 100, 50)
 	contract.CheckPattern(t, app, contract.PatternSlider, contract.PatternOptions{Selector: "selection"})
 }
 
@@ -196,6 +200,10 @@ func TestHandlesAreSliders(t *testing.T) {
 	if last := f.last(t); last.reason != behavior.ReasonResizeKey {
 		t.Fatalf("reason %v", last.reason)
 	}
+	app.Key("pageup")
+	f.want(t, "Page Up", 100, 100, 111, 70)
+	app.AccessibilityAction("h-se", core.ActionDecrement)
+	f.want(t, "the decrement action", 100, 100, 110, 69)
 	app.Key("home")
 	f.want(t, "Home", 100, 100, 20, 10)
 	app.Focus("h-w")

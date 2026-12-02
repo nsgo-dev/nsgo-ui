@@ -186,8 +186,8 @@ func (p Selection) Render(cx *core.Scope) core.Node {
 	return primitive.TrackInput(cx, v)
 }
 
-// selectionKey moves the crop for an arrow, Home or End, and takes the
-// keys every part takes.
+// selectionKey moves the crop for an arrow, Page Up or Page Down (ten
+// Steps right or left), Home or End, and takes the keys every part takes.
 func (r *rootCtx) selectionKey(ev core.KeyEvent) bool {
 	if core.Untracked(r.cx, r.disabled) || r.state.Interacting() {
 		return false
@@ -210,6 +210,10 @@ func (r *rootCtx) selectionKey(ev core.KeyEvent) bool {
 		dy = -step
 	case "down":
 		dy = step
+	case "pageup":
+		dx = r.step() * 10
+	case "pagedown":
+		dx = -r.step() * 10
 	case "home":
 		dx = -far
 	case "end":
@@ -398,8 +402,9 @@ func (p Handle) Render(cx *core.Scope) core.Node {
 	return primitive.TrackInput(cx, v)
 }
 
-// handleKey makes the crop as small or as large as it can be for Home or
-// End, and takes the keys every part takes.
+// handleKey grows or shrinks the crop ten Steps for Page Up or Page
+// Down, makes it as small or as large as it can be for Home or End, and
+// takes the keys every part takes.
 func (r *rootCtx) handleKey(h behavior.ResizeHandle, ev core.KeyEvent) bool {
 	if core.Untracked(r.cx, r.disabled) || r.state.Interacting() {
 		return false
@@ -409,6 +414,10 @@ func (r *rootCtx) handleKey(h behavior.ResizeHandle, ev core.KeyEvent) bool {
 	}
 	var n float64
 	switch ev.Key {
+	case "pageup":
+		n = r.step() * 10
+	case "pagedown":
+		n = -r.step() * 10
 	case "home":
 		n = -far
 	case "end":
