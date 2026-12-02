@@ -52,8 +52,10 @@ func TestRatingKeysAndPattern(t *testing.T) {
 		return rating.Root{
 			DefaultValue:  2,
 			OnValueChange: func(v float64, _ *primitive.Details) { value = v },
-			OnValueCommit: func(_ float64, d *primitive.Details) { commits = append(commits, d.Reason.String()+":"+d.Source.String()) },
-			View:          row(items(nil, nil)),
+			OnValueCommit: func(_ float64, d *primitive.Details) {
+				commits = append(commits, d.Reason.String()+":"+d.Source.String())
+			},
+			View: row(items(nil, nil)),
 		}
 	}, contract.Desktop)
 	log := contract.Changes(app, bridge)

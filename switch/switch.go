@@ -7,9 +7,9 @@
 //	  switchctl.Thumb{View: core.View{...}}
 //
 // A Root is a Tab stop of RoleSwitch; pressing it, Space or Enter flips it.
-// Inside a form.Root it submits Value ("on" when empty) under Name while
-// on, and UncheckedValue, when set, while off; a required field misses it
-// while off, and a reset puts its default back.
+// Inside a form.Root it submits its state, true or false, under Name, or
+// with a Value that Value while on and UncheckedValue, when set, while off;
+// a required field misses it while off, and a reset puts its default back.
 //
 // Root renders a base.Switch; its track is left out, since the Thumb part
 // takes its place anywhere inside the Root. The parts show the styling
@@ -52,11 +52,11 @@ type Root struct {
 	// Name is what an enclosing form.Root submits the switch under; empty
 	// takes the enclosing field.Root's Name.
 	Name string
-	// Value is what the form submits while the switch is on, "on" when
-	// empty.
+	// Value is what the form submits while the switch is on; without it
+	// the form gets its state, true or false.
 	Value string
-	// UncheckedValue is what the form submits while it is off; nothing when
-	// empty.
+	// UncheckedValue is what the form submits while a switch with a Value
+	// is off; nothing when empty.
 	UncheckedValue string
 	// As, when set, renders the bound view instead of a base.Switch, such as
 	// a styled switch made from one; the view's OnPress flips it.
@@ -84,22 +84,33 @@ func (s Root) Render(cx *core.Scope) core.Node {
 
 		FocusableWhenDisabled: s.FocusableWhenDisabled,
 	})
+	// canceled records whether the last change's callback canceled it, so
+	// an agent's write a controlled value does not follow is not one.
+	canceled := false
 	state := primitive.NewState(cx, primitive.StateOptions[bool]{
 		Value:    s.Checked,
 		Default:  s.DefaultChecked,
 		Disabled: comp.Disabled,
 		ReadOnly: comp.ReadOnly,
-		OnChange: s.OnCheckedChange,
+		OnChange: func(next bool, d *primitive.Details) {
+			if s.OnCheckedChange != nil {
+				s.OnCheckedChange(next, d)
+			}
+			canceled = d.Canceled()
+		},
 		OnCommit: s.OnCheckedCommit,
 	})
 	s.Controller.Attach(cx, state)
 	primitive.Expose(comp, "checked", state)
 	set := func(checked bool) (any, error) {
+		canceled = false
 		if !state.Set(checked, behavior.ReasonImperative) && state.Peek() != checked {
 			if err := primitive.Blocked(comp, state, behavior.ReasonImperative); err != nil {
 				return nil, err
 			}
-			return nil, primitive.ErrCanceled
+			if canceled {
+				return nil, primitive.ErrCanceled
+			}
 		}
 		return checked, nil
 	}
@@ -111,16 +122,15 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		}
 		return set(checked)
 	})
-	submitted := s.Value
-	if submitted == "" {
-		submitted = "on"
-	}
 	primitive.RegisterState(comp, state, primitive.FormValue{
 		Name: s.Name,
 		Entries: func() []any {
+			on := state.Get()
 			switch {
-			case state.Get():
-				return []any{submitted}
+			case s.Value == "":
+				return []any{on}
+			case on:
+				return []any{s.Value}
 			case s.UncheckedValue != "":
 				return []any{s.UncheckedValue}
 			}

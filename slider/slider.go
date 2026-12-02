@@ -77,6 +77,9 @@ type Root struct {
 	// Step is the grid the values land on and the arrow keys' step; 1 when
 	// 0 or less.
 	Step float64
+	// MinFunc, MaxFunc and StepFunc follow changing bounds and steps, over
+	// Min, Max and Step; with MaxFunc the bounds may be equal.
+	MinFunc, MaxFunc, StepFunc func() float64
 	// LargeStep is the Shift+Arrow and Page Up / Page Down step; 10 steps
 	// when 0 or less.
 	LargeStep float64
@@ -97,14 +100,34 @@ type Root struct {
 	// ReadOnly keeps the thumbs focusable but stops a person or an agent
 	// from moving them.
 	ReadOnly func() bool
+	// As, when set, renders the slider from its Bound state instead of the
+	// root view and its parts, such as a styled slider made from one.
+	As func(b Bound) core.Node
+}
+
+// Bound is a slider's state for Root.As to render.
+type Bound struct {
+	// View is the root view with the slider's name, Ref, states and
+	// disabled and invalid states.
+	View core.View
+	// Value returns the thumbs' values; Min, Max and Step the range.
+	Value          func() []float64
+	Min, Max, Step func() float64
+	// OnChange moves thumb index to value as a person drags it or presses
+	// a key, for behavior.ReasonDrag; OnChangeEnd ends that interaction,
+	// committing its values once.
+	OnChange    func(index int, value float64)
+	OnChangeEnd func()
 }
 
 type rootCtx struct {
-	cx       *core.Scope
-	comp     *primitive.Component
-	state    *primitive.State[[]float64]
-	rng      number.Range
-	gap      float64
+	cx    *core.Scope
+	comp  *primitive.Component
+	state *primitive.State[[]float64]
+	// bounds returns the range and its step, tracked.
+	bounds   func() (lo, hi, step float64)
+	large    float64
+	minSteps int
 	vertical bool
 	orient   primitive.Orientation
 	format   func(v float64, index int) string
@@ -114,6 +137,9 @@ type rootCtx struct {
 	dragging *core.Signal[int]
 	// start is the values a drag began from.
 	start []float64
+	// canceled records whether the last change's callback canceled it, so
+	// an agent's write a controlled value does not follow is not one.
+	canceled bool
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/slider.Root", nil)
@@ -129,22 +155,33 @@ func use(cx *core.Scope, part string) *rootCtx {
 // Render implements core.Node.
 func (s Root) Render(cx *core.Scope) core.Node {
 	v := s.View
-	lo, hi := s.Min, s.Max
-	if !(hi > lo) {
-		lo, hi = 0, 100
-	}
-	step := s.Step
-	if step <= 0 {
-		step = 1
-	}
 	r := &rootCtx{
 		cx:       cx,
-		rng:      number.Range{Min: lo, Max: hi, Step: step, LargeStep: s.LargeStep},
-		gap:      float64(max(s.MinStepsBetweenThumbs, 0)) * step,
+		large:    s.LargeStep,
+		minSteps: max(s.MinStepsBetweenThumbs, 0),
 		vertical: s.Orientation == primitive.Vertical,
 		orient:   s.Orientation,
 		thumbs:   map[int]*core.Ref{},
 		dragging: core.NewSignal(cx, -1),
+	}
+	r.bounds = func() (lo, hi, step float64) {
+		lo, hi, step = s.Min, s.Max, s.Step
+		if s.MaxFunc == nil && !(hi > lo) {
+			lo, hi = 0, 100
+		}
+		if s.MinFunc != nil {
+			lo = s.MinFunc()
+		}
+		if s.MaxFunc != nil {
+			hi = s.MaxFunc()
+		}
+		if s.StepFunc != nil {
+			step = s.StepFunc()
+		}
+		if step <= 0 || math.IsNaN(step) || math.IsInf(step, 0) {
+			step = 1
+		}
+		return lo, math.Max(hi, lo), step
 	}
 	r.format = func(v float64, index int) string {
 		text := number.FormatNumber(v, s.Locale, s.Format)
@@ -165,14 +202,19 @@ func (s Root) Render(cx *core.Scope) core.Node {
 	})
 	def := slices.Clone(s.DefaultValue)
 	if len(def) == 0 {
-		def = []float64{lo}
+		def = []float64{core.Untracked(cx, r.rng).Min}
 	}
 	r.state = primitive.NewStateFunc(cx, primitive.StateOptions[[]float64]{
 		Value:    s.Value,
 		Default:  def,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
-		OnChange: s.OnValueChange,
+		OnChange: func(next []float64, d *primitive.Details) {
+			if s.OnValueChange != nil {
+				s.OnValueChange(next, d)
+			}
+			r.canceled = d.Canceled()
+		},
 		OnCommit: s.OnValueCommit,
 	}, slices.Equal[[]float64])
 	s.Controller.Attach(cx, r.state)
@@ -183,13 +225,21 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		return slices.Clone(v)
 	})
 	r.comp.SetState(func() map[string]any {
-		return map[string]any{"min": lo, "max": hi, "step": step}
+		rng := core.Untracked(cx, r.rng)
+		return map[string]any{"min": rng.Min, "max": rng.Max, "step": rng.Step}
 	})
 	r.comp.Action("setValue", r.setValue)
 	r.comp.Action("increment", func(args []any) (any, error) { return r.stepAction(args, 1) })
 	r.comp.Action("decrement", func(args []any) (any, error) { return r.stepAction(args, -1) })
 	primitive.RegisterState(r.comp, r.state, primitive.FormValue{
 		Name: s.Name,
+		// One thumb's value is a number, which a field's constraints check.
+		Value: func() any {
+			if v := r.values(); len(v) != 1 {
+				return v
+			}
+			return r.values()[0]
+		},
 		Entries: func() []any {
 			var out []any
 			for _, v := range r.values() {
@@ -200,6 +250,8 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		Focus: func() {
 			if ref := r.thumbs[0]; ref != nil {
 				ref.Focus()
+			} else {
+				r.comp.Ref().Focus()
 			}
 		},
 	})
@@ -208,18 +260,46 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		"slider-indicator-start": func() float64 { start, _ := r.indicator(); return start },
 		"slider-indicator-size":  func() float64 { _, size := r.indicator(); return size },
 	})
-	return r.comp.Root(primitive.Part{PartStates: r.states("", false)}.Bind(v))
+	v = r.comp.Root(primitive.Part{PartStates: r.states("", false)}.Bind(v))
+	if s.As == nil {
+		return v
+	}
+	return s.As(Bound{
+		View:  v,
+		Value: r.values,
+		Min:   func() float64 { return r.rng().Min },
+		Max:   func() float64 { return r.rng().Max },
+		Step:  func() float64 { return r.rng().Step },
+		OnChange: func(i int, value float64) {
+			r.state.Begin()
+			r.setThumb(i, value, behavior.ReasonDrag)
+		},
+		OnChangeEnd: func() { r.state.Commit(behavior.ReasonDrag) },
+	})
+}
+
+// rng returns the range, tracked.
+func (r *rootCtx) rng() number.Range {
+	lo, hi, step := r.bounds()
+	return number.Range{Min: lo, Max: hi, Step: step, LargeStep: r.large}
+}
+
+// gap is the least distance between two thumbs.
+func (r *rootCtx) gap() float64 {
+	_, _, step := r.bounds()
+	return float64(r.minSteps) * step
 }
 
 // values returns the thumbs' values, each held in the range, at least one.
 func (r *rootCtx) values() []float64 {
+	rng := r.rng()
 	cur := r.state.Get()
 	if len(cur) == 0 {
-		return []float64{r.rng.Min}
+		return []float64{rng.Min}
 	}
 	out := make([]float64, len(cur))
 	for i, v := range cur {
-		out[i] = number.Clamp(v, r.rng.Min, r.rng.Max)
+		out[i] = number.Clamp(v, rng.Min, rng.Max)
 	}
 	return out
 }
@@ -229,24 +309,26 @@ func (r *rootCtx) peek() []float64 { return core.Untracked(r.cx, r.values) }
 // limits returns the lowest and highest values thumb i can take beside
 // its neighbors in vals.
 func (r *rootCtx) limits(vals []float64, i int) (lo, hi float64) {
-	lo, hi = r.rng.Min, r.rng.Max
+	rng, gap := r.rng(), r.gap()
+	lo, hi = rng.Min, rng.Max
 	if i > 0 {
-		lo = math.Min(vals[i-1]+r.gap, hi)
+		lo = math.Min(vals[i-1]+gap, hi)
 	}
 	if i < len(vals)-1 {
-		hi = math.Max(vals[i+1]-r.gap, lo)
+		hi = math.Max(vals[i+1]-gap, lo)
 	}
 	return lo, hi
 }
 
 // snap puts v on the step grid within the range.
 func (r *rootCtx) snap(v float64) float64 {
-	return number.ScrubTo(v, r.rng, number.ScrubOptions{}).Committed()
+	return number.ScrubTo(v, core.Untracked(r.cx, r.rng), number.ScrubOptions{}).Committed()
 }
 
 // fraction is where v sits from Min to Max, 0 to 1.
 func (r *rootCtx) fraction(v float64) float64 {
-	return number.FractionOf(number.Clamp(v, r.rng.Min, r.rng.Max), r.rng.Min, r.rng.Max, number.Scale{})
+	rng := r.rng()
+	return number.FractionOf(number.Clamp(v, rng.Min, rng.Max), rng.Min, rng.Max, number.Scale{})
 }
 
 // indicator returns the start and size of the filled part of the track in
@@ -291,7 +373,7 @@ func (r *rootCtx) move(i int, m number.Move, reason behavior.Reason) bool {
 	case number.BoundMax:
 		next = hi
 	default:
-		next = number.StepBy(vals[i], m, r.rng, number.StepOptions{})
+		next = number.StepBy(vals[i], m, core.Untracked(r.cx, r.rng), number.StepOptions{})
 	}
 	return r.setThumb(i, next, reason)
 }
@@ -321,7 +403,8 @@ func (r *rootCtx) at(p core.Point) (float64, bool) {
 		}
 	}
 	f = math.Max(0, math.Min(1, f))
-	return r.snap(number.ValueAt(f, r.rng.Min, r.rng.Max, number.Scale{})), true
+	rng := core.Untracked(r.cx, r.rng)
+	return r.snap(number.ValueAt(f, rng.Min, rng.Max, number.Scale{})), true
 }
 
 // nearest returns the thumb nearest v: of thumbs at one value, the last
@@ -477,15 +560,18 @@ func (r *rootCtx) setValue(args []any) (any, error) {
 	}
 	slices.Sort(next)
 	for i := range next {
-		if i > 0 && next[i]-next[i-1] < r.gap-1e-9 {
-			return nil, fmt.Errorf("slider %q keeps its thumbs %v apart", r.comp.Label(), r.gap)
+		if gap := core.Untracked(r.cx, r.gap); i > 0 && next[i]-next[i-1] < gap-1e-9 {
+			return nil, fmt.Errorf("slider %q keeps its thumbs %v apart", r.comp.Label(), gap)
 		}
 	}
+	r.canceled = false
 	if !r.state.Set(next, behavior.ReasonImperative) && !slices.Equal(r.peek(), next) {
 		if err := primitive.Blocked(r.comp, r.state, behavior.ReasonImperative); err != nil {
 			return nil, err
 		}
-		return nil, primitive.ErrCanceled
+		if r.canceled {
+			return nil, primitive.ErrCanceled
+		}
 	}
 	if len(next) == 1 {
 		return next[0], nil
