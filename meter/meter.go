@@ -269,7 +269,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(cx, i.View, primitive.Slot("meter", "indicator"), func() bool { return true }, r.states)
+	return gauge.Fill(cx, i.View, primitive.Slot("meter", "indicator"), r.states)
 }
 
 // Value shows the value text in its Text.

@@ -255,7 +255,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(cx, i.View, primitive.Slot("progress", "indicator"), func() bool { return !math.IsNaN(r.value()) }, r.states)
+	return gauge.Fill(cx, i.View, primitive.Slot("progress", "indicator"), r.states)
 }
 
 // Value shows the value text in its Text, empty while indeterminate.
