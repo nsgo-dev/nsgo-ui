@@ -12,7 +12,7 @@ import (
 	"github.com/oneo-me/nsgo-ui/radiogroup"
 )
 
-const dot = "transition-opacity duration-200 data-starting:opacity-0 data-ending:opacity-10"
+const dot = "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-10"
 
 func radio(value string, keep bool) core.Node {
 	class := dot
@@ -45,7 +45,7 @@ func TestRadioGroupIndicatorMotion(t *testing.T) {
 		t.Fatal("the new indicator mounts at once")
 	}
 	if !mounted("dot-a") || opacity("dot-a") != 0.1 {
-		t.Fatal("the old indicator stays mounted in data-ending through its transition")
+		t.Fatal("the old indicator stays mounted in data-ending-style through its transition")
 	}
 	app.Advance(300 * time.Millisecond)
 	if mounted("dot-a") || opacity("dot-b") != 1 {

@@ -33,8 +33,8 @@
 // Without a Viewport, each Content renders inline inside its Item as a
 // behavior.Panel (suited to a vertical sidebar). With a Viewport, all Content
 // panels render inside the shared Viewport, which exposes ViewportOf (size,
-// motion phase and direction signals) and shows "starting", "ending" and
-// "activation-*" data states.
+// motion phase and direction signals) and shows "starting-style", "ending-style" and
+// "activation-direction" data state.
 //
 // Root registers a "navigationmenu" component with the active agent.Bridge
 // exposing "value", "open" and "orientation", its disclosure items as Items,
@@ -793,8 +793,8 @@ func (r *rootCtx) renderInlineContent(cx *core.Scope, entry *contentEntry) core.
 }
 
 // Viewport is the shared container rendering the Root's Content panels with
-// directional motion ("activation-left" to "activation-down", "starting" and
-// "ending") and size signals accessible via ViewportOf.
+// directional motion ("activation-direction", "starting-style" and
+// "ending-style") and size signals accessible via ViewportOf.
 type Viewport struct {
 	View core.View
 }
@@ -1013,7 +1013,7 @@ func (i LinkIcon) Render(cx *core.Scope) core.Node {
 // Indicator follows the active Trigger (or Current top-level Link): render it
 // inside the List, which positions it. It takes the active item's rectangle in
 // the List (Left, Top, Width and Height), hidden while none is active, shows
-// "activation-*" and "hovering" data states, and provides primitive.IndicatorOf
+// "activation-direction" and "hovering" data states, and provides primitive.IndicatorOf
 // to views inside it.
 type Indicator struct {
 	View core.View

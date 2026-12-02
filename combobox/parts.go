@@ -148,7 +148,7 @@ func (l Label) Render(cx *core.Scope) core.Node {
 //
 // With Presentation PresentSheet, or PresentAuto on a small touch screen,
 // its children lie in a sheet along the window's bottom instead, over an
-// inert page: a modal dialog named as the combobox, with the "sheet" data
+// inert page: a modal dialog named as the combobox, with the "presentation=sheet" data
 // state, that a swipe down or a press beside it closes. Put an Input in it
 // to type in the sheet.
 type Content struct {
@@ -216,14 +216,16 @@ func (b *base) sheetLayer(cx *core.Scope, o core.Overlay) core.Node {
 		},
 	})
 	panel := core.View{
-		Ref:        b.panelRef,
-		TestID:     o.TestID,
-		Class:      o.Class,
-		ClassFunc:  o.ClassFunc,
-		Style:      o.Style,
-		StyleFunc:  o.StyleFunc,
-		Children:   o.Children,
-		PartStates: func() core.PartStates { return core.PartStates{Data: []string{"sheet"}} },
+		Ref:       b.panelRef,
+		TestID:    o.TestID,
+		Class:     o.Class,
+		ClassFunc: o.ClassFunc,
+		Style:     o.Style,
+		StyleFunc: o.StyleFunc,
+		Children:  o.Children,
+		PartStates: func() core.PartStates {
+			return core.PartStates{Data: []string{primitive.DataValue(primitive.DataPresentation, "sheet")}}
+		},
 	}
 	panel = b.dismiss.BindPanel(cx, swipe.Bind(panel))
 	backdrop := b.dismiss.BindBackdrop(core.View{Style: fill, OnPress: func(core.PressEvent) {}})

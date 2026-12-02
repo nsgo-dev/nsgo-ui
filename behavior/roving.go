@@ -475,6 +475,50 @@ func (g *RovingFocus) Remember(ref *core.Ref) bool {
 	return false
 }
 
+// KeyDown moves as Keys binds the key ev names, for an item's OnKeyDown,
+// and reports whether it did: a key with modifiers, or off the group's
+// axis, moves nothing. rtl mirrors Left and Right.
+func (g *RovingFocus) KeyDown(ev core.KeyEvent, rtl bool) bool {
+	if ev.Modifiers != (core.Modifiers{}) {
+		return false
+	}
+	if g.opts.Move != nil {
+		switch ev.Key {
+		case "left", "right", "up", "down", "home", "end":
+			return g.moveKey(ev.Key, rtl)
+		}
+		return false
+	}
+	horizontal := g.opts.Axis == AxisBoth || g.opts.Axis == AxisHorizontal
+	vertical := g.opts.Axis == AxisBoth || g.opts.Axis == AxisVertical
+	step, ok := RovingStep(0), false
+	switch ev.Key {
+	case "left":
+		step, ok = StepPrevious, horizontal
+		if rtl {
+			step = StepNext
+		}
+	case "right":
+		step, ok = StepNext, horizontal
+		if rtl {
+			step = StepPrevious
+		}
+	case "up":
+		step, ok = StepPrevious, vertical
+	case "down":
+		step, ok = StepNext, vertical
+	case "home":
+		step, ok = StepFirst, g.opts.HomeKeys
+	case "end":
+		step, ok = StepLast, g.opts.HomeKeys
+	}
+	if !ok {
+		return false
+	}
+	g.Move(step)
+	return true
+}
+
 // Keys returns a node that binds arrow and Home/End keys only while an item in
 // the group has keyboard focus, mirroring Left and Right in RTL layouts.
 func (g *RovingFocus) Keys() core.Node {

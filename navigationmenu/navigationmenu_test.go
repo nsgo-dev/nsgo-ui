@@ -107,7 +107,7 @@ func TestNavigationMenuViewportMotionSizeAndIndicator(t *testing.T) {
 						}),
 					}}},
 				}}},
-				navigationmenu.Viewport{View: core.View{TestID: "vp", Class: "data-activation-left:opacity-10 data-activation-right:opacity-20", Children: []core.Node{
+				navigationmenu.Viewport{View: core.View{TestID: "vp", Class: "[&[data-activation-direction=left]]:opacity-10 [&[data-activation-direction=right]]:opacity-20", Children: []core.Node{
 					core.Func(func(cx *core.Scope) core.Node {
 						vpState = navigationmenu.ViewportOf(cx)
 						return nil

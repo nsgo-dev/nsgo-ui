@@ -321,7 +321,7 @@ func TestDialogMotionPhases(t *testing.T) {
 			dialog.Root{Label: "Animated", Controller: ctl, OnOpenChangeComplete: func(open bool) { complete = append(complete, open) }, Children: []core.Node{
 				dialog.Trigger{View: core.View{TestID: "trigger", Children: text("Open")}},
 				dialog.Backdrop{View: core.View{TestID: "backdrop"}},
-				dialog.Content{View: core.View{TestID: "panel", Class: "transition-opacity duration-200 data-starting:opacity-0 data-ending:opacity-0",
+				dialog.Content{View: core.View{TestID: "panel", Class: "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0",
 					Style: core.Style{Width: core.Pt(100), Height: core.Pt(60)},
 					Children: []core.Node{
 						core.Dynamic(func(cx *core.Scope) core.Node { st = dialog.StateOf(cx); return nil }),

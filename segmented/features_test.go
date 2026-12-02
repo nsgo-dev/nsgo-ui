@@ -12,7 +12,7 @@ import (
 	"github.com/oneo-me/nsgo-ui/segmented"
 )
 
-const marks = "data-activation-left:opacity-10 data-activation-right:opacity-20 data-activation-up:opacity-30 data-activation-down:opacity-40 data-hovering:opacity-50"
+const marks = "[&[data-activation-direction=left]]:opacity-10 [&[data-activation-direction=right]]:opacity-20 [&[data-activation-direction=up]]:opacity-30 [&[data-activation-direction=down]]:opacity-40 [&[data-hovering]]:opacity-50"
 
 func segment(value string) core.Node {
 	return segmented.Item{Value: value, View: core.View{

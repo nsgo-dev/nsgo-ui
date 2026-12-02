@@ -40,7 +40,7 @@ func (p *popups) dirty() bool { return p.draft.Get() != p.saved.Get() }
 
 func popupSection(t theme, s *state) core.Node {
 	p := s.popups
-	fade := "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0"
+	fade := "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"
 	arrow := core.View{TestID: "share-arrow", Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), Background: t.Surface()}, Class: "data-clamped:opacity-0"}
 	return agent.Section{
 		Label: "Popups",
