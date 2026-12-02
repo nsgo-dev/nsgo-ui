@@ -29,6 +29,17 @@
 //	...
 //	toasts.Add(toast.Message{Title: "Saved", Action: &toast.MessageAction{Label: "Undo", OnPress: undo}})
 //
+// The Action, Close and Cancel buttons render base.Button. base/toast's
+// Toast takes no Ref or hooks, swipes one way only and reads itself out,
+// and its Manager pauses every toast at once, so the Toaster, the Toast and
+// the Manager stay nsgo-ui's. Every part shows its slot ("toaster",
+// "toast", "toast-title", "toast-description", "toast-action",
+// "toast-close", "toast-cancel"); a Toast shows "swiping" while it is
+// swiped. Inside a Toast, primitive.Var reads the "toast-index",
+// "toast-offset-y" and "toast-height" variables, its Index, Offset and
+// Height, and "toast-swipe-movement-x" and "-y", how far the swipe in
+// progress has moved it.
+//
 // Agents see a "toaster" component named by Label, whose items are the
 // toasts and whose "dismiss", "act" and "clear" actions take a toast's ID or
 // title, and a "toast" component for each shown toast, named by its title,
@@ -294,7 +305,7 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 
 	v := t.View
 	v.Ref = primitive.RefOr(v.Ref)
-	comp := primitive.New(cx, primitive.Spec{Kind: "toaster", Label: label, Ref: v.Ref, Visible: func() bool { return true }})
+	comp := primitive.New(cx, primitive.Spec{Kind: "toaster", Slot: primitive.Slot("toaster", ""), Label: label, Ref: v.Ref, Visible: func() bool { return true }})
 	comp.SetItems(func() []agent.Item {
 		var items []agent.Item
 		for _, msg := range m.Messages() {
@@ -356,12 +367,13 @@ func (t Toaster) Render(cx *core.Scope) core.Node {
 		v.Style.Direction = core.ColumnReverse
 	}
 	v = primitive.Part{
+		Slot:   primitive.Slot("toaster", ""),
 		Role:   core.RoleRegion,
 		Label:  label,
 		Hidden: func() bool { return len(shown()) == 0 },
 		PartStates: func() core.PartStates {
 			if r.Expanded() {
-				return core.PartStates{Data: []string{"expanded"}}
+				return core.PartStates{Data: []string{primitive.DataExpanded}}
 			}
 			return core.PartStates{}
 		},
@@ -489,7 +501,7 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 			delete(it.r.refs, id)
 		}
 	})
-	comp := primitive.New(cx, primitive.Spec{Kind: "toast", LabelFunc: func() string { return it.msg().Title }, Ref: v.Ref})
+	comp := primitive.New(cx, primitive.Spec{Kind: "toast", Slot: primitive.Slot("toast", ""), LabelFunc: func() string { return it.msg().Title }, Ref: v.Ref})
 	comp.SetState(func() map[string]any {
 		msg := it.msg()
 		st := map[string]any{"description": msg.Description}
@@ -513,9 +525,20 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 	if v.Focusable == nil {
 		v.Focusable = func() bool { return true }
 	}
+	moved := core.NewSignal(cx, core.Point{})
+	swiping := func() bool { return false }
 	if !it.r.noSwipe {
-		v = it.r.swiper(cx, id, it.msg).Bind(v)
+		sw := it.r.swiper(cx, id, it.msg, moved)
+		swiping = sw.Swiping
+		v = sw.Bind(v)
 	}
+	primitive.ProvideVars(cx, primitive.Vars{
+		"toast-index":            func() float64 { return float64(it.Index()) },
+		"toast-offset-y":         func() float64 { return float64(it.Offset()) },
+		"toast-height":           func() float64 { return float64(it.Height()) },
+		"toast-swipe-movement-x": func() float64 { return float64(moved.Get().X) },
+		"toast-swipe-movement-y": func() float64 { return float64(moved.Get().Y) },
+	})
 	ownKey := v.OnKeyDown
 	v.OnKeyDown = func(ev core.KeyEvent) bool {
 		if ownKey != nil && ownKey(ev) {
@@ -554,6 +577,7 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		cx.Untrack(func() { behavior.Announce(cx, spoken(msg), behavior.Assertive) })
 	})
 	return primitive.Part{
+		Slot:        primitive.Slot("toast", ""),
 		Role:        core.RoleStatus,
 		LabelledBy:  []*core.Ref{it.title},
 		Description: func() string { return it.msg().Description },
@@ -566,7 +590,10 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 				st.Data = append(st.Data, "front")
 			}
 			if it.Expanded() {
-				st.Data = append(st.Data, "expanded")
+				st.Data = append(st.Data, primitive.DataExpanded)
+			}
+			if swiping() {
+				st.Data = append(st.Data, primitive.DataSwiping)
 			}
 			return st
 		},
@@ -583,8 +610,9 @@ func spoken(msg Message) string {
 
 // swiper dismisses the toast id with behavior.ReasonSwipe as it is swiped
 // toward the region's side or the edge it is aligned to, holding the timers
-// while the swipe lasts; a toast that is not dismissible does not swipe.
-func (r *region) swiper(cx *core.Scope, id string, msg func() Message) *behavior.Swipe {
+// while the swipe lasts and setting moved to how far it has moved the
+// toast; a toast that is not dismissible does not swipe.
+func (r *region) swiper(cx *core.Scope, id string, msg func() Message, moved *core.Signal[core.Point]) *behavior.Swipe {
 	env := cx.Env()
 	toward := behavior.SwipeDown
 	if r.side == behavior.SideTop {
@@ -617,14 +645,35 @@ func (r *region) swiper(cx *core.Scope, id string, msg func() Message) *behavior
 		Directions:   dirs,
 		Disabled:     func() bool { return !msg().dismissible() },
 		OnSwipeStart: func(behavior.SwipeEvent) { r.timers.pause("swipe", true) },
+		OnSwipeMove:  func(e behavior.SwipeEvent) { moved.Set(movement(e)) },
 		OnSwipe: func(e behavior.SwipeEvent) {
+			moved.Set(core.Point{})
 			if allowed(e.Direction) {
 				r.m.dismiss(id, behavior.ReasonSwipe)
 			}
 			r.timers.pause("swipe", false)
 		},
-		OnSwipeCancel: func(behavior.SwipeEvent) { r.timers.pause("swipe", false) },
+		OnSwipeCancel: func(behavior.SwipeEvent) {
+			moved.Set(core.Point{})
+			r.timers.pause("swipe", false)
+		},
 	})
+}
+
+// movement returns how far e has moved the toast toward its direction, as
+// a point along the axis it swipes on.
+func movement(e behavior.SwipeEvent) core.Point {
+	switch e.Direction {
+	case behavior.SwipeLeft:
+		return core.Point{X: -e.Distance}
+	case behavior.SwipeRight:
+		return core.Point{X: e.Distance}
+	case behavior.SwipeUp:
+		return core.Point{Y: -e.Distance}
+	case behavior.SwipeDown:
+		return core.Point{Y: e.Distance}
+	}
+	return core.Point{}
 }
 
 // cancel presses toast id's Cancel: it runs OnCancel and dismisses the toast
@@ -657,7 +706,7 @@ type Title struct{ View core.View }
 func (t Title) Render(cx *core.Scope) core.Node {
 	it := use(cx)
 	v := textOf(t.View, func() string { return it.msg().Title })
-	return primitive.Part{Ref: it.title, Role: core.RoleHeader}.Bind(v)
+	return primitive.Part{Slot: primitive.Slot("toast", "title"), Ref: it.title, Role: core.RoleHeader}.Bind(v)
 }
 
 // Description shows the toast's description unless its View has children of
@@ -670,7 +719,8 @@ func (d Description) Render(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return it.msg().Description != "" },
 		Then: func(*core.Scope) core.Node {
-			return textOf(d.View, func() string { return it.msg().Description })
+			v := textOf(d.View, func() string { return it.msg().Description })
+			return primitive.Part{Slot: primitive.Slot("toast", "description")}.Bind(v)
 		},
 	}
 }
@@ -696,11 +746,11 @@ func (a Action) Render(cx *core.Scope) core.Node {
 			v := textOf(a.View, label)
 			id := core.Untracked(cx, it.msg).ID
 			return it.r.actions[id].Bind(primitive.Part{
+				Slot:      primitive.Slot("toast", "action"),
 				Scope:     cx,
-				Role:      core.RoleButton,
 				LabelFunc: label,
 				OnPress:   func(core.PressEvent) { _, _ = it.r.act(id) },
-			}.Bind(v))
+			}.Bind(primitive.Button(cx, v)))
 		},
 	}
 }
@@ -745,8 +795,8 @@ func (c Close) Render(cx *core.Scope) core.Node {
 		When: func() bool { return it.msg().dismissible() },
 		Then: func(*core.Scope) core.Node {
 			return action.Bind(primitive.Part{
+				Slot:  primitive.Slot("toast", "close"),
 				Scope: cx,
-				Role:  core.RoleButton,
 				Label: "Dismiss",
 				OnPress: func(ev core.PressEvent) {
 					if press != nil {
@@ -754,7 +804,7 @@ func (c Close) Render(cx *core.Scope) core.Node {
 					}
 					dismiss()
 				},
-			}.Bind(v))
+			}.Bind(primitive.Button(cx, v)))
 		},
 	}
 }
@@ -777,11 +827,11 @@ func (c Cancel) Render(cx *core.Scope) core.Node {
 		When: func() bool { return it.msg().Cancel != nil },
 		Then: func(*core.Scope) core.Node {
 			return primitive.Part{
+				Slot:      primitive.Slot("toast", "cancel"),
 				Scope:     cx,
-				Role:      core.RoleButton,
 				LabelFunc: label,
 				OnPress:   func(core.PressEvent) { _, _ = it.r.cancel(it.id) },
-			}.Bind(textOf(c.View, label))
+			}.Bind(primitive.Button(cx, textOf(c.View, label)))
 		},
 	}
 }
