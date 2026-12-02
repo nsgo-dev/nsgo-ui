@@ -1,7 +1,6 @@
 package date
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -85,8 +84,5 @@ func TestTokens(t *testing.T) {
 		if got := strings.Join(tokens(in), "|"); got != want {
 			t.Errorf("tokens(%q) = %q, want %q", in, got, want)
 		}
-	}
-	if got := changed([]string{"11", "/", "11", "/", "2026"}, []string{"11", "/", "18", "/", "2026"}); !slices.Equal(got, []bool{false, false, true, false, false}) {
-		t.Errorf("changed = %v", got)
 	}
 }

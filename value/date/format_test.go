@@ -59,7 +59,7 @@ func TestFormatDateToParts(t *testing.T) {
 		{"2026-11-25", "fr", FormatOptions{}, "day=25 literal=  month=nov. literal=  year=2026"},
 		{"2026-05-25", "fr", FormatOptions{}, "day=25 literal=  month=mai literal=  year=2026"},
 		{"2026-11-25", "pt-BR", FormatOptions{Style: Long}, "day=25 literal= de  month=novembro literal= de  year=2026"},
-		{"2026-11-25", "zh-Hans", FormatOptions{Style: Full}, "year=2026 literal=年 month=11月 day=25 literal=日 weekday=星期三"},
+		{"2026-11-25", "zh-Hans", FormatOptions{Style: Full}, "year=2026 literal=年 month=11 literal=月 day=25 literal=日 weekday=星期三"},
 		{"2026-11-25", "ko", FormatOptions{Style: Full}, "year=2026 literal=년  month=11월 literal=  day=25 literal=일  weekday=수요일"},
 		{"2026-11-25", "ar-EG", FormatOptions{}, "day=٢٥ literal=‏/ month=١١ literal=‏/ year=٢٠٢٦"},
 		{"2024-02-29", "en", FormatOptions{Style: Full}, "weekday=Thursday literal=,  month=February literal=  day=29 literal=,  year=2024"},

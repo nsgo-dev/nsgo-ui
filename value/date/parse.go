@@ -36,8 +36,8 @@ var isoPattern = func() Pattern {
 
 var patterns sync.Map // locale → Pattern
 
-// DatePattern returns how locale writes a date in digits, read off what
-// i18n writes, by CLDR's data. "" is YYYY-MM-DD, as is a locale whose
+// DatePattern returns how locale writes a date in digits, by the parts
+// i18n.FormatDateToParts gives for CLDR's yMd skeleton. "" is YYYY-MM-DD, as is a locale whose
 // numeric dates have no year, month and day to read.
 func DatePattern(locale string) Pattern {
 	if locale == "" {
@@ -53,35 +53,33 @@ func DatePattern(locale string) Pattern {
 
 func derivePattern(locale string) Pattern {
 	// 2026-11-25: each field's number differs from the others'.
-	example := i18n.FormatDate(locale, time.Date(2026, time.November, 25, 12, 0, 0, 0, time.UTC), i18n.DateOptions{Skeleton: "yMd"})
-	digits := digitsOf(locale)
-	p := Pattern{Example: example}
+	t := time.Date(2026, time.November, 25, 12, 0, 0, 0, time.UTC)
+	o := i18n.DateOptions{Skeleton: "yMd"}
+	p := Pattern{Example: i18n.FormatDate(locale, t, o)}
 	n := 0
-	for _, t := range tokens(example) {
-		if kindOf([]rune(t)[0]) != tokenDigits {
-			if lit := stripMarks(t); lit != "" {
-				if n := len(p.Parts); n > 0 && p.Parts[n-1].Type == PartLiteral {
-					p.Parts[n-1].Value += lit
-					continue
-				}
-				p.Parts = append(p.Parts, Part{PartLiteral, lit})
-				if n == 1 && p.Separator == "" {
-					p.Separator = lit
-				}
-			}
-			continue
-		}
-		v, _ := number(t, digits)
+	for _, dp := range i18n.FormatDateToParts(locale, t, o) {
 		var part Part
-		switch v {
-		case 2026, 26:
+		switch partType(dp.Field) {
+		case PartYear:
 			part = Part{PartYear, "YYYY"}
-		case 11:
+		case PartMonth:
 			part = Part{PartMonth, "MM"}
-		case 25:
+		case PartDay:
 			part = Part{PartDay, "DD"}
 		default:
-			return isoPattern
+			lit := stripMarks(dp.Value)
+			if lit == "" {
+				continue
+			}
+			if n == 1 && p.Separator == "" {
+				p.Separator = lit
+			}
+			if k := len(p.Parts); k > 0 && p.Parts[k-1].Type == PartLiteral {
+				p.Parts[k-1].Value += lit
+			} else {
+				p.Parts = append(p.Parts, Part{PartLiteral, lit})
+			}
+			continue
 		}
 		if n == 3 {
 			return isoPattern
@@ -250,9 +248,10 @@ func findMonth(text, locale string) (string, int) {
 		if loc == "" {
 			continue
 		}
-		for _, names := range [][12]string{MonthNames(loc, Wide), MonthNames(loc, Abbreviated), formatMonthNames(loc, "MMMMd"), formatMonthNames(loc, "MMMd")} {
+		for _, names := range [][12]string{MonthNames(loc, Wide), MonthNames(loc, Abbreviated), formatMonthNames(loc, Wide), formatMonthNames(loc, Abbreviated)} {
+			prefix := monthPrefix(loc)
 			for _, n := range names {
-				full = append(full, strings.TrimSpace(strings.ReplaceAll(strings.ToLower(n), ".", " ")))
+				full = append(full, strings.TrimSpace(strings.ReplaceAll(strings.ToLower(prefix+n), ".", " ")))
 			}
 		}
 	}
@@ -338,24 +337,28 @@ func lastRune(s string) rune {
 	return r[len(r)-1]
 }
 
-var formatNames sync.Map // [2]string{locale, skeleton} → [12]string
-
 // formatMonthNames returns the names of the months in locale as a date
-// with a day writes them, by skeleton ("MMMMd" or "MMMd"), which differ
-// from those standing alone in some locales: "ноября", not "ноябрь".
-func formatMonthNames(locale, skeleton string) [12]string {
-	key := [2]string{locale, skeleton}
-	if v, ok := formatNames.Load(key); ok {
-		return v.([12]string)
-	}
+// writes them, by i18n.MonthNames, which differ from those standing alone
+// in some locales: "ноября", not "ноябрь".
+func formatMonthNames(locale string, width Width) [12]string {
 	var names [12]string
-	for i := range names {
-		for _, p := range FormatDateToParts(ISODate{2026, time.Month(i + 1), 15}, locale, FormatOptions{Skeleton: skeleton}) {
-			if p.Type == PartMonth {
-				names[i] = p.Value
+	copy(names[:], i18n.MonthNames(locale, width.i18n(), i18n.FormatContext))
+	return names
+}
+
+// monthPrefix returns the letters a date writes against a month's name,
+// as Hebrew's ב in "25 בנובמבר", or "".
+func monthPrefix(locale string) string {
+	parts := FormatDateToParts(ISODate{2026, time.November, 25}, locale, FormatOptions{Style: Long})
+	for i, p := range parts {
+		if p.Type == PartMonth && i > 0 && parts[i-1].Type == PartLiteral {
+			lit := []rune(parts[i-1].Value)
+			j := len(lit)
+			for j > 0 && unicode.IsLetter(lit[j-1]) && !isIdeograph(lit[j-1]) {
+				j--
 			}
+			return string(lit[j:])
 		}
 	}
-	formatNames.Store(key, names)
-	return names
+	return ""
 }
