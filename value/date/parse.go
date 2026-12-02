@@ -152,6 +152,7 @@ func ParseDate(text, locale string, reference ISODate) (ISODate, bool) {
 	type num struct{ v, digits int }
 	var nums []num
 	dg := digitsOf(locale)
+	var run string
 	for _, t := range tokens(folded) {
 		if kindOf([]rune(t)[0]) != tokenDigits {
 			continue
@@ -161,8 +162,30 @@ func ParseDate(text, locale string, reference ISODate) (ISODate, bool) {
 			return ISODate{}, false
 		}
 		nums = append(nums, num{v, len([]rune(t))})
+		run = t
 	}
 	order := DatePattern(locale).Fields
+	if n := len([]rune(run)); month == 0 && len(nums) == 1 && (n == 6 || n == 8) {
+		// Digits alone, in the locale's order: two each for the month and
+		// the day, and the year's two or four, which lead in any locale
+		// when four digits make a year.
+		r := []rune(run)
+		if n == 8 && order[0] != PartYear {
+			if y, _ := number(string(r[:4]), dg); y > 1231 {
+				order = [3]PartType{PartYear, PartMonth, PartDay}
+			}
+		}
+		nums = nums[:0]
+		for _, f := range order {
+			w := 2
+			if f == PartYear {
+				w = n - 4
+			}
+			v, _ := number(string(r[:w]), dg)
+			nums = append(nums, num{v, w})
+			r = r[w:]
+		}
+	}
 	var y, m, d, yDigits int
 	switch {
 	case month > 0 && len(nums) == 1:
