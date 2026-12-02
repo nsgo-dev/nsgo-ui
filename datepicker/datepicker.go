@@ -390,8 +390,8 @@ func (r *root) text(d date.ISODate) string {
 func (r *root) register() {
 	comp := r.Component()
 	primitive.ExposeAs(comp, "value", r.state, func(v []date.ISODate) any { return calendar.ISOStrings(v) })
-	prev := r.cfg.Mode.String()
-	comp.SetState(func() map[string]any { return map[string]any{"mode": prev} })
+	mode := r.cfg.Mode.String()
+	comp.SetState(func() map[string]any { return map[string]any{"mode": mode} })
 	set := func(v []date.ISODate) (any, error) {
 		if err := primitive.Blocked(comp, r.state, behavior.ReasonImperative); err != nil {
 			return nil, err
