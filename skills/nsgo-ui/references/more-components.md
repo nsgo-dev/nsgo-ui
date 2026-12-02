@@ -70,7 +70,9 @@ func Inputs(cx *core.Scope) core.Node {
 func Compose(cx *core.Scope) core.Node {
 	toRef := new(core.Ref)
 	return form.Root{
-		OnSubmit: func(v form.Values, _ *primitive.Details) { posted = append(posted, v.String("to")+": "+v.String("body")) },
+		OnSubmit: func(v form.Values, _ *primitive.Details) {
+			posted = append(posted, v.String("to")+": "+v.String("body"))
+		},
 		View: core.View{Label: "New message", Style: core.Style{Gap: 8}, Children: []core.Node{
 			label.Root{For: toRef, Text: "To"},
 			input.Group{View: core.View{Class: "data-focused:ring-2 data-invalid:ring-red-500", Style: core.Style{Direction: core.Row}, Children: []core.Node{
