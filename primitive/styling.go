@@ -148,28 +148,41 @@ func ProvideVars(cx *core.Scope, vars Vars) {
 // signals are; nil when none is.
 func Var(cx *core.Scope, name string) func() float64 { return varsKey.Use(cx)[name] }
 
+// Hooks returns v's part hooks, which every base component takes beside
+// its Ref: its ClassFunc, PartStates and focus and key handlers.
+func Hooks(v core.View) base.Hooks {
+	return base.Hooks{ClassFunc: v.ClassFunc, PartStates: v.PartStates, OnFocus: v.OnFocus, OnBlur: v.OnBlur, OnKeyDown: v.OnKeyDown}
+}
+
 // Adopt renders part, a base component's part made from v, the part's
 // view from the app and nsgo-ui, and returns its view with what v sets
 // that part takes no field for: every field of v whose name part's type
-// has is part's to take, and the others are adopted. v's Ref replaces the
-// base view's, a field the base view leaves zero takes v's, ClassFunc
-// joins both classes, PartStates merge, and event handlers set on both
-// run the base view's first, except that a key handler returning true
-// (OnKeyDown) runs v's first and stops there. part must render a
-// core.View, as base's parts do; Adopt panics otherwise.
+// has, its Hooks' (Hooks(v)) included, is part's to take, and a field of
+// v outside them that the base view leaves zero is adopted, such as
+// Focusable, OnMouseEnter or AccessibilityDescription. Event handlers set
+// on both run the base view's first. part must render a core.View, as
+// base's parts do; Adopt panics otherwise.
 //
-// It bridges base parts that take no Ref, PartStates, ClassFunc or focus
-// and key handlers of their own; it goes once they do.
+// It bridges the core.View fields base's parts take no field for; it goes
+// once nsgo-ui's parts need none of them.
 func Adopt(cx *core.Scope, part core.Node, v core.View) core.View {
 	b, ok := part.Render(cx).(core.View)
 	if !ok {
 		panic("primitive.Adopt: the base part did not render a core.View")
 	}
 	skip := map[string]bool{}
-	if t := reflect.TypeOf(part); t.Kind() == reflect.Struct {
+	var names func(t reflect.Type)
+	names = func(t reflect.Type) {
 		for i := range t.NumField() {
-			skip[t.Field(i).Name] = true
+			f := t.Field(i)
+			if f.Anonymous && f.Type.Kind() == reflect.Struct {
+				names(f.Type)
+			}
+			skip[f.Name] = true
 		}
+	}
+	if t := reflect.TypeOf(part); t.Kind() == reflect.Struct {
+		names(t)
 	}
 	if v.Ref != nil && !skip["Ref"] {
 		b.Ref = v.Ref
@@ -244,10 +257,11 @@ func chainFunc(base, mine reflect.Value) reflect.Value {
 }
 
 // Button renders v as a base.Button: the button's role, presses, focus and
-// states are base's, and what base.Button takes no field for (ClassFunc,
-// PartStates, focus and key handlers, ...) is adopted from v.
+// states are base's, v's Ref and Hooks go to it, and what base.Button
+// takes no field for is adopted from v.
 func Button(cx *core.Scope, v core.View) core.View {
 	return Adopt(cx, base.Button{
+		Hooks:   Hooks(v),
 		Invalid: v.Invalid, Ref: v.Ref, LabelledBy: v.LabelledBy,
 		OnPress: v.OnPress, OnLongPress: v.OnLongPress, OnPressDown: v.OnPressDown, OnPressUp: v.OnPressUp,
 		Disabled: v.Disabled, Busy: v.Busy, Selected: v.Selected, Expanded: v.Expanded, Role: v.Role,

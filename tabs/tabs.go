@@ -242,6 +242,7 @@ func (l List) Render(cx *core.Scope) core.Node {
 		c.LabelFunc = r.comp.Label
 	}
 	v := primitive.Adopt(cx, base.Tabs{
+		Ref: c.Ref, Hooks: primitive.Hooks(c),
 		Invalid: c.Invalid, Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc,
 		Children: c.Children, Label: c.Label, LabelFunc: c.LabelFunc, TestID: c.TestID,
 		OnLayout: c.OnLayout, Tooltip: c.Tooltip,
@@ -264,15 +265,14 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 	selected := func() bool { return r.choice.Is(t.Value) }
 	disabled := primitive.Any(r.comp.Disabled, t.View.Disabled)
 	c := t.View
+	// The tab's Ref is the one its Panel is labelled by.
 	v := primitive.Adopt(cx, base.Tab{
+		Ref: r.tabRef(t.Value, c.Ref), Hooks: primitive.Hooks(c),
 		Invalid: c.Invalid, Selected: selected, Disabled: c.Disabled, OnPress: c.OnPress,
 		Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc, Children: c.Children,
 		Label: c.Label, LabelFunc: c.LabelFunc, AccessibilityValue: c.AccessibilityValue,
 		Hint: c.Hint, HintFunc: c.HintFunc, TestID: c.TestID, OnLayout: c.OnLayout, Tooltip: c.Tooltip,
 	}, c)
-	// The tab's Ref is nsgo-ui's, which its Panel is labelled by: base.Tab
-	// takes none.
-	v.Ref = r.tabRef(t.Value, c.Ref)
 	env := cx.Env()
 	v = primitive.Part{
 		Slot:     primitive.Slot("tabs", "tab"),

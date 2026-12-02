@@ -743,7 +743,8 @@ func renderList(cx *core.Scope, vl core.List) core.Node {
 		Count: vl.Count, Key: vl.Key, Row: vl.Row, EstimatedSize: vl.EstimatedSize, Gap: vl.Gap,
 		Header: vl.Header, Footer: vl.Footer, Empty: vl.Empty, OnLoadMore: vl.OnLoadMore, Ref: vl.Ref,
 		ListClass: vl.Class, ListStyle: vl.Style, ListStyleFunc: vl.StyleFunc,
-		Style: core.Style{FlexShrink: 1},
+		Style: core.Style{FlexShrink: core.Shrink(1)},
+		Hooks: base.Hooks{PartStates: primitive.SlotStates(primitive.Slot("listbox", "list"))},
 	}.Render(cx).(core.View)
 	if !ok || len(out.Children) == 0 {
 		panic("listbox: base.List did not render a view around its list")
@@ -758,5 +759,5 @@ func renderList(cx *core.Scope, vl core.List) core.Node {
 	inner = primitive.AdoptList(inner, vl, "Count", "Key", "Row", "EstimatedSize", "Gap", "Header", "Footer",
 		"Empty", "OnLoadMore", "Ref", "Class", "Style", "StyleFunc")
 	out.Children = append([]core.Node{inner}, out.Children[1:]...)
-	return slot(out, "list")
+	return out
 }
