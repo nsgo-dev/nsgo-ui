@@ -73,5 +73,7 @@ func init() {
 		PatternSlider:               {"slider", checkSlider},
 		PatternDateGrid:             {"date-grid", checkDateGrid},
 		PatternMultiThumbSlider:     {"slider-multithumb", checkMultiThumbSlider},
+		PatternSpinButtonSegments:   {"spinbutton-segments", checkSpinButtonSegments},
+		PatternDatePickerDialog:     {"date-picker-dialog", checkDatePickerDialog},
 	}
 }

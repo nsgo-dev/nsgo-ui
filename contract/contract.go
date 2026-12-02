@@ -248,6 +248,20 @@ const (
 	// arrow keys (ForwardKey and BackwardKey, "right" and "left" by
 	// default) move only the focused thumb, and the values stay in order.
 	PatternMultiThumbSlider
+	// PatternSpinButtonSegments verifies a segmented date or time field: a
+	// named RoleGroup (Selector) of segments (Items, in visual order), each
+	// a named RoleSpinButton Tab stop with a finite range. Right and Left
+	// move between them, Up steps the first and Down steps it back,
+	// Backspace empties the last and on the emptied segment moves back,
+	// and typing Text from the first fills every segment, the focus
+	// following to the last.
+	PatternSpinButtonSegments
+	// PatternDatePickerDialog verifies a date picker: pressing its Trigger
+	// (a named RoleButton) opens a named RoleDialog (Content) with the
+	// focus inside, Escape closes it and gives the Trigger back the focus,
+	// Alt+Down in the input (Selector) opens it, and pressing a day (the
+	// first of Items) closes it, writing the date into the input.
+	PatternDatePickerDialog
 )
 
 // String returns the pattern's lower-case name.
