@@ -27,7 +27,10 @@ import (
 //     in Details.Source.
 //   - ReadOnly adds the "readonly" data state; FocusableWhenDisabled keeps a
 //     disabled part a Tab stop.
+//   - Slot adds the "slot" data state (data-slot), as Slot names it.
 type Part struct {
+	// Slot is the part's slot, Slot(component, part).
+	Slot string
 	// Scope is the scope rendering the part. When set, Bind runs the part's
 	// and the caller's press and key handlers under their input source
 	// (TrackInput).
@@ -108,7 +111,7 @@ func (p Part) Bind(v core.View) core.View {
 	v.ShowsExpanded = v.ShowsExpanded || p.ShowsExpanded
 	v.MultiSelectable = v.MultiSelectable || p.MultiSelectable
 	v.NoFocus = v.NoFocus || p.NoFocus
-	v.PartStates = mergeStates(mergeStates(p.PartStates, readOnlyState(p.ReadOnly)), v.PartStates)
+	v.PartStates = mergeStates(mergeStates(mergeStates(SlotStates(p.Slot), p.PartStates), readOnlyState(p.ReadOnly)), v.PartStates)
 	v.Disabled = Any(p.Disabled, v.Disabled)
 	v.Invalid = Any(p.Invalid, v.Invalid)
 	v.AccessibilityElementsHidden = Any(p.Hidden, v.AccessibilityElementsHidden)

@@ -21,7 +21,7 @@ func Editor(cx *core.Scope, dirty func() bool, attempts *[]string) core.Node {
 		popover.Root{Label: "Filters", Modal: behavior.ModalityTrapFocus, Children: []core.Node{
 			popover.Trigger{Shortcut: "mod+f", View: core.View{TestID: "filters", Children: text("Filters")}},
 			popover.Content{Side: behavior.SideEnd, Align: core.AlignStart, SideOffset: 8, CollisionPadding: 8, ArrowPadding: 6,
-				View: core.View{TestID: "filters-panel", Class: "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0",
+				View: core.View{TestID: "filters-panel", Class: "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
 					Children: []core.Node{
 						popover.Arrow{View: core.View{Class: "size-2 bg-white data-clamped:hidden"}},
 						popover.Close{View: core.View{Children: text("Done")}},

@@ -76,7 +76,7 @@ func badge(cx *core.Scope) core.Node {
 		core.Show{When: p.Mounted, Then: func(cx *core.Scope) core.Node {
 			return p.Bind(cx, core.View{
 				TestID: "badge",
-				Class:  "transition-opacity duration-200 data-starting:opacity-0 data-ending:opacity-0",
+				Class:  "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0",
 				Style:  t.control().Merge(core.Style{Background: t.Accent()}),
 				Children: []core.Node{
 					core.Text{Content: "New", Style: ui.TypeCaption.Merge(core.Style{Color: t.OnAccent()})},

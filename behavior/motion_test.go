@@ -25,7 +25,7 @@ func TestPresencePhasesAndComplete(t *testing.T) {
 			OnComplete: func(present bool) { complete = append(complete, present) },
 		})
 		return core.Show{When: p.Mounted, Then: func(cx *core.Scope) core.Node {
-			return p.Bind(cx, core.View{TestID: "box", Class: "transition-opacity duration-200 data-starting:opacity-0 data-ending:opacity-0"})
+			return p.Bind(cx, core.View{TestID: "box", Class: "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0"})
 		}}
 	}, desktopEnv, nsgotest.Offscreen())
 	if app.Exists("id:box") || !p.Settled(false) || !p.Exited() {

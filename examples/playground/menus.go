@@ -36,7 +36,7 @@ func menus(cx *core.Scope) core.Node {
 	chose := func(v string, d *primitive.Details) { last.Set(v + " · " + d.Reason.String()) }
 
 	panel := func(id string, children ...core.Node) core.View {
-		return core.View{TestID: id, Class: "transition-opacity duration-100 data-starting:opacity-0 data-ending:opacity-0",
+		return core.View{TestID: id, Class: "transition-opacity duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0",
 			Style: t.panel().Merge(core.Style{Width: core.Pt(220), Padding: core.All(4), Gap: 0}), Children: children}
 	}
 	sheetPanel := func(id string, children ...core.Node) core.View {

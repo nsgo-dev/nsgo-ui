@@ -170,7 +170,7 @@ func (p *Panel) Ref() *core.Ref { return p.ref }
 // it takes the panel's Height or Width (as the options' Size says) and
 // clips its content until it has opened; it is hidden from layout once it
 // has closed and from assistive technology as soon as it closes, and it
-// shows the motion phase as the "starting" and "ending" data states. Its
+// shows the motion phase as the "starting-style" and "ending-style" data states. Its
 // OnTransitionEnd ends the phases. Bind adopts v.Ref when set.
 func (p *Panel) Bind(cx *core.Scope, v core.View) core.View {
 	if v.Ref != nil {

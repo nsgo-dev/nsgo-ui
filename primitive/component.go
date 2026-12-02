@@ -18,6 +18,9 @@ var ErrCanceled = errors.New("change was canceled")
 type Spec struct {
 	// Kind names the component type for agents ("tabs", "radiogroup", ...).
 	Kind string
+	// Slot is the root part's slot (data-slot), the component's name, as
+	// Slot(name, "") returns it; none when empty.
+	Slot string
 	// Label and LabelFunc name the component; LabelFunc wins when it returns
 	// a non-empty string.
 	Label     string
@@ -160,6 +163,7 @@ func (c *Component) FocusableWhenDisabled() bool { return c.spec.FocusableWhenDi
 // ReadOnly and its field's metadata) into v.
 func (c *Component) Root(v core.View) core.View {
 	p := Part{
+		Slot:                  c.spec.Slot,
 		Ref:                   c.spec.Ref,
 		Role:                  c.spec.Role,
 		Disabled:              c.spec.Disabled,

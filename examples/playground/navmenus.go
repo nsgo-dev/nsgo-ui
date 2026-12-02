@@ -45,7 +45,7 @@ func navMenus(cx *core.Scope) core.Node {
 	menuPanel := func(id string, children ...core.Node) core.View {
 		return core.View{
 			TestID:   id,
-			Class:    "transition-opacity duration-100 data-starting:opacity-0 data-ending:opacity-0",
+			Class:    "transition-opacity duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0",
 			Style:    t.panel().Merge(core.Style{Width: core.Pt(180), Padding: core.All(4), Gap: 0}),
 			Children: children,
 		}
@@ -182,7 +182,7 @@ func navMenus(cx *core.Scope) core.Node {
 				}},
 				navigationmenu.Viewport{View: core.View{
 					TestID: "nav-viewport",
-					Class:  "transition-opacity duration-150 data-starting:opacity-0 data-ending:opacity-0",
+					Class:  "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
 					Style:  t.panel().Merge(core.Style{Padding: core.All(4)}),
 				}},
 			},

@@ -190,8 +190,8 @@ func (it Item) Render(cx *core.Scope) core.Node {
 // inside the Root, which positions it, and it takes the selected segment's
 // rectangle in the Root (Left, Top, Width and Height, which its own style
 // may override), hidden while none is selected. Give it a transition to
-// slide. It shows the "activation-left", "-right", "-up" and "-down" data
-// states, where the selected segment lies from the one selected before,
+// slide. It shows the "activation-direction" data
+// state, where the selected segment lies from the one selected before,
 // and the views inside it read the rectangles through
 // primitive.IndicatorOf.
 type Indicator struct {

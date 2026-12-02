@@ -63,7 +63,7 @@ func sheets(cx *core.Scope) core.Node {
 			drawer.Backdrop{View: core.View{Style: t.backdrop()}},
 			drawer.Content{Side: drawer.SideBottom, View: core.View{
 				TestID: "comments-sheet",
-				Class:  "transition-transform duration-300 data-dragging:duration-0 data-starting:translate-y-full data-ending:translate-y-full",
+				Class:  "transition-transform duration-300 data-dragging:duration-0 data-starting-style:translate-y-full data-ending-style:translate-y-full",
 				Style:  t.panel().Merge(core.Style{Height: core.Pct(90), Padding: core.Edges{Top: 8, Right: 16, Bottom: 16, Left: 16}, Gap: 8}),
 				Children: []core.Node{
 					drawer.Handle{View: core.View{TestID: "comments-handle", Style: core.Style{AlignSelf: core.AlignCenter, Width: core.Pt(48), Height: core.Pt(20), JustifyContent: core.JustifyCenter, AlignItems: core.AlignCenter, FocusVisible: t.focusRing()},

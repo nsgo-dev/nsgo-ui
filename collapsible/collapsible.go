@@ -13,7 +13,7 @@
 //
 // Content is a behavior.Panel: give its View a layout transition and it
 // grows open from zero height and shrinks closed, staying shown until its
-// transition ends, with the "starting" and "ending" data states in those
+// transition ends, with the "starting-style" and "ending-style" data states in those
 // phases; Root.OnOpenChangeComplete runs once it has. PanelOf gives the
 // parts inside Root its Panel, whose Height, Width and Measured size drive
 // an animation of their own. Closing it with the focus inside sends the

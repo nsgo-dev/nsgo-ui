@@ -36,7 +36,7 @@ func Comments(cx *core.Scope, snap *core.Signal[drawer.SnapPoint], rows []core.N
 				drawer.Backdrop{},
 				drawer.Content{Side: drawer.SideBottom, View: core.View{TestID: "sheet",
 					// No transition while a finger drags it.
-					Class: "h-[90%] transition-transform duration-300 data-dragging:duration-0 data-starting:translate-y-full data-ending:translate-y-full",
+					Class: "h-[90%] transition-transform duration-300 data-dragging:duration-0 data-starting-style:translate-y-full data-ending-style:translate-y-full",
 					Children: []core.Node{
 						drawer.Handle{View: core.View{TestID: "handle", Class: "h-6 self-center w-12"}},
 						drawer.Title{View: core.View{Children: text("Comments")}},
