@@ -41,8 +41,8 @@ func TestProgressSlotsAndStates(t *testing.T) {
 	if v := app.Find("id:root"); v.Props.Role != core.RoleProgressBar || v.Props.Label != "Upload" {
 		t.Fatalf("the root, a base.Progress, has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
-	if len(app.Find("id:root").Children) != 2 {
-		t.Fatal("base.Progress's own track is not dropped for the Track part")
+	if got, want := app.Find("id:root").Props.Value, (core.AccessibilityValue{Min: 0, Max: 4, Now: 3, Text: "75%"}); got != want {
+		t.Fatalf("value = %+v, want %+v: base.Progress over Max's range", got, want)
 	}
 	if percent == nil {
 		t.Fatal("the Root provides no progress-value variable")
