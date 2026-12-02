@@ -150,7 +150,7 @@ func (t Thumb) Render(cx *core.Scope) core.Node {
 		if i < len(vals) {
 			return vals[i]
 		}
-		return r.rng.Min
+		return r.rng().Min
 	}
 	position := func() float64 { return r.fraction(value()) * 100 }
 	primitive.ProvideVars(cx, primitive.Vars{"slider-thumb-position": position})
@@ -167,7 +167,8 @@ func (t Thumb) Render(cx *core.Scope) core.Node {
 		v.AccessibilityValue = func() core.AccessibilityValue {
 			vals := r.values()
 			if i >= len(vals) {
-				return core.AccessibilityValue{Min: float32(r.rng.Min), Max: float32(r.rng.Max), Now: float32(r.rng.Min)}
+				rng := r.rng()
+				return core.AccessibilityValue{Min: float32(rng.Min), Max: float32(rng.Max), Now: float32(rng.Min)}
 			}
 			lo, hi := r.limits(vals, i)
 			return core.AccessibilityValue{Min: float32(lo), Max: float32(hi), Now: float32(vals[i]), Text: r.format(vals[i], i)}
