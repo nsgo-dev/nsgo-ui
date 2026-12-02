@@ -49,7 +49,7 @@
 - **选择与直接操作**：选择升级、框选与单元格范围（已完成）；拖放拆分为拖拽、拖拽预览与自动滚动，并补齐排序、树排序与跨列表移动（已完成）；移动、缩放、滑动操作、长按与区域等直接操作（已完成：`Move` 升级与 `MoveItems`、`Resize`、`SwipeActions`、`Hold`、`Repeat` 的触控规则、`Area`、`Spans` 与 `Preview`）。
 - **列表与动效**：列表、虚拟化、贴底滚动、滚轮选择器、行内编辑与树数据（已完成：`Listbox`、`Virtualizer`、`StickToBottom`、`ScrollPicker`、`InlineEdit`、`TreeCollection` 与勾选策略）；面板、出现与消失、速度追踪、弹簧与橡皮筋等动效与手势工具（已完成：`Panel`、`Presence`、`VelocityTracker`、`ProjectDistance`、`SolveSpring`、`RubberBand`、`SectorOf`）。
 - **平台与偏好**：偏好与配色方案、指针类型、键盘遮挡、视口、画布连接与撤销栈（已完成：`Preference`、`ColorScheme`、`PointerKindOf`、`KeyboardInset`、`AvoidKeyboard`、`Viewport`、`Connect` 与 `UndoStack`）。
-- **值工具**：数字与文本（已完成：`value/number` 的区间形状、按键步进、拖动吸附与缓动、对数刻度和按语言格式化与解析，`value/text` 的模糊打分、匹配区间与高亮分段）；颜色与图像（已完成：`value/color` 的 CSS 颜色解析与格式化、十二种色彩空间互转、按 Oklch 色度映射色域、混色与色相插值、WCAG 对比度与 Oklab 距离，`value/image` 的旋转翻转裁剪区域与 PNG / JPEG 输出）；日期的解析、格式化与计算。
+- **值工具**：数字与文本（已完成：`value/number` 的区间形状、按键步进、拖动吸附与缓动、对数刻度和按语言格式化与解析，`value/text` 的模糊打分、匹配区间与高亮分段）；颜色与图像（已完成：`value/color` 的 CSS 颜色解析与格式化、十二种色彩空间互转、按 Oklch 色度映射色域、混色与色相插值、WCAG 对比度与 Oklab 距离，`value/image` 的旋转翻转裁剪区域与 PNG / JPEG 输出）；日期（已完成：`value/date` 的 `ISODate` 与日期运算（月末夹取、闰日）、默认固定 6 周的月历网格、按 locale 的一周第一天、月份与星期名、`FormatDate` / `FormatDateToParts` / `FormatDateRange`、`ParseDate`（参考年与两位年份窗口）与 `DatePattern`、`Today(timeZone)`，以及 12 / 24 小时制的 `TimeOfDay` 格式化与解析）。
 
 ## Phase 5 — v0.5：补齐既有组件
 
