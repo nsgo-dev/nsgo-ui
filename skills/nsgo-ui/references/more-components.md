@@ -169,6 +169,44 @@ func BrandColorPicker(cx *core.Scope) core.Node {
 }
 ```
 
+## Image cropper
+
+`imagecropper.Root` crops, zooms, turns and mirrors a picture. The crop is a `value/image.Region` in pixels of the oriented image (`Crop` / `DefaultCrop`, cancelable `OnCropChange`, `OnCropCommit` once a drag, pinch, key or press ends; Escape during a drag puts it back), fitted to `AspectRatio`, `MinWidth` / `MinHeight` and the image. `ModeBox` (default) moves the `Selection` and resizes it by eight `Handle` positions (`behavior.ResizeN` … `ResizeNW`) over the fitted image, the wheel, a pinch and +/− zooming the view up to `MaxZoom`; `ModeFrame` keeps the `Selection` still in the middle of the `Viewport` (`Padding` around it) and pans and zooms the image under it, as for a profile picture. On the focused `Selection` the arrows move the crop `Step` pixels (Shift and Page Up / Page Down ×10), Home/End to the edges; on a `Handle` the arrows move its edges, Page Up / Page Down grow and shrink it ten Steps, Home/End make the crop smallest or largest; + / − zoom by `ZoomStep`, R and Shift+R turn (`ReasonRotateKey`). `Selection` and `Handle` are sliders (`contract.PatternSlider`) whose value text is `Text` (`CropText`: "Crop 120 by 80 at 10, 20"), announced after key changes. `Zoom{Out}`, `Rotate{CounterClockwise}` and `Flip{Vertical}` (pressed while mirrored) are buttons; `Grid{Lines, Line}` draws thirds. `Shape` (`image.Circle`) shows as `data-circle:` and shapes `Controller.CropImage`; the mode shows as `data-box:` / `data-frame:` and a pointer moving the crop as `data-dragging:`. Without `ImageSize` the size the `Image` loads is used. The `Controller` reads and sets `Crop`, `Zoom`, `Rotate`, `Flip`, `Reset` and writes the image:
+
+```go
+// PhotoCropper crops a photo to a square, round for a profile picture,
+// and saves it as a 256-pixel PNG each time a change ends.
+func PhotoCropper(cx *core.Scope, photo image.Image, saved *[]byte) core.Node {
+	ctl := imagecropper.NewController()
+	var handles []core.Node
+	for _, h := range []behavior.ResizeHandle{behavior.ResizeNW, behavior.ResizeNE, behavior.ResizeSE, behavior.ResizeSW} {
+		handles = append(handles, imagecropper.Handle{Position: h, View: core.View{TestID: "h-" + h.String(),
+			Style: core.Style{Width: core.Pt(12), Height: core.Pt(12), Background: core.RGB(0xffffff)}}})
+	}
+	return imagecropper.Root{
+		ImageSize: photo.Bounds().Size(), AspectRatio: 1, Shape: crop.Circle, MinWidth: 64, MinHeight: 64,
+		Controller: ctl,
+		OnCropCommit: func(_ crop.Region, _ *primitive.Details) {
+			*saved, _ = ctl.CropImage(photo, crop.CropOptions{Width: 256})
+		},
+		View: core.View{Label: "Profile photo", Children: []core.Node{
+			imagecropper.Viewport{View: core.View{Style: core.Style{Width: core.Pt(320), Height: core.Pt(240)}, Children: []core.Node{
+				imagecropper.Image{View: core.Image{Source: core.ImageSource{Pixels: rgba(photo)}}},
+				imagecropper.Selection{View: core.View{TestID: "crop", Class: "data-circle:rounded-full",
+					Style: core.Style{BorderWidth: 1, BorderColor: core.RGB(0xffffff)},
+					Children: append([]core.Node{
+						imagecropper.Grid{Line: core.View{Style: core.Style{Background: core.RGBA(0xffffff, 0.5)}}},
+					}, handles...)}},
+			}}},
+			imagecropper.Zoom{View: core.View{Children: text("+")}},
+			imagecropper.Zoom{Out: true, View: core.View{Children: text("−")}},
+			imagecropper.Rotate{View: core.View{TestID: "rotate", Children: text("Rotate")}},
+			imagecropper.Flip{View: core.View{Children: text("Flip")}},
+		}},
+	}
+}
+```
+
 ## Forms
 
 `form.Root` submits the controls inside it: `form.Submit`, Enter in a single-line input, `Controller.Submit()` or the agent action `submit` validates every control first. Constraints live on the `field.Root`; `Validate` sees every value, and `Errors` adds a server's messages by name. `Values` hold the controls' own Go types, one entry per value, without disabled controls. `field.FieldSet` disables or names a group of fields:
