@@ -32,8 +32,8 @@
 // NoDismissWhileIncomplete Escape, presses outside and swipes do not close
 // it while it has a start alone. Presets pick their Value and close.
 // Clear empties the value and gives the first Input the focus. Content
-// presents as a popover beside the Root's View, or with
-// Presentation as a sheet.
+// presents as a popover beside the Root's View, or with Presentation as a
+// sheet; its children mount as the picker first opens.
 //
 // Changes report behavior.ReasonSubmit for Enter in an Input,
 // behavior.ReasonBlur as it loses the focus, ReasonClearPress for Clear,

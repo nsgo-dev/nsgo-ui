@@ -253,7 +253,8 @@ func (c Clear) Render(cx *core.Scope) core.Node {
 // Content is the popup holding the calendar.Root and the Presets, a
 // RoleDialog named "Choose date" unless View names it. It goes beside the
 // Root's View, or with Presentation along the window's bottom as a sheet.
-// It stays mounted, hidden, while the picker is closed, and shows
+// Its children mount as the picker first opens; then it stays mounted,
+// hidden, while the picker is closed, and shows
 // "open" or "closed", "starting-style" and "ending-style", "side",
 // "align" and "presentation=sheet".
 type Content struct {
@@ -284,6 +285,16 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = "Choose date"
 	}
+	// The calendar and the presets mount as the picker first opens, so a
+	// form of many pickers holds no calendars it has not shown.
+	opened := core.NewSignal(cx, false)
+	cx.Effect(func() {
+		if r.Open() {
+			cx.Untrack(func() { opened.Set(true) })
+		}
+	})
+	kids := v.Children
+	v.Children = []core.Node{core.Show{When: opened.Get, Then: func(*core.Scope) core.Node { return core.Group(kids) }}}
 	v = primitive.Part{Slot: primitive.Slot("datepicker", "content")}.Bind(v)
 	align := c.Align
 	if align == 0 {
