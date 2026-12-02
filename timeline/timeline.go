@@ -23,6 +23,17 @@
 // set, PageDown and PageUp jump by PageSize items (5 by default) and
 // Root.Busy marks the region busy while more items load.
 //
+// Every part shows its slot as data-slot: "timeline", "timeline-item",
+// "timeline-marker", "timeline-connector", "timeline-title", "timeline-time"
+// and "timeline-description". The Root shows "orientation=vertical" or
+// "orientation=horizontal", "feed" and "loading" while Busy; the Connector
+// shows the orientation too. Every part of an Item shows its status as
+// "complete", "current" or "upcoming"; the Item also shows "first", "last",
+// "selected" and "disabled", the Marker "selected" and "disabled", and the
+// Connector "last" and "disabled". The views inside an Item read its
+// position from the variables "timeline-index" and "timeline-count"
+// (primitive.Var).
+//
 // Root registers a "timeline" component with the active agent.Bridge,
 // exposing "orientation", "feed", "busy", "count", "value", its Items, and
 // "setValue", "focusItem", "pageDown" and "pageUp" actions.
@@ -290,6 +301,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	v.Ref = primitive.RefOr(v.Ref)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:                  "timeline",
+		Slot:                  primitive.Slot("timeline", ""),
 		Label:                 v.Label,
 		LabelFunc:             v.LabelFunc,
 		Ref:                   v.Ref,
@@ -398,12 +410,12 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	v = primitive.Part{
 		Role: role,
 		PartStates: func() core.PartStates {
-			data := []string{orient.String()}
+			data := []string{primitive.DataValue(primitive.DataOrientation, orient.String())}
 			if t.Feed {
 				data = append(data, "feed")
 			}
 			if t.Busy != nil && t.Busy() {
-				data = append(data, "busy")
+				data = append(data, primitive.DataLoading)
 			}
 			return core.PartStates{Data: data}
 		},
@@ -529,6 +541,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	})
 
 	v = primitive.Part{
+		Slot:                  primitive.Slot("timeline", "item"),
 		Scope:                 cx,
 		Ref:                   ref,
 		Role:                  core.RoleGroup,
@@ -554,7 +567,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 			return core.PartStates{
 				Selected: selected(),
 				Disabled: disabled(),
-				Data:     data,
+				Data:     itemData(data, selected(), disabled()),
 			}
 		},
 	}.Bind(v)
@@ -567,7 +580,23 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	})
 
 	itemKey.Provide(cx, ictx)
+	primitive.ProvideVars(cx, primitive.Vars{
+		"timeline-index": func() float64 { return float64(ictx.Index()) },
+		"timeline-count": func() float64 { return float64(ictx.Count()) },
+	})
 	return v
+}
+
+// itemData returns data with the "selected" and "disabled" data states an
+// Item's part shows.
+func itemData(data []string, selected, disabled bool) []string {
+	if selected {
+		data = append(data, primitive.DataSelected)
+	}
+	if disabled {
+		data = append(data, primitive.DataDisabled)
+	}
+	return data
 }
 
 // Marker is the dot or icon indicating an Item's status on the timeline
@@ -581,13 +610,14 @@ type Marker struct {
 func (m Marker) Render(cx *core.Scope) core.Node {
 	it := useItem(cx, "Marker")
 	return primitive.Part{
+		Slot:    primitive.Slot("timeline", "marker"),
 		NoFocus: true,
 		Hidden:  func() bool { return true },
 		PartStates: func() core.PartStates {
 			return core.PartStates{
 				Selected: it.selected(),
 				Disabled: it.disabled(),
-				Data:     []string{it.status().String()},
+				Data:     itemData([]string{it.status().String()}, it.selected(), it.disabled()),
 			}
 		},
 	}.Bind(m.View)
@@ -604,16 +634,17 @@ type Connector struct {
 func (c Connector) Render(cx *core.Scope) core.Node {
 	it := useItem(cx, "Connector")
 	return primitive.Part{
+		Slot:    primitive.Slot("timeline", "connector"),
 		NoFocus: true,
 		Hidden:  func() bool { return true },
 		PartStates: func() core.PartStates {
-			data := []string{it.root.orientation.String(), it.status().String()}
+			data := []string{primitive.DataValue(primitive.DataOrientation, it.root.orientation.String()), it.status().String()}
 			if it.Last() {
 				data = append(data, "last")
 			}
 			return core.PartStates{
 				Disabled: it.disabled(),
-				Data:     data,
+				Data:     itemData(data, false, it.disabled()),
 			}
 		},
 	}.Bind(c.View)
@@ -635,6 +666,7 @@ func (t Title) Render(cx *core.Scope) core.Node {
 		it.titleRef = v.Ref
 	}
 	return primitive.Part{
+		Slot: primitive.Slot("timeline", "title"),
 		Role: core.RoleHeader,
 		PartStates: func() core.PartStates {
 			return core.PartStates{Data: []string{it.status().String()}}
@@ -651,9 +683,10 @@ type Time struct {
 func (t Time) Render(cx *core.Scope) core.Node {
 	it := useItem(cx, "Time")
 	return primitive.Part{
+		Slot: primitive.Slot("timeline", "time"),
 		Role: core.RoleText,
 		PartStates: func() core.PartStates {
-			return core.PartStates{Data: []string{"time", it.status().String()}}
+			return core.PartStates{Data: []string{it.status().String()}}
 		},
 	}.Bind(t.View)
 }
@@ -667,9 +700,10 @@ type Description struct {
 func (d Description) Render(cx *core.Scope) core.Node {
 	it := useItem(cx, "Description")
 	return primitive.Part{
+		Slot: primitive.Slot("timeline", "description"),
 		Role: core.RoleText,
 		PartStates: func() core.PartStates {
-			return core.PartStates{Data: []string{"description", it.status().String()}}
+			return core.PartStates{Data: []string{it.status().String()}}
 		},
 	}.Bind(d.View)
 }

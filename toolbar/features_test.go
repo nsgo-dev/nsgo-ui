@@ -171,7 +171,7 @@ func TestToolbarVerticalFocusableWhenDisabled(t *testing.T) {
 		return toolbar.Root{Orientation: primitive.Vertical, FocusableWhenDisabled: true, View: core.View{Label: "Tools", Children: []core.Node{
 			toolbar.Item{View: button("copy", "Copy")},
 			toolbar.Item{View: off},
-			toolbar.Separator{View: core.View{TestID: "sep", Class: "data-horizontal:opacity-50", Style: core.Style{Height: core.Pt(1)}}},
+			toolbar.Separator{View: core.View{TestID: "sep", Class: "[&[data-orientation=horizontal]]:opacity-50", Style: core.Style{Height: core.Pt(1)}}},
 			toolbar.Input{View: core.Input{TestID: "note", Label: "Note"}},
 			numberinput.Root{Value: size.Get, OnValueChange: func(v float64, _ *primitive.Details) { size.Set(v) }, View: core.View{Label: "Zoom", Children: []core.Node{
 				toolbar.Input{Steps: true, View: core.Input{TestID: "zoom"}, As: func(in core.Input) core.Node { return numberinput.Input{View: in} }},

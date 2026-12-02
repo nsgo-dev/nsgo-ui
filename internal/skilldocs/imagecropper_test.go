@@ -33,7 +33,7 @@ func PhotoCropper(cx *core.Scope, photo image.Image, saved *[]byte) core.Node {
 		View: core.View{Label: "Profile photo", Children: []core.Node{
 			imagecropper.Viewport{View: core.View{Style: core.Style{Width: core.Pt(320), Height: core.Pt(240)}, Children: []core.Node{
 				imagecropper.Image{View: core.Image{Source: core.ImageSource{Pixels: rgba(photo)}}},
-				imagecropper.Selection{View: core.View{TestID: "crop", Class: "data-circle:rounded-full",
+				imagecropper.Selection{View: core.View{TestID: "crop", Class: "[&[data-shape=circle]]:rounded-full",
 					Style: core.Style{BorderWidth: 1, BorderColor: core.RGB(0xffffff)},
 					Children: append([]core.Node{
 						imagecropper.Grid{Line: core.View{Style: core.Style{Background: core.RGBA(0xffffff, 0.5)}}},

@@ -144,8 +144,9 @@ func (f *FieldContext) SetFocused(focused bool) {
 }
 
 // PartStates returns the styling states of the field's parts: Disabled,
-// Invalid and Focused, and the data states "valid", "filled", "required"
-// and "readonly".
+// Invalid and Focused, both as those flags and as the data states
+// "disabled", "invalid" and "focused", and the data states "valid",
+// "filled", "required" and "readonly".
 func (f *FieldContext) PartStates() core.PartStates {
 	if f == nil {
 		return core.PartStates{}
@@ -154,7 +155,10 @@ func (f *FieldContext) PartStates() core.PartStates {
 	for _, s := range []struct {
 		on   bool
 		name string
-	}{{f.IsValid(), "valid"}, {f.IsFilled(), "filled"}, {f.IsRequired(), "required"}, {f.IsReadOnly(), "readonly"}} {
+	}{
+		{ps.Disabled, DataDisabled}, {ps.Invalid, DataInvalid}, {f.IsValid(), DataValid}, {ps.Focused, DataFocused},
+		{f.IsFilled(), DataFilled}, {f.IsRequired(), DataRequired}, {f.IsReadOnly(), DataReadOnly},
+	} {
 		if s.on {
 			ps.Data = append(ps.Data, s.name)
 		}

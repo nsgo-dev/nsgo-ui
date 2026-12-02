@@ -33,6 +33,9 @@
 // reporting a change only for values that differ, and hides validity until
 // the next submit.
 //
+// The parts show their slot as data-slot: "form", "form-submit" and
+// "form-reset"; Submit and ResetButton are base.Buttons.
+//
 // Root registers a "form" component agents act on with "submit", "reset"
 // and "validate"; its controls report "invalid" with their "validity" keys
 // once they show it.
@@ -151,6 +154,7 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	v.Ref = primitive.RefOr(v.Ref)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "form",
+		Slot:      primitive.Slot("form", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -246,7 +250,7 @@ type Submit struct {
 // Render implements core.Node.
 func (s Submit) Render(cx *core.Scope) core.Node {
 	f := use(cx, "Submit")
-	return button(cx, s.View, func() { f.Submit() })
+	return button(cx, s.View, "submit", func() { f.Submit() })
 }
 
 // ResetButton is a button resetting the form for behavior.ReasonReset.
@@ -258,9 +262,15 @@ type ResetButton struct {
 // Render implements core.Node.
 func (b ResetButton) Render(cx *core.Scope) core.Node {
 	f := use(cx, "ResetButton")
-	return button(cx, b.View, func() { f.Reset() })
+	return button(cx, b.View, "reset", func() { f.Reset() })
 }
 
-func button(cx *core.Scope, v core.View, run func()) core.Node {
-	return primitive.Part{Scope: cx, Role: core.RoleButton, OnPress: func(core.PressEvent) { run() }}.Bind(v)
+// button renders v, the form's part, as a base.Button running run when
+// pressed.
+func button(cx *core.Scope, v core.View, part string, run func()) core.Node {
+	return primitive.Part{
+		Slot:    primitive.Slot("form", part),
+		Scope:   cx,
+		OnPress: func(core.PressEvent) { run() },
+	}.Bind(primitive.Button(cx, v))
 }
