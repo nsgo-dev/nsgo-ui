@@ -35,9 +35,10 @@
 // zoom from 1 (the image covering the frame) to MaxZoom.
 //
 // On the focused Selection the arrows move the crop Step pixels (ten with
-// Shift), Home and End move it to the left and right edges; on a focused
-// Handle the arrows move its edges, Home and End make the crop as small
-// and as large as it can be. On both + and − zoom by ZoomStep and R turns
+// Shift), Page Up and Page Down ten Steps right and left, Home and End to
+// the left and right edges; on a focused Handle the arrows move its edges,
+// Page Up and Page Down grow and shrink the crop ten Steps, Home and End
+// make it as small and as large as it can be. On both + and − zoom by ZoomStep and R turns
 // the image clockwise (Shift+R counterclockwise). Escape during a drag
 // puts the crop back. The Selection and the Handles are sliders (a
 // Handle's value is the width, or the height for N and S, the
