@@ -49,6 +49,12 @@
 // empties it; inside a field.Root the Trigger takes the field's label,
 // description and states.
 //
+// Every part shows its slot as data-slot: "file-input", then
+// "file-input-trigger", "file-input-dropzone", "file-input-list"
+// (with "orientation=vertical" or "orientation=horizontal"),
+// "file-input-item" (with "selected" and "disabled") and
+// "file-input-item-remove". The Trigger and ItemRemove are base.Buttons.
+//
 // Agents read "value", the files' relative paths, and the files as Items,
 // and act with "remove" (one path or several) and "clear". They cannot add
 // files: only a person chooses what leaves their disk.
@@ -194,6 +200,7 @@ func use(cx *core.Scope, part string) *root {
 func (t Root) Render(cx *core.Scope) core.Node {
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "fileinput",
+		Slot:      primitive.Slot("file-input", ""),
 		Label:     t.View.Label,
 		LabelFunc: t.View.LabelFunc,
 		Ref:       primitive.RefOr(t.View.Ref),
@@ -247,7 +254,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 func (r *root) states(dragging bool) core.PartStates {
 	var st core.PartStates
 	if dragging {
-		st.Data = append(st.Data, "dragging")
+		st.Data = append(st.Data, primitive.DataDragging)
 		if r.full() || r.comp.ReadOnly() {
 			st.Data = append(st.Data, "reject")
 		} else {
@@ -258,10 +265,10 @@ func (r *root) states(dragging bool) core.PartStates {
 		st.Data = append(st.Data, "rejected")
 	}
 	if r.loading.Get() > 0 {
-		st.Data = append(st.Data, "loading")
+		st.Data = append(st.Data, primitive.DataLoading)
 	}
 	if len(r.state.Get()) == 0 {
-		st.Data = append(st.Data, "empty")
+		st.Data = append(st.Data, primitive.DataEmpty)
 	}
 	return st
 }

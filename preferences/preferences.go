@@ -20,6 +20,14 @@
 // Dark signals, whole-app Apply (Scope.SetAppearance) or subtree-scoped
 // ApplySubtree (Scope.SetSubtreeAppearance), and a ColorSchemeToggle button.
 //
+// Every part shows its slot as data-slot: "preference" and
+// "preference-reset", "color-scheme", "color-scheme-toggle" and
+// "color-scheme-reset". Preference and ColorScheme show "stored" while a
+// choice is stored; ColorScheme and its toggle show the resolved appearance
+// as "appearance=light" or "appearance=dark" and the choice as
+// "scheme=system", "scheme=light" or "scheme=dark", the toggle "pressed"
+// while dark; Reset shows "default" while the value is the default.
+//
 // Preference registers a "preference" component and ColorScheme registers a
 // "colorscheme" component with the active agent.Bridge, exposing their value,
 // stored status, allowed items and "setValue" / "reset" actions.
@@ -248,6 +256,7 @@ func (p Preference[T]) Render(cx *core.Scope) core.Node {
 	disabled := primitive.Any(p.Disabled, v.Disabled)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "preference",
+		Slot:      primitive.Slot("preference", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -611,6 +620,7 @@ func (c ColorScheme) Render(cx *core.Scope) core.Node {
 	disabled := primitive.Any(c.Disabled, v.Disabled)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "colorscheme",
+		Slot:      primitive.Slot("color-scheme", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -713,7 +723,7 @@ func (c ColorScheme) Render(cx *core.Scope) core.Node {
 	v = comp.Root(v)
 	return primitive.Part{
 		PartStates: func() core.PartStates {
-			data := []string{string(ctx.Resolved()), "scheme-" + string(ctx.Get())}
+			data := schemeData(ctx)
 			if ctx.Stored() {
 				data = append(data, "stored")
 			}
@@ -738,11 +748,15 @@ func (t ColorSchemeToggle) Render(cx *core.Scope) core.Node {
 		v.Label = "Toggle color scheme"
 	}
 	return primitive.Part{
+		Slot:    primitive.Slot("color-scheme", "toggle"),
 		Scope:   cx,
-		Role:    core.RoleButton,
 		Pressed: cs.Dark,
 		PartStates: func() core.PartStates {
-			return core.PartStates{Data: []string{string(cs.Resolved()), "scheme-" + string(cs.Get())}}
+			data := schemeData(cs)
+			if cs.Dark() {
+				data = append(data, primitive.DataPressed)
+			}
+			return core.PartStates{Data: data}
 		},
 		OnPress: func(core.PressEvent) {
 			if t.IncludeSystem {
@@ -762,7 +776,16 @@ func (t ColorSchemeToggle) Render(cx *core.Scope) core.Node {
 				cs.Set(ColorSchemeDark, behavior.ReasonTriggerPress)
 			}
 		},
-	}.Bind(v)
+	}.Bind(primitive.Button(cx, v))
+}
+
+// schemeData returns the data states of a color scheme's parts: its
+// resolved appearance and its choice.
+func schemeData(cs ColorSchemeState) []string {
+	return []string{
+		primitive.DataValue("appearance", string(cs.Resolved())),
+		primitive.DataValue("scheme", string(cs.Get())),
+	}
 }
 
 // Reset is a button inside Preference or ColorScheme that restores its
@@ -781,9 +804,13 @@ func (r Reset) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = "Reset preference"
 	}
+	component := "preference"
+	if _, ok := target.(*schemeCtx); ok {
+		component = "color-scheme"
+	}
 	return primitive.Part{
+		Slot:    primitive.Slot(component, "reset"),
 		Scope:   cx,
-		Role:    core.RoleButton,
 		OnPress: func(core.PressEvent) { target.Reset() },
 		PartStates: func() core.PartStates {
 			if target.IsDefault() {
@@ -791,7 +818,7 @@ func (r Reset) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{}
 		},
-	}.Bind(v)
+	}.Bind(primitive.Button(cx, v))
 }
 
 // ColorSchemeController exposes a ColorScheme to code outside its tree.

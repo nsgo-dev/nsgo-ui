@@ -63,7 +63,10 @@ func (p Viewport) Render(cx *core.Scope) core.Node {
 		}
 		wheel(ev)
 	}
-	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(v)
+	return primitive.Part{
+		Slot:       primitive.Slot("image-cropper", "viewport"),
+		PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} },
+	}.Bind(v)
 }
 
 // Image is the picture, placed, turned and mirrored as the crop says. It
@@ -118,6 +121,7 @@ func (p Image) Render(cx *core.Scope) core.Node {
 		}
 		return s
 	}
+	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("image-cropper", "image")), v.PartStates)
 	return v
 }
 
@@ -164,11 +168,12 @@ func (p Selection) Render(cx *core.Scope) core.Node {
 		}
 	}
 	v = primitive.Part{
+		Slot:     primitive.Slot("image-cropper", "selection"),
 		Role:     core.RoleAdjustable,
 		Label:    "Crop",
 		Disabled: r.disabled,
 		PartStates: func() core.PartStates {
-			return core.PartStates{Data: r.data()}
+			return core.PartStates{Data: r.partData()}
 		},
 	}.Bind(v)
 	if r.rs != nil {
@@ -256,6 +261,7 @@ func (p Grid) Render(cx *core.Scope) core.Node {
 		at := core.Pct(float32(i) * 100 / float32(n+1))
 		for _, vertical := range []bool{true, false} {
 			line := p.Line
+			line.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("image-cropper", "grid-line")), line.PartStates)
 			line.StyleFunc = mergeStyle(line, func(s core.Style) core.Style {
 				s.Position = core.Absolute
 				if vertical {
@@ -277,7 +283,10 @@ func (p Grid) Render(cx *core.Scope) core.Node {
 		}
 	}
 	v.Children = children
-	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(v)
+	return primitive.Part{
+		Slot:       primitive.Slot("image-cropper", "grid"),
+		PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} },
+	}.Bind(v)
 }
 
 // Handle is a handle on an edge or a corner of the Selection that resizes
@@ -384,11 +393,12 @@ func (p Handle) Render(cx *core.Scope) core.Node {
 		}
 	}
 	v = primitive.Part{
+		Slot:     primitive.Slot("image-cropper", "handle"),
 		Role:     core.RoleAdjustable,
 		Label:    "Resize " + name,
 		Disabled: r.disabled,
 		PartStates: func() core.PartStates {
-			return core.PartStates{Data: append(r.data(), h.String())}
+			return core.PartStates{Data: append(r.partData(), primitive.DataValue("position", h.String()))}
 		},
 	}.Bind(v)
 	v = r.rs.Bind(v, 0, h)
@@ -430,21 +440,42 @@ func (r *rootCtx) handleKey(h behavior.ResizeHandle, ev core.KeyEvent) bool {
 	return true
 }
 
-// button binds v as one of the cropper's buttons, labeled label unless v
-// says otherwise, pressing it running fn.
-func (r *rootCtx) button(cx *core.Scope, v core.View, label string, disabled func() bool, pressed func() bool, fn func()) core.View {
+// partData returns the data states of the Selection and the Handles: the
+// Root's, and "disabled" while the cropper is.
+func (r *rootCtx) partData() []string {
+	data := r.data()
+	if r.disabled() {
+		data = append(data, primitive.DataDisabled)
+	}
+	return data
+}
+
+// button renders v as the cropper's part, a base.Button labeled label
+// unless v says otherwise, pressing it running fn.
+func (r *rootCtx) button(cx *core.Scope, v core.View, part, label string, disabled func() bool, pressed func() bool, fn func()) core.View {
+	off := primitive.Any(r.disabled, disabled)
 	return primitive.Part{
+		Slot:     primitive.Slot("image-cropper", part),
 		Scope:    cx,
-		Role:     core.RoleButton,
 		Label:    label,
-		Disabled: primitive.Any(r.disabled, disabled),
+		Disabled: off,
 		Pressed:  pressed,
+		PartStates: func() core.PartStates {
+			var data []string
+			if off() {
+				data = append(data, primitive.DataDisabled)
+			}
+			if pressed != nil && pressed() {
+				data = append(data, primitive.DataPressed)
+			}
+			return core.PartStates{Data: data}
+		},
 		OnPress: func(core.PressEvent) {
 			if !core.Untracked(cx, r.disabled) && (disabled == nil || !core.Untracked(cx, disabled)) {
 				fn()
 			}
 		},
-	}.Bind(v)
+	}.Bind(primitive.Button(cx, v))
 }
 
 // Zoom is a button zooming in by Root.ZoomStep, or out with Out, labeled
@@ -464,7 +495,7 @@ func (p Zoom) Render(cx *core.Scope) core.Node {
 		label, factor = "Zoom out", 1/factor
 		limit = func() bool { return r.zoom() <= 1+eps }
 	}
-	return r.button(cx, p.View, label, limit, nil, func() { r.zoomKey(factor, behavior.ReasonTriggerPress) })
+	return r.button(cx, p.View, "zoom", label, limit, nil, func() { r.zoomKey(factor, behavior.ReasonTriggerPress) })
 }
 
 // Rotate is a button turning the image a quarter turn clockwise, or
@@ -482,7 +513,7 @@ func (p Rotate) Render(cx *core.Scope) core.Node {
 	if p.CounterClockwise {
 		label, t = "Rotate left", -1
 	}
-	return r.button(cx, p.View, label, nil, nil, func() {
+	return r.button(cx, p.View, "rotate", label, nil, nil, func() {
 		r.rotate(t, behavior.ReasonTriggerPress)
 		r.announce(r.peek())
 	})
@@ -506,7 +537,7 @@ func (p Flip) Render(cx *core.Scope) core.Node {
 		label = "Flip vertically"
 		pressed = func() bool { return r.crop().FlipY }
 	}
-	return r.button(cx, p.View, label, nil, pressed, func() {
+	return r.button(cx, p.View, "flip", label, nil, pressed, func() {
 		r.flip(!p.Vertical, behavior.ReasonTriggerPress)
 		r.announce(r.peek())
 	})

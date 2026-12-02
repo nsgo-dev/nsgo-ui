@@ -84,7 +84,7 @@ func croppers(cx *core.Scope) core.Node {
 	selection := func(id string, extra ...core.Node) core.Node {
 		return imagecropper.Selection{View: core.View{TestID: id,
 			Style: core.Style{BorderWidth: 1, BorderColor: core.RGB(0xffffff), FocusVisible: &core.Style{BorderColor: t.Accent(), BorderWidth: 2}},
-			Class: "data-circle:rounded-full",
+			Class: "[&[data-shape=circle]]:rounded-full",
 			Children: append([]core.Node{
 				imagecropper.Grid{Line: line},
 			}, extra...)}}

@@ -106,6 +106,13 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | 无 | `selected` / `disabled` | 选项及其内部部件（listbox、combobox 等共用的 `internal/pick`） |
 | `horizontal` / `vertical` | `orientation=horizontal` / `=vertical` | scrollarea 的 `Scrollbar` 与 `Thumb`，resizable、carousel 的全部部件 |
 | 无 | `selected`、`disabled`、`current`、`swiping` | carousel 的 `Item` 与 `Indicator`，pagination、carousel、resizable 的按钮与手柄，pagination 的 `Page`，toast 的 `Toast` |
+| `horizontal` / `vertical` | `orientation=horizontal` / `=vertical` | separator（含 toolbar 的 `Separator`），timeline 的 `Root` 与 `Connector`；fileinput 的 `List` 新增 |
+| `busy` | `loading` | timeline 的 `Root` |
+| `time`、`description` | 无（由 `data-slot` 的 `timeline-time`、`timeline-description` 代替） | timeline 的 `Time`、`Description` |
+| `light` / `dark`、`scheme-system` 等 | `appearance=light` / `=dark`、`scheme=system` / `=light` / `=dark` | preferences 的 `ColorScheme` 与 `ColorSchemeToggle` |
+| `box` / `frame`、`rectangle` / `circle`、`n` … `sw` | `mode=box` / `=frame`、`shape=rectangle` / `=circle`、`position=n` … `=sw` | imagecropper 的 `Root`、`Viewport`、`Selection`、`Grid` 与 `Handle` |
+| 无 | `disabled`、`invalid`、`focused` | field 的全部部件（与 `PartStates` 的同名标志并存），`FieldSet` 与 `Legend` 的 `disabled` |
+| 无 | `selected`、`disabled`、`pressed`、`focused`、`invalid` | timeline 的 `Item`、`Marker`、`Connector`，fileinput 的 `Item` 与粘贴 `Dropzone`，tokeninput 的 `Token`，imagecropper 的 `Selection`、`Handle` 与按钮，preferences 的 `ColorSchemeToggle` |
 
 数值变量表（✓ 为已提供，其余在全量迁移时按此命名补齐）：
 
@@ -124,6 +131,8 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `drawer-swipe-movement-x` / `-y`、`drawer-height` | 抽屉滑动距离与高度 | drawer |
 | `scroll-area-corner-width` / `-height`、`scroll-area-thumb-width` / `-height` | 滚动条角落与拇指尺寸 | ✓ `scrollarea.Root`（角落）、`scrollarea.Scrollbar`（拇指） |
 | `resizable-panel-size` | 面板尺寸，百分数 | ✓ `resizable.Panel` |
+| `timeline-index` / `timeline-count` | 条目的序号（从 0 起）与条目总数 | ✓ `timeline.Item` |
+| `image-cropper-aspect-ratio` / `image-cropper-zoom` | 裁剪的宽高比（自由裁剪为 0）与相对适配尺寸的缩放 | ✓ `imagecropper.Root` |
 | `navigation-menu-viewport-width` / `-height` | 共享视口尺寸 | navigationmenu（现由 `ViewportOf` 给出） |
 
 ### 渲染 base 的部件
@@ -153,6 +162,10 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `toast` | `Toast` 是 `base/toast` 的 `Toast`（`SwipeOnRoot`、`NoAnnounce`），按钮是 `base.Button` | `Toaster`、`Manager`、滑动（`behavior.Swipe`） | `base` 的滑动位移只在原生动画值里，读不成 `toast-swipe-movement-*` 变量；`Manager` 的计时器按原因暂停 |
 
 这一组的 Go API 没有破坏；行为上的变化是：上表 `orientation` 的改名，progress 与 meter 的根视图成为 `base.Progress`（`Accessible`，子孙合并为一个无障碍元素），pagination 的根视图默认横向排列（`base.Pagination` 的 `Direction: Row`，应用的 `Style` 仍可覆盖），avatar 的 `Image` 叠在头像上（绝对定位铺满），`Fallback` 默认与头像同大，换图时保留的旧图不再有 `-previous` 结尾的 `TestID`，scrollarea 按压轨道总带动画（除非系统减少动态效果），拇指的位置在 `base` 外层视图的平移上。
+
+暂留在 `core` 上的组件（field、form、preferences、separator、timeline、fileinput、imagecropper、tokeninput）不渲染 `base` 的组件，只补齐样式约定：每个部件输出 `data-slot`（field 的 `FieldSet` 是 `fieldset`，preferences 的 `Reset` 按所在组件是 `preference-reset` 或 `color-scheme-reset`），状态名改用上表，数值变量见变量表；本来就是按钮的部件（form 的 `Submit` / `ResetButton`，preferences 的 `ColorSchemeToggle` / `Reset`，fileinput 的 `Trigger` / `ItemRemove`，imagecropper 的 `Zoom` / `Rotate` / `Flip`，tokeninput 的 `Remove`）由 `primitive.Button` 渲染成 `base.Button`。`tokeninput.Input` 与其他组件的输入框一样是 `core.Input`，没有部件状态，不输出 `data-slot`。tokeninput 等 `base` 有了 `TagInput` 之后再迁移。
+
+这一组的 Go API 没有破坏；行为上的变化是上表的状态改名与新增状态，以及按钮部件的视图成为 `base.Button`。
 
 ### 组件调研
 
@@ -190,7 +203,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `numberinput` | `NumberInput` | 解析、步进、范围、拖动调值（`Scrub`）、按住连发 | `form`、本地化格式（`value/number`） | 递增与递减按钮的部件化 | wrap |
 | `otpinput` | `OtpInput` | 单个原生输入、自动填充、分组 | `form`、遮罩切换 | 无 | wrap |
 | `passwordinput` | `Input` | 原生安全输入 | 显示切换、大写锁定提示、强度 | 显示切换与大写锁定 | compose（`Input` + `Toggle`）+ upstream |
-| `tokeninput` | 无（`ui.TagInput` 只在 `ui`） | — | 令牌编辑、粘贴拆分、建议 | 整个组件 | upstream（提议把 `TagInput` 下沉到 `base`） |
+| `tokeninput` | 无（`ui.TagInput` 只在 `ui`） | — | 令牌编辑、粘贴拆分、建议 | 整个组件 | upstream（提议把 `TagInput` 下沉到 `base`；`base` 有了 `TagInput` 之后再迁移，此前只补样式约定） |
 | `fileinput` | 无 | — | 系统选择器、拖放、粘贴、校验、列表 | 整个组件 | core（暂留）：依赖平台文件 API，先在 nsgo-ui 稳定形态 |
 | `colorpicker` | `ColorPicker` 及 `ColorArea`、`ColorSlider`、`ColorField`、`ColorSwatch`、`ColorEyeDropper` 等 | 颜色模型、各部件、吸管 | `value/color` 的色域与格式、Agent | 色域映射等由 `value/color` 提供的能力 | wrap + upstream |
 | `imagecropper` | 无 | — | 裁剪、缩放、旋转、翻转与输出 | 整个组件 | core（暂留）：依赖 `value/image` 的裁剪数学，`base` 没有对应组件 |

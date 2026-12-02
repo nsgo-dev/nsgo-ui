@@ -50,9 +50,18 @@
 // agent.Bridge exposing the "crop", "zoom", "mode", "shape" and
 // "aspectRatio", and the "setCrop" (x, y, width, height), "setZoom",
 // "rotate" (quarter turns, 1 by default), "flip" ("horizontal" or
-// "vertical") and "reset" actions. Root, Selection and Handles show the
-// mode and the shape as data states, and "dragging" while a pointer moves
-// the crop.
+// "vertical") and "reset" actions.
+//
+// Every part shows its slot as data-slot: "image-cropper", then
+// "image-cropper-viewport", "-image", "-selection", "-grid" (its lines
+// "-grid-line"), "-handle", "-zoom", "-rotate" and "-flip". Root, Viewport,
+// Selection, Grid and Handles show the mode as "mode=box" or "mode=frame",
+// the shape as "shape=rectangle" or "shape=circle", and "dragging" while a
+// pointer moves the crop; a Handle shows its position as "position=n" …
+// "position=sw", the Selection and the Handles "disabled", the buttons
+// "disabled" and a Flip "pressed" while mirrored. The views inside the
+// Root read the variables "image-cropper-aspect-ratio" (AspectRatio, 0 for
+// a free crop) and "image-cropper-zoom" (primitive.Var).
 package imagecropper
 
 import (
@@ -534,9 +543,9 @@ func (r *rootCtx) key(ev core.KeyEvent) bool {
 }
 
 func (r *rootCtx) data() []string {
-	out := []string{r.g.Mode.String(), shapeName(r.g.Shape)}
+	out := []string{primitive.DataValue("mode", r.g.Mode.String()), primitive.DataValue("shape", shapeName(r.g.Shape))}
 	if r.dragging.Get() {
-		out = append(out, "dragging")
+		out = append(out, primitive.DataDragging)
 	}
 	return out
 }
@@ -560,6 +569,7 @@ func (g Root) Render(cx *core.Scope) core.Node {
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "imagecropper",
+		Slot:      primitive.Slot("image-cropper", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -600,6 +610,10 @@ func (g Root) Render(cx *core.Scope) core.Node {
 	}
 
 	rootKey.Provide(cx, r)
+	primitive.ProvideVars(cx, primitive.Vars{
+		"image-cropper-aspect-ratio": func() float64 { return g.AspectRatio },
+		"image-cropper-zoom":         r.zoom,
+	})
 	v = r.comp.Root(v)
 	children := slices.Clone(v.Children)
 	if r.rs != nil {

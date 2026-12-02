@@ -4,8 +4,10 @@
 //	separator.Root{View: core.View{Style: ...}}
 //	separator.Root{Orientation: primitive.Vertical, Decorative: true, View: ...}
 //
-// A Root never takes focus and shows its orientation as the "horizontal" or
-// "vertical" data state, so data-vertical: classes can style it. A Decorative
+// A Root never takes focus, shows its slot as data-slot "separator" and its
+// orientation as the data state "orientation=horizontal" or
+// "orientation=vertical", which [&[data-orientation=vertical]]: classes
+// style. A Decorative
 // separator only draws a line: it and its subtree are hidden from assistive
 // technology. Separators do not register an agent component, so agents never
 // see them.
@@ -30,10 +32,11 @@ type Root struct {
 
 // Render implements core.Node.
 func (s Root) Render(*core.Scope) core.Node {
-	orientation := s.Orientation.String()
+	data := []string{primitive.DataValue(primitive.DataOrientation, s.Orientation.String())}
 	p := primitive.Part{
+		Slot:       primitive.Slot("separator", ""),
 		NoFocus:    true,
-		PartStates: func() core.PartStates { return core.PartStates{Data: []string{orientation}} },
+		PartStates: func() core.PartStates { return core.PartStates{Data: data} },
 	}
 	v := s.View
 	if s.Decorative {
