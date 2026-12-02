@@ -18,6 +18,14 @@
 // StateOf gives parts inside Root reactive signals for Value, Max, Fraction,
 // Status (Indeterminate, Progressing or Complete) and ValueText.
 //
+// Root renders base.Progress, which gives it its role, label and hooks;
+// base.Progress's own track and indicator give way to the Track and
+// Indicator parts, placed by the app. Every part shows its slot
+// ("progress", "progress-label", "progress-track", "progress-indicator")
+// and the status ("indeterminate", "progressing" or "complete") as data
+// states; inside the Root, primitive.Var reads the "progress-value"
+// variable, the percent done (0 while indeterminate).
+//
 // Root registers a read-only "progress" component with the active
 // agent.Bridge exposing "value" (raw value, or nil while indeterminate),
 // "max", "fraction" (clamped 0..1, or nil while indeterminate), "valueText",
@@ -84,6 +92,13 @@ func (r *rootCtx) Fraction() float64 {
 		return math.NaN()
 	}
 	return r.rng.Fraction(v)
+}
+
+// fraction returns the clamped share done and whether the bar is
+// determinate.
+func (r *rootCtx) fraction() (float64, bool) {
+	value := r.value()
+	return r.rng.Fraction(value), !math.IsNaN(value)
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/progress.Root", nil)
@@ -179,6 +194,7 @@ func (p Root) Render(cx *core.Scope) core.Node {
 			}
 			return ""
 		},
+		Slot: primitive.Slot("progress", ""),
 		Ref:  v.Ref,
 		Role: core.RoleProgressBar,
 	})
@@ -199,8 +215,12 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		return state
 	})
 	rootKey.Provide(cx, r)
+	own := v.AccessibilityValue
+	v = gauge.Root(cx, v, "progress-value", r.fraction)
 	v = comp.Root(v)
-	if v.AccessibilityValue == nil {
+	// The range is Max's, which base.Progress, in percent, does not take.
+	v.AccessibilityValue = own
+	if own == nil {
 		v.AccessibilityValue = func() core.AccessibilityValue {
 			return gauge.Value(r.rng, r.value(), r.valueText())
 		}
@@ -225,7 +245,7 @@ func (l Label) Render(cx *core.Scope) core.Node {
 		r.labelRef = v.Ref
 	}
 	r.labelText = gauge.LabelText(v)
-	return gauge.Label(v, r.labelRef, r.states)
+	return gauge.Label(v, primitive.Slot("progress", "label"), r.labelRef, r.states)
 }
 
 // Track is the progress bar's background track holding the Indicator. It
@@ -237,7 +257,7 @@ type Track struct {
 // Render implements core.Node.
 func (t Track) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Track")
-	return gauge.Track(t.View, r.states)
+	return gauge.Track(t.View, primitive.Slot("progress", "track"), r.states)
 }
 
 // Indicator is the filled share of the bar: its View's width is set to the
@@ -250,10 +270,7 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(i.View, func() (float64, bool) {
-		value := r.value()
-		return r.rng.Fraction(value), !math.IsNaN(value)
-	}, r.states)
+	return gauge.Fill(i.View, primitive.Slot("progress", "indicator"), r.fraction, r.states)
 }
 
 // Value shows the value text in its Text, empty while indeterminate.
