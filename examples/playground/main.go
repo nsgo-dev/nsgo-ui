@@ -45,7 +45,7 @@ type state struct {
 	lastAction  *core.Signal[string]
 
 	priority *core.Signal[string]
-	rating   *core.Signal[string]
+	rating   *core.Signal[float64]
 	tags     *core.Signal[[]string]
 	deleted  *core.Signal[bool]
 
@@ -101,7 +101,7 @@ func newState(cx *core.Scope) *state {
 		lastAction:  core.NewSignal(cx, ""),
 
 		priority: core.NewSignal(cx, "medium"),
-		rating:   core.NewSignal(cx, "3"),
+		rating:   core.NewSignal(cx, 3.0),
 		tags:     strs("native", "accessible", "agent"),
 		deleted:  core.NewSignal(cx, false),
 
@@ -188,6 +188,7 @@ func Root(cx *core.Scope) core.Node {
 					floatingSection(t),
 					formInputsSection(t),
 					textControlsSection(t),
+					choicesSection(t),
 					calendarsSection(t),
 					navMenusSection(t),
 					uploadsSection(t, uploads),
