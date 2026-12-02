@@ -69,6 +69,7 @@ import (
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/internal/datelink"
 	"github.com/oneo-me/nsgo-ui/primitive"
 	"github.com/oneo-me/nsgo-ui/value/date"
 )
@@ -236,6 +237,10 @@ type rootCtx struct {
 	// resync has base show the value again after a change it reported was
 	// refused, as it shows its own pick at once.
 	resync *core.Signal[int]
+	// link is the date picker the calendar picks for, and start the start
+	// of a range picked halfway, which base keeps to itself.
+	link  *datelink.Link
+	start *core.Signal[date.ISODate]
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/calendar.Root", nil)
@@ -298,15 +303,60 @@ func toTime(d date.ISODate) time.Time {
 	return at(d)
 }
 
+// linked is c picking for the date picker l: its mode, value and, where c
+// sets none, bounds and locale.
+func (c Root) linked(l *datelink.Link) Root {
+	c.Mode = Single
+	if l.Range {
+		c.Mode = Range
+	}
+	c.Value = l.Value
+	own := c.OnValueChange
+	c.OnValueChange = func(v []date.ISODate, det *primitive.Details) {
+		if own != nil {
+			if own(v, det); det.Canceled() {
+				return
+			}
+		}
+		if !l.Pick(v, det.Reason) {
+			det.Cancel()
+		}
+	}
+	if c.Min.IsZero() {
+		c.Min = l.Min
+	}
+	if c.Max.IsZero() {
+		c.Max = l.Max
+	}
+	if l.Unavailable != nil {
+		c.Unavailable = append(slices.Clone(c.Unavailable), Matcher(l.Unavailable))
+	}
+	if c.Locale == "" {
+		c.Locale = l.Locale
+	}
+	return c
+}
+
 // Render implements core.Node.
 func (c Root) Render(cx *core.Scope) core.Node {
+	link := datelink.Key.Use(cx)
+	if link != nil {
+		c = c.linked(link)
+		datelink.Key.Provide(cx, nil)
+	}
 	v := c.View
 	v.Ref = primitive.RefOr(v.Ref)
 	label := v.Label
 	if label == "" && v.LabelFunc == nil {
 		label = "Calendar"
 	}
-	r := &rootCtx{cx: cx, cfg: c, resync: core.NewSignal(cx, 0)}
+	r := &rootCtx{cx: cx, cfg: c, resync: core.NewSignal(cx, 0), link: link, start: core.NewSignal(cx, date.ISODate{})}
+	if link != nil && link.Start != nil {
+		cx.Effect(func() {
+			s := r.start.Get()
+			cx.Untrack(func() { link.Start(s) })
+		})
+	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "calendar",
 		Slot:      primitive.Slot("calendar", ""),
@@ -486,6 +536,7 @@ func (r *rootCtx) changed(ch base.CalendarChange) {
 		}
 	}
 	next = normalize(next, r.cfg.Mode)
+	r.start.Set(date.ISODate{})
 	r.fromBase(ch.Reason, func(rs behavior.Reason) {
 		if !r.state.Set(next, rs) {
 			// base shows its pick already: show the value again.

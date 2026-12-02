@@ -247,6 +247,9 @@ func (g Grid) Render(cx *core.Scope) core.Node {
 		Cell: func(state func() base.CalendarDayState) core.Node {
 			return core.Func(func(cx *core.Scope) core.Node {
 				dayKey.Provide(cx, func() DayState { return dayState(state()) })
+				if r.link != nil && r.cfg.Mode == Range {
+					r.trackStart(cx, state)
+				}
 				if g.Day != nil {
 					return g.Day(cx)
 				}
@@ -366,4 +369,26 @@ func (d Day) Render(cx *core.Scope) core.Node {
 			return slices.Clip(data)
 		}),
 	}.Bind(out)
+}
+
+// trackStart follows the start of a range picked halfway through the day
+// a cell shows: base marks it selected without a range's ends, and drops
+// it on Escape.
+func (r *rootCtx) trackStart(cx *core.Scope, state func() base.CalendarDayState) {
+	cx.Effect(func() {
+		s := state()
+		if s.Outside {
+			return
+		}
+		d := date.FromTime(s.Date)
+		half := s.Selected && !s.RangeStart && !s.RangeMiddle && !s.RangeEnd
+		cx.Untrack(func() {
+			switch cur := r.start.GetUntracked(); {
+			case half && cur != d:
+				r.start.Set(d)
+			case !half && cur == d:
+				r.start.Set(date.ISODate{})
+			}
+		})
+	})
 }
