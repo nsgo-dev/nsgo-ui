@@ -2,7 +2,7 @@
 
 ## 技术栈与交付形态
 
-- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` v0.4.0 公开 API（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
+- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子与 CLDR 数字格式）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
 - **交付方式**：标准 Go Module（`github.com/oneo-me/nsgo-ui`），通过 `go get` 引入；仓库内同时维护面向 AI Agent 的技能文档目录 `skills/nsgo-ui/`。
 - **依赖约束**：零额外第三方运行时依赖；所有自动化验证基于 `go tool nsgo check` 与 `go tool nsgo test ./...` 无头执行。
 
@@ -124,7 +124,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 ### 渲染 base 的部件
 
-`base` 的部件大多不接受 `Ref`、`PartStates`、`ClassFunc` 和焦点、按键处理函数，nsgo-ui 的层又需要它们（面板由标签页的 `Ref` 标注、Agent 的区域与可见性、`data-slot`、来源追踪）。在上游补齐之前，`primitive.Adopt(cx, part, v)` 渲染 `base` 的部件，再把调用方视图里 `base` 部件不接受的字段合并到它渲染出的 `core.View` 上：`base` 部件类型里同名的字段归它，其余字段为零时直接取调用方的，`ClassFunc` 合并类名，`PartStates` 合并，两边都设的事件处理函数先跑 `base` 的（`OnKeyDown` 先跑调用方的，返回 true 即止）。`primitive.Button` 用它把任何按钮型部件渲染成 `base.Button`，`primitive.AdoptList` 对 `base` 渲染出的 `core.List` 做同样的事。上游的部件接受这些字段后，`Adopt` 随之删除。
+`base` 的每个组件都接受根视图的 `Ref` 和嵌入的 `base.Hooks`（`ClassFunc`、`PartStates`、`OnFocus`、`OnBlur`、`OnKeyDown`），nsgo-ui 用 `primitive.Hooks(v)` 把部件视图里的这些字段原样交给它：面板由标签页的 `Ref` 标注，`data-slot` 与状态走 `PartStates`。`base` 部件仍不接受的 `core.View` 字段（`Focusable`、鼠标事件、`AccessibilityDescription` 等），由 `primitive.Adopt(cx, part, v)` 在渲染后合并到它的 `core.View` 上：`base` 部件类型里同名的字段（含 `Hooks` 的）归它，其余字段为零时取调用方的，两边都设的事件处理函数先跑 `base` 的。`primitive.Button` 把任何按钮型部件渲染成 `base.Button`，`primitive.AdoptList` 对 `base.List` 渲染出的 `core.List` 补上它不转发的字段。roving focus 等导出后，nsgo-ui 不再改写 `Focusable`，`Adopt` 随之删除。
 
 三个原型的现状：
 
@@ -143,12 +143,12 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | 包 | 对应 base | base 已覆盖 | nsgo-ui 增加 | base 缺少 | 路径 |
 | --- | --- | --- | --- | --- | --- |
 | 根包 `nsgoui` | `Button`、`Input`、`Switch`、`Checkbox`、`Select`、`Slider`（经 `nsgo/ui`） | 控件本身的行为与外观 | `field` 的标签与状态、`form` 参与、Agent 语义 | 无 | wrap（已是） |
-| `tabs` | `Tabs`、`Tab` | 标签列表角色、单一 Tab 停靠点、方向键、指示器跟随 | Panel、Reveals、Lazy 面板保留草稿、移除选中项时选邻项、指示器悬停与方向 | 方向、手动激活、禁用项可聚焦、激活 Reason、部件的 `Ref` / `PartStates` / `ClassFunc` / 处理函数 | wrap（原型）+ upstream |
+| `tabs` | `Tabs`、`Tab` | 标签列表角色、单一 Tab 停靠点、方向键、指示器跟随 | Panel、Reveals、Lazy 面板保留草稿、移除选中项时选邻项、指示器悬停与方向 | 方向、手动激活、禁用项可聚焦、激活 Reason | wrap（原型）+ upstream |
 | `dialog` | `Dialog` | 模态层、Backdrop、Escape 与 Backdrop 关闭、动效阶段 | 多 Trigger 与 payload、Controller 返回值、异步 Close、`InitialFocus` / `FinalFocus`、嵌套 | 见上表 | wrap（原型：按钮）+ upstream |
 | `alertdialog` | `Dialog`（`Role: core.RoleAlertDialog`）；`AlertDialog` 是系统原生弹窗 | 同 dialog | `Action` / `Cancel`、`Confirmer` 队列、默认聚焦最不危险的选项 | 同 dialog | wrap（随 dialog）+ upstream |
 | `drawer` | `Sheet` | 边缘面板、Backdrop、滑入滑出、下滑关闭 | 拖动跟手与 `swiping` / `dragging`、嵌套、拖入预览、Handle | 同 dialog 的保持挂载与 `Ref`；拖动进度变量、从窗口边缘拖入 | wrap + upstream |
 | `popover` | `Popover` | 触发、定位（`Placement` / `Align` / `Offset`）、外部按压与 Escape 关闭、动效阶段 | `OpenOnHover`、Arrow、payload、模态选项、锚点隐藏时关闭、`side` / `align` 状态与定位变量 | 保持挂载、面板 `Ref`、箭头与定位结果的状态、悬停打开 | wrap + upstream |
-| `menu` | `Menu`、`MenuItem`、`Submenu`、`ContextMenu`、`MenuSeparator` | 触发、项的选中与 `Checked`、子菜单、上下文菜单、sheet 呈现、菜单按键 | 单选组、按数据声明的项、typeahead、悬停聚焦、Agent 的菜单动作 | 单选组、项的 `Ref` / `PartStates`、关闭原因 | wrap + upstream |
+| `menu` | `Menu`、`MenuItem`、`Submenu`、`ContextMenu`、`MenuSeparator` | 触发、项的选中与 `Checked`、子菜单、上下文菜单、sheet 呈现、菜单按键 | 单选组、按数据声明的项、typeahead、悬停聚焦、Agent 的菜单动作 | 单选组、关闭原因 | wrap + upstream |
 | `menubar` | `Toolbar` 中的 `Menu`（工具栏内菜单互相切换） | 单一停靠点、打开时悬停切换菜单 | 记住上次的触发器、菜单栏角色 | 菜单栏角色与左右键在菜单间切换 | compose（`Toolbar` + `Menu`）+ upstream |
 | `tooltip` | `Tooltip` | 悬停延迟、键盘焦点立即显示、Escape | 共享延迟组、点按打开、多 Trigger 共用、指针可移入 | 共享延迟组、指针移入内容 | wrap + upstream |
 | `hovercard` | `HoverCard` | 打开与关闭延迟、键盘焦点、触屏按压 | 多 Trigger 与 payload、Agent 描述 | 多 Trigger | wrap |
@@ -169,7 +169,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `pagination` | `Pagination` | 页码区间、省略号、上一页与下一页 | `First` / `Last` / `Page` / `Ellipsis` 部件、Controller | 部件化（只有 `RenderItem`） | wrap + upstream |
 | `avatar` | `Avatar`、`AvatarGroup` | 图片加载、回退、延迟显示 | 加载状态回调与 Agent 描述 | 无 | wrap |
 | `carousel` | `Carousel` 及其部件 | 吸附滚动、循环、上一页与下一页、分页 | 自动播放与暂停按钮、指示器标签列表 | 自动播放 | wrap + upstream |
-| `numberinput` | `NumberInput` | 解析、步进、范围、拖动调值（`Scrub`）、按住连发 | `form`、本地化格式（`value/number`） | 部件化（递增与递减按钮的 `Ref`） | wrap |
+| `numberinput` | `NumberInput` | 解析、步进、范围、拖动调值（`Scrub`）、按住连发 | `form`、本地化格式（`value/number`） | 递增与递减按钮的部件化 | wrap |
 | `otpinput` | `OtpInput` | 单个原生输入、自动填充、分组 | `form`、遮罩切换 | 无 | wrap |
 | `passwordinput` | `Input` | 原生安全输入 | 显示切换、大写锁定提示、强度 | 显示切换与大写锁定 | compose（`Input` + `Toggle`）+ upstream |
 | `tokeninput` | 无（`ui.TagInput` 只在 `ui`） | — | 令牌编辑、粘贴拆分、建议 | 整个组件 | upstream（提议把 `TagInput` 下沉到 `base`） |
