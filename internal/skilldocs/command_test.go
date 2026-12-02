@@ -126,5 +126,10 @@ func TestCommandSnippets(t *testing.T) {
 	search.WaitUntil(2*time.Second, func() bool { return search.Exists("id:issue-0") })
 	search.Focus("id:search")
 	search.Key("end")
-	search.WaitUntil(2*time.Second, func() bool { return search.Exists("id:issue-19") })
+	// The next page loads below the rows shown, and End goes on to its
+	// last issue once it is there.
+	search.WaitUntil(2*time.Second, func() bool {
+		search.Key("end")
+		return search.Exists("id:issue-19")
+	})
 }
