@@ -124,7 +124,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `transform-origin-x` / `transform-origin-y` | 弹层朝向锚点、缩放动画的原点 | ✓ 所有锚定弹层的 Content |
 | `nested-open` | 弹层内打开的嵌套弹层数 | ✓ 所有弹层的 Content |
 | `nested-dialogs` | 对话框内打开的嵌套对话框数 | ✓ `dialog.Root` |
-| `accordion-panel-height` / `collapsible-panel-height` / `-width` | 面板展开动画的高度与宽度 | accordion、collapsible（现由 `behavior.Panel` 的 `Height` / `Width` 给出） |
+| `accordion-panel-height` / `-width`、`collapsible-panel-height` / `-width` | 面板内容测得的高度与宽度，供展开动画使用 | ✓ `accordion.Item`、`collapsible.Root`（取自 `behavior.Panel` 的 `Measured`） |
 | `slider-thumb-position` | 滑块拇指在轨道上的位置 | slider（随根包控件迁移） |
 | `progress-value` / `meter-value` | 进度与度量占比，百分数（不确定时为 0） | ✓ `progress.Root`、`meter.Root` |
 | `toast-index` / `toast-offset-y` / `toast-height` / `toast-swipe-movement-x` / `-y` | 通知在堆叠中的序号、偏移、高度与滑动距离 | ✓ `toast.Toast` |
@@ -139,15 +139,17 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 `base` 的每个组件都接受根视图的 `Ref` 和嵌入的 `base.Hooks`（`ClassFunc`、`PartStates`、`OnFocus`、`OnBlur`、`OnKeyDown`），nsgo-ui 用 `primitive.Hooks(v)` 把部件视图里的这些字段原样交给它：面板由标签页的 `Ref` 标注，`data-slot` 与状态走 `PartStates`。`base` 部件仍不接受的 `core.View` 字段（`Focusable`、鼠标事件、`AccessibilityDescription` 等），由 `primitive.Adopt(cx, part, v)` 在渲染后合并到它的 `core.View` 上：`base` 部件类型里同名的字段（含 `Hooks` 的）归它，其余字段为零时取调用方的，两边都设的事件处理函数先跑 `base` 的。`primitive.Button` 把任何按钮型部件渲染成 `base.Button`，`primitive.AdoptList` 对 `base.List` 渲染出的 `core.List` 补上它不转发的字段。roving focus 等导出后，nsgo-ui 不再改写 `Focusable`，`Adopt` 随之删除。
 
-三个原型的现状：
+原型与已迁移组件的现状：
 
 | 组件 | 渲染的 base 组件 | 仍由 nsgo-ui 实现 | 原因 |
 | --- | --- | --- | --- |
 | `tabs` | `List` 是 `base.Tabs`，`Tab` 是 `base.Tab` | 方向键（`behavior.RovingFocus.KeyDown` 在标签的 `OnKeyDown` 里接管，并吞掉 `base.Tabs` 会响应的方向键）、`Indicator`、`Panel` | `base.Tabs` 不接受方向、手动激活、禁用项可聚焦，激活只报告一次按压（分不出键盘导航的 Reason）；指示器不跟随悬停、不给方向；没有 Panel |
 | `dialog` | `Trigger`、`Close` 是 `base.Button` | `Backdrop`、`Content`（`internal/overlay`） | `base.Dialog` 关闭时卸载内容（Agent 的 `Reveals` 需要内容保持挂载），只能是 `core.Modal` 模态（没有仅困住焦点和非模态），弹出层不接受 `Ref`、可聚焦、`LabelledBy`，`OnCancel` 不带原因，没有可动态判断的 `Dismissible`，没有嵌套状态 |
+| `accordion` | `Root`、`Item`、`Header`、`Trigger`、`Content` 依次是 `base.Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel` | 打开状态与 Reason、触发器之间的方向键（`behavior.RovingFocus`）、面板尺寸动画与退出阶段（`behavior.Panel`）、关闭时焦点回到触发器 | `base.Accordion` 的每个触发器各自是 Tab 停靠点，没有方向键；它的面板在项离开 `Value` 时立即隐藏，所以 nsgo-ui 交给它的 `Value` 是仍在显示（打开或正在退出）的项，展开与无障碍隐藏状态由 nsgo-ui 按真实的打开状态覆盖；`OnChange` 不区分按压来源，也不支持“单开且不可全部收起” |
+| `collapsible` | `Root` 是 `base.Collapsible`，`Trigger` 是 `base.Button` | `Content`（`behavior.Panel`） | `base.Collapsible` 的内容在首次打开时才创建，固定排在子节点之后，没有 Trigger 部件，也不给出面板尺寸与动画阶段；nsgo-ui 的 `Content` 默认保持挂载供 Agent `Reveals`，可以放在任意位置，所以不使用它的 `Content` |
 | `listbox` | `VirtualList` 是 `base.List`（不带 `Selection`） | 选择、按键、焦点、`Option` | `base.List` 的行不能逐个禁用、分组或作为真实焦点，选择模型只有光标式（焦点停在列表上），没有方向、循环、取消选择、`PageSize`；它也不转发 `OnViewableItemsChange`、`ViewabilityConfig`、`LoadMoreThreshold`、`Horizontal`，由 `AdoptList` 补上 |
 
-公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。
+公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。accordion 与 collapsible 的 Go API 也没有破坏：`accordion.Root` 的视图现在带 `RoleGroup`，各部件新增 `data-slot` 与 `open` / `closed`、`disabled` 状态。
 
 展示类组件（progress、meter、avatar、pagination、carousel、scrollarea、resizable、toast）的现状。progress、meter、avatar、pagination、scrollarea 与 toast 渲染 `base` 的组件及其部件；carousel 与 resizable 的 `base` 实现是另一套引擎，换用要改变下表所列的行为，仍只渲染能单独使用的 `base` 部件：
 
