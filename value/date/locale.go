@@ -173,3 +173,7 @@ func tokens(s string) []string {
 	}
 	return out
 }
+
+// LocalizeDigits writes the ASCII digits of s in the digits locale writes
+// numbers in: "٢٠٢٦" for "2026" in "ar-EG". "" keeps them.
+func LocalizeDigits(s, locale string) string { return localize(s, digitsOf(locale)) }
