@@ -7,10 +7,13 @@ import (
 	"math"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/button"
+	"github.com/oneo-me/nsgo-ui/input"
 	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
@@ -92,205 +95,93 @@ func (b Button) ui() ui.Button {
 		Size: b.Size, Style: b.Style, Side: b.Side, IconSize: b.IconSize, Tint: b.Tint, TestID: b.TestID, OnPress: b.OnPress}
 }
 
-// Render implements core.Node.
+// Render implements core.Node: a button.Root rendered as the ui.Button.
 func (b Button) Render(cx *core.Scope) core.Node {
-	ub := b.ui()
-	field := primitive.FieldOf(cx)
-	ub.Ref = field.ClaimRef(cx, ub.Ref)
-	label := func() string {
-		if ub.LabelFunc != nil {
-			if s := ub.LabelFunc(); s != "" {
-				return s
-			}
-		}
-		if ub.Label != "" {
-			return ub.Label
-		}
-		if ub.TextFunc != nil {
-			if s := ub.TextFunc(); s != "" {
-				return s
-			}
-		}
-		if ub.Text != "" {
-			return ub.Text
-		}
-		return field.LabelText()
+	labelled := b.Label != "" || b.LabelFunc != nil || b.Text != "" || b.TextFunc != nil
+	view := core.View{
+		Ref:        b.Ref,
+		LabelledBy: b.LabelledBy,
+		Disabled:   b.Disabled,
+		Busy:       b.Busy,
+		TestID:     b.TestID,
 	}
-	if fn := field.LabelFallback(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil); fn != nil {
-		ub.LabelFunc = fn
-	}
-	ub.LabelledBy = field.LabelledBy(ub.LabelledBy, ub.Label != "" || ub.LabelFunc != nil || ub.Text != "" || ub.TextFunc != nil)
-	ub.Disabled = field.AnyDisabled(ub.Disabled)
-	var act *primitive.Action
-	press := func() (any, error) {
-		if ub.OnPress != nil {
-			ub.OnPress()
-		}
-		return true, nil
-	}
-	if b.OnAction != nil {
-		act = primitive.NewAction(cx, primitive.ActionOptions{Run: b.OnAction,
-			PendingAnnouncement: b.PendingAnnouncement, NoPendingAnnouncement: b.NoPendingAnnouncement})
-		ub.Busy = primitive.Any(act.Pending, ub.Busy)
-		user := b.OnPress
-		press = func() (any, error) {
-			if is(ub.Busy) {
-				return nil, fmt.Errorf("button %q: %w", label(), primitive.ErrPending)
+	if labelled {
+		view.LabelFunc = func() string {
+			for _, s := range []string{call(b.LabelFunc), b.Label, call(b.TextFunc), b.Text} {
+				if s != "" {
+					return s
+				}
 			}
-			if user != nil {
-				user()
-			}
-			return act.Agent(behavior.ReasonTriggerPress, nil)
-		}
-		ub.OnPress = func() {
-			if user != nil {
-				user()
-			}
-			act.Start(behavior.ReasonTriggerPress, nil)
+			return ""
 		}
 	}
-	agent.Register(cx, agent.Entry{
-		Kind:     "button",
-		Ref:      ub.Ref,
-		Label:    label,
-		Disabled: ub.Disabled,
-		State: func() map[string]any {
-			st := map[string]any{}
-			if ub.Busy != nil {
-				st["busy"] = core.Untracked(cx, ub.Busy)
+	if b.OnPress != nil {
+		view.OnPress = func(core.PressEvent) { b.OnPress() }
+	}
+	return button.Root{
+		View:                  view,
+		OnAction:              b.OnAction,
+		PendingAnnouncement:   b.PendingAnnouncement,
+		NoPendingAnnouncement: b.NoPendingAnnouncement,
+		As: func(v core.View) core.Node {
+			ub := b.ui()
+			ub.Ref, ub.LabelledBy, ub.Disabled, ub.Busy = v.Ref, v.LabelledBy, v.Disabled, v.Busy
+			if !labelled {
+				ub.LabelFunc = v.LabelFunc
 			}
-			return field.State(act.State(st))
+			return uiButton{ui: ub, view: v}
 		},
-		Actions: map[string]agent.ActionFunc{
-			"press": func(_ []any) (any, error) { return press() },
-		},
-	})
-	return ub
+	}
+}
+
+func call(fn func() string) string {
+	if fn == nil {
+		return ""
+	}
+	return fn()
+}
+
+// uiButton renders the base.Button a ui.Button makes with the handlers,
+// hooks and states of a button.Root's view.
+type uiButton struct {
+	ui   ui.Button
+	view core.View
+}
+
+// Render implements core.Node.
+func (u uiButton) Render(cx *core.Scope) core.Node {
+	v := u.view
+	u.ui.OnPress = func() {}
+	bb, ok := u.ui.Render(cx).(base.Button)
+	if !ok {
+		panic("nsgoui.Button: ui.Button did not render a base.Button")
+	}
+	bb.OnPress, bb.OnPressDown, bb.OnPressUp, bb.OnLongPress = v.OnPress, v.OnPressDown, v.OnPressUp, v.OnLongPress
+	bb.Hooks = primitive.Hooks(v)
+	bb.Invalid = v.Invalid
+	return primitive.Adopt(cx, bb, v)
 }
 
 // Input wraps ui.Input and registers a semantic "input" entry with "setValue",
 // "clear" and "submit". Masked inputs are marked Secret automatically.
 type Input ui.Input
 
-// Render implements core.Node.
+// Render implements core.Node: an input.Root rendered as the ui.Input.
 func (in Input) Render(cx *core.Scope) core.Node {
-	uiIn := ui.Input(in)
-	field := primitive.FieldOf(cx)
-	uiIn.Ref = field.ClaimRef(cx, uiIn.Ref)
-	own := core.NewSignal(cx, uiIn.DefaultValue)
-	controlled := uiIn.Value != nil
-	curVal := func() string {
-		if controlled {
-			return core.Untracked(cx, uiIn.Value)
-		}
-		return own.GetUntracked()
-	}
-	label := func() string {
-		if uiIn.LabelFunc != nil {
-			if s := uiIn.LabelFunc(); s != "" {
-				return s
+	view := core.Input(in)
+	onChange := view.OnChange
+	view.OnChange = nil
+	return input.Root{
+		View:         view,
+		Value:        in.Value,
+		DefaultValue: in.DefaultValue,
+		OnValueChange: func(v string, _ *primitive.Details) {
+			if onChange != nil {
+				onChange(v)
 			}
-		}
-		if uiIn.Label != "" {
-			return uiIn.Label
-		}
-		if s := field.LabelText(); s != "" {
-			return s
-		}
-		if uiIn.PlaceholderFunc != nil {
-			return uiIn.PlaceholderFunc()
-		}
-		return uiIn.Placeholder
-	}
-	readonly := func() bool {
-		if uiIn.ReadonlyFunc != nil {
-			return uiIn.ReadonlyFunc()
-		}
-		return uiIn.Readonly
-	}
-	origOnChange := uiIn.OnChange
-	var refID string
-	apply := func(next string, reason behavior.Reason) {
-		prev := curVal()
-		if !controlled {
-			own.Set(next)
-		}
-		if origOnChange != nil {
-			origOnChange(next)
-		}
-		agent.EmitChange(cx, agent.ChangeEvent{
-			Ref:    refID,
-			Kind:   "input",
-			Label:  label(),
-			Key:    "value",
-			Before: prev,
-			After:  next,
-			Reason: reason.String(),
-			Source: primitive.NewDetails(cx, reason).Source,
-		})
-	}
-	uiIn.OnChange = func(v string) {
-		apply(v, behavior.ReasonInputChange)
-	}
-	if !controlled {
-		uiIn.Value = own.Get
-	}
-	if fn := field.LabelFallback(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil); fn != nil {
-		uiIn.LabelFunc = fn
-	}
-	uiIn.LabelledBy = field.LabelledBy(uiIn.LabelledBy, uiIn.Label != "" || uiIn.LabelFunc != nil)
-	uiIn.Disabled = field.AnyDisabled(uiIn.Disabled)
-	fc := formValue(cx, uiIn.Ref, uiIn.Disabled, uiIn.Value, apply)
-	uiIn.Invalid = invalid(field.AnyInvalid(uiIn.Invalid), fc)
-	submit := uiIn.OnSubmit
-	if !uiIn.Multiline {
-		bound, enter := primitive.BindEnterSubmit(cx, core.Input(uiIn))
-		uiIn = ui.Input(bound)
-		uiIn.OnSubmit = func(v string) {
-			if submit != nil {
-				submit(v)
-			}
-			enter.Submit()
-		}
-	}
-	refID = agent.Register(cx, agent.Entry{
-		Kind:   "input",
-		Ref:    uiIn.Ref,
-		Label:  label,
-		Secret: uiIn.Masked,
-		Disabled: func() bool {
-			return is(uiIn.Disabled) || readonly()
 		},
-		State: func() map[string]any {
-			st := map[string]any{"value": curVal()}
-			if readonly() {
-				st["readonly"] = true
-			}
-			return fc.State(field.State(st))
-		},
-		Actions: map[string]agent.ActionFunc{
-			"setValue": func(args []any) (any, error) {
-				next, err := primitive.ArgString(args, "setValue")
-				if err != nil {
-					return nil, err
-				}
-				apply(next, behavior.ReasonImperative)
-				return next, nil
-			},
-			"clear": func(_ []any) (any, error) {
-				apply("", behavior.ReasonImperative)
-				return "", nil
-			},
-			"submit": func(_ []any) (any, error) {
-				v := curVal()
-				if uiIn.OnSubmit != nil {
-					uiIn.OnSubmit(v)
-				}
-				return v, nil
-			},
-		},
-	})
-	return uiIn
+		As: func(c core.Input) core.Node { return ui.Input(c) },
+	}
 }
 
 // Switch wraps ui.Switch and registers a semantic "switch" entry.
