@@ -29,11 +29,11 @@
 //	...
 //	toasts.Add(toast.Message{Title: "Saved", Action: &toast.MessageAction{Label: "Undo", OnPress: undo}})
 //
-// The Action, Close and Cancel buttons render base.Button. base/toast's
-// Toast wraps its root in a view of its own, tells no swipe starting or
-// ending, which the timers hold for, and reads its swipe directions once,
-// not following whether the toast is dismissible, so the Toaster, the
-// Toast and the Manager stay nsgo-ui's. Every part shows its slot ("toaster",
+// Every Toast renders base/toast's Toast, and the Action, Close and Cancel
+// buttons base.Button. The swipe stays nsgo-ui's behavior.Swipe, whose
+// movement the toast-swipe-movement variables read (base keeps it in
+// animated values on the platform's side), and so do the Toaster and the
+// Manager, whose timers hold per toast and by reason. Every part shows its slot ("toaster",
 // "toast", "toast-title", "toast-description", "toast-action",
 // "toast-close", "toast-cancel"); a Toast shows "swiping" while it is
 // swiped. Inside a Toast, primitive.Var reads the "toast-index",
@@ -54,6 +54,7 @@ import (
 	"slices"
 	"time"
 
+	basetoast "github.com/nsgo-dev/nsgo/base/toast"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -577,6 +578,16 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		version = ver
 		cx.Untrack(func() { behavior.Announce(cx, spoken(msg), behavior.Assertive) })
 	})
+	// base's Toast, a polite status reading itself out no more, as nsgo-ui
+	// announces by priority, with nsgo-ui's swipe: its movement is what the
+	// toast-swipe-movement variables read, which base keeps on the
+	// platform's side.
+	v = primitive.Adopt(cx, basetoast.Toast{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Polite: true, NoAnnounce: true, SwipeOnRoot: true, SwipeDirection: basetoast.SwipeOff,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+	}, v)
 	return primitive.Part{
 		Slot:        primitive.Slot("toast", ""),
 		Role:        core.RoleStatus,
