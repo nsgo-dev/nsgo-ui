@@ -47,6 +47,23 @@ func start(t *testing.T, initial string, delay time.Duration) *fixture {
 	return f
 }
 
+// images counts the pictures in the avatar: two while a previous one stays
+// under a new one that loads.
+func (f *fixture) images() int {
+	n := 0
+	var walk func(v *nsgotest.View)
+	walk = func(v *nsgotest.View) {
+		if v.Kind == nsgotest.KindImage {
+			n++
+		}
+		for _, c := range v.Children {
+			walk(c)
+		}
+	}
+	walk(f.app.Find("ada"))
+	return n
+}
+
 func (f *fixture) status(t *testing.T, want avatar.Status) {
 	t.Helper()
 	var got avatar.Status
@@ -90,12 +107,12 @@ func TestAvatarLoadsAndKeepsThePreviousPicture(t *testing.T) {
 	app.Post(func() { f.src.Set("https://example.com/b.png") })
 	app.Settle()
 	f.status(t, avatar.StatusLoading)
-	if app.Exists("initials") || !app.Exists("photo-previous") {
-		t.Fatalf("while b loads: initials %v previous %v", app.Exists("initials"), app.Exists("photo-previous"))
+	if app.Exists("initials") || f.images() != 2 {
+		t.Fatalf("while b loads: initials %v pictures %v", app.Exists("initials"), f.images())
 	}
 	app.Load("photo", core.Size{Width: 80, Height: 80})
 	f.status(t, avatar.StatusLoaded)
-	if app.Exists("photo-previous") {
+	if f.images() != 1 {
 		t.Fatal("the previous picture must go once the new one loaded")
 	}
 
@@ -104,8 +121,8 @@ func TestAvatarLoadsAndKeepsThePreviousPicture(t *testing.T) {
 	app.Settle()
 	app.Report(nsgotest.Event{Kind: nsgotest.EventError, ID: app.Find("photo").ID, Text: "404"})
 	f.status(t, avatar.StatusError)
-	if !app.Exists("initials") || app.Exists("photo-previous") {
-		t.Fatalf("after an error: initials %v previous %v", app.Exists("initials"), app.Exists("photo-previous"))
+	if !app.Exists("initials") || f.images() > 1 {
+		t.Fatalf("after an error: initials %v pictures %v", app.Exists("initials"), f.images())
 	}
 
 	want := []avatar.Status{avatar.StatusLoading, avatar.StatusLoaded, avatar.StatusLoading, avatar.StatusLoaded, avatar.StatusLoading, avatar.StatusError}
