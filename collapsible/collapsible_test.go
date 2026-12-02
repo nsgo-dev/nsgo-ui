@@ -306,3 +306,20 @@ func TestPanelOfAndWidth(t *testing.T) {
 		t.Fatalf("opened: frame=%v widths=%v", c.Frame, widths)
 	}
 }
+
+func TestFocusableWhenDisabledTrigger(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return collapsible.Root{FocusableWhenDisabled: true, View: core.View{Disabled: func() bool { return true }, Children: []core.Node{
+			collapsible.Trigger{View: core.View{TestID: "trigger", Label: "Details", Children: text("Details")}},
+			collapsible.Content{View: core.View{TestID: "content", Children: text("Body")}},
+		}}}
+	}, contract.Desktop)
+
+	app.Key("tab")
+	contract.CheckFocus(t, app, "id:trigger")
+	app.Key("space")
+	app.Press("id:trigger")
+	if app.Exists("id:content") {
+		t.Fatal("a disabled trigger opened the collapsible")
+	}
+}
