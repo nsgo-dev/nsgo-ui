@@ -1,8 +1,8 @@
 // Package textfield is the text value shared by the input and textarea
 // packages: a base.Input (core.Input) bound to a primitive.State[string],
-// its agent component, form value, change reasons, caret restore after a
-// refused change, input-method composition and Escape clearing, and the
-// link to an enclosing input.Group.
+// its agent component, form value, slot and data states, change reasons,
+// caret restore after a refused change, input-method composition, its keys
+// and Escape clearing, and the link to an enclosing input.Group.
 package textfield
 
 import (
@@ -17,7 +17,7 @@ import (
 // Options configures a Field.
 type Options struct {
 	// Kind is the agent component kind, Slot the input's data-slot.
-	Kind string
+	Kind, Slot string
 	// Input is the caller's element; its Label, LabelFunc, Placeholder,
 	// Disabled, ReadonlyFunc, Invalid and Masked are read.
 	Input         core.Input
@@ -46,6 +46,8 @@ type Field struct {
 	stopRestore func() bool
 	invalid     func() bool
 	escape      bool
+	slot        string
+	keys        []func(core.KeyEvent) bool
 }
 
 // New creates the Field owned by cx and links it to the input.Group
@@ -70,6 +72,7 @@ func New(cx *core.Scope, o Options) *Field {
 		focused:   core.NewSignal(cx, false),
 		composing: core.NewSignal(cx, false),
 		escape:    o.ClearOnEscape,
+		slot:      o.Slot,
 	}
 	f.Comp = primitive.New(cx, primitive.Spec{
 		Kind: o.Kind,
@@ -221,6 +224,8 @@ func (f *Field) Bind(in core.Input) core.Input {
 	}
 	in.Ref = nil
 	in = f.Comp.Field().Control(p).BindInput(in)
+	in.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(f.slot), f.States), in.PartStates)
+	in.OnKeyDown = primitive.FirstKey(in.OnKeyDown, f.keyDown)
 	in.Value = f.State.Get
 	in.DefaultValue = ""
 	pasting := false
@@ -281,24 +286,37 @@ func (f *Field) selected(r core.TextRange) {
 	f.sel = r
 }
 
-// Keys binds Escape while the input has the focus: an input method
-// composing text keeps it, so it cancels the composition rather than
-// closing an enclosing dialog, and with ClearOnEscape it empties a filled
-// field ahead of an enclosing dialog's Escape.
-func (f *Field) Keys() core.Node {
-	return core.Show{
-		When: func() bool {
-			return f.Focused() && (f.Composing() || f.escape && f.Filled() && f.Editable())
-		},
-		Then: func(cx *core.Scope) core.Node {
-			cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, primitive.KeyHandler(cx, func() {
-				if !f.composing.GetUntracked() {
-					f.Clear(behavior.ReasonEscapeKey)
-				}
-			}))
-			return nil
-		},
+// OnKey adds fn to the keys the input hears while it has the focus
+// (core.Input.OnKeyDown), after the caller's and Escape's; fn runs under
+// the keyboard as its source and returns true to consume the key. An input
+// method composing text takes its keys before any of them.
+func (f *Field) OnKey(fn func(core.KeyEvent) bool) { f.keys = append(f.keys, fn) }
+
+// IsMod reports whether ev holds the platform's command modifier alone
+// among Control and Command: Command on Apple platforms, Control elsewhere.
+func (f *Field) IsMod(ev core.KeyEvent) bool {
+	if f.cx.Env().AppleKeys() {
+		return ev.Modifiers.Platform && !ev.Modifiers.Control
 	}
+	return ev.Modifiers.Control && !ev.Modifiers.Platform
+}
+
+// keyDown is the input's OnKeyDown: with ClearOnEscape Escape empties a
+// filled field ahead of an enclosing dialog's Escape, then the keys added
+// with OnKey.
+func (f *Field) keyDown(ev core.KeyEvent) (used bool) {
+	primitive.KeyHandler(f.cx, func() {
+		if ev.Shortcut() == "escape" && f.escape && core.Untracked(f.cx, f.Filled) && core.Untracked(f.cx, f.Editable) {
+			used = f.Clear(behavior.ReasonEscapeKey)
+			return
+		}
+		for _, fn := range f.keys {
+			if used = fn(ev); used {
+				return
+			}
+		}
+	})()
+	return used
 }
 
 // Group is the link between an input.Group and the text control inside it.
