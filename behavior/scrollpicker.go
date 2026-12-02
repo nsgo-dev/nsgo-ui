@@ -305,7 +305,7 @@ func (p *ScrollPicker) Scroll(sc core.Scroll) core.Scroll {
 	}
 	pad := size * core.Points(p.opts.Rows/2)
 	sc.Children = []core.Node{core.View{
-		Style:    core.Style{Padding: core.Edges{Top: pad, Bottom: pad}, FlexShrink: 0},
+		Style:    core.Style{Padding: core.Edges{Top: pad, Bottom: pad}, FlexShrink: core.NoShrink},
 		Children: sc.Children,
 	}}
 	onScroll, onDrag, onEnd := sc.OnScroll, sc.OnScrollDragStart, sc.OnScrollEnd

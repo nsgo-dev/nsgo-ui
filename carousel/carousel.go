@@ -917,7 +917,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		if ownStyleFunc != nil {
 			s = s.Merge(ownStyleFunc())
 		}
-		s.FlexShrink = 0
+		s.FlexShrink = core.NoShrink
 		if per := r.perPage(); per > 0 {
 			vp := r.axisLen(r.vpSize.Get())
 			if vp > 0 {

@@ -50,7 +50,7 @@ func TestDrawerDragOnDevice(t *testing.T) {
 						Style: core.Style{Height: core.Pct(80), Background: core.RGB(0xf0f0f0)}, Children: []core.Node{
 							drawer.Handle{View: core.View{TestID: "handle", Style: core.Style{Height: core.Pt(44)}, Children: text("Handle")}},
 							drawer.Title{View: core.View{Children: text("Sheet")}},
-							core.Scroll{TestID: "list", Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: rows},
+							core.Scroll{TestID: "list", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: rows},
 						}}},
 				}},
 		}}

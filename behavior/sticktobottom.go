@@ -203,7 +203,7 @@ func (s *StickToBottom) Scroll(sc core.Scroll) core.Scroll {
 	}
 	var size core.Size
 	content := core.View{
-		Style: core.Style{FlexShrink: 0},
+		Style: core.Style{FlexShrink: core.NoShrink},
 		OnLayout: func(b core.Bounds) {
 			grew := b.Size.Height > size.Height || b.Size.Width > size.Width
 			size = b.Size
