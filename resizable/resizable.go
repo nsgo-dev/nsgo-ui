@@ -37,12 +37,21 @@
 // primitive.Preference) as it is committed, and restored the next time a
 // group of the same ID and panel IDs mounts.
 //
+// base.ResizablePanelGroup takes its panels as data, sized in points
+// without collapsing or percent layouts, and base.ResizeHandle is a band
+// laid over the boundary that takes no room, so the Root, Panel and Handle
+// stay nsgo-ui's. Every part shows its slot ("resizable",
+// "resizable-panel", "resizable-handle") and the "orientation" data state;
+// inside a Panel, primitive.Var reads the "resizable-panel-size" variable,
+// its size in percent.
+//
 // Root registers a "resizable" component with the active agent.Bridge
 // exposing its "layout", "orientation" and "collapsed" panel IDs, the panels
 // as items, and the "setLayout", "resize" (a panel ID and a percent),
 // "collapse" and "expand" actions. Root, panels and handles show the
 // orientation as a data state, panels "collapsed" or "expanded", and handles
-// and Root "dragging" while a handle is dragged.
+// and Root "dragging" while a handle is dragged, handles "disabled" while
+// disabled.
 package resizable
 
 import (
@@ -421,8 +430,13 @@ func (r *rootCtx) find(id string) int {
 
 func (r *rootCtx) disabled() bool { return r.state.Disabled() }
 
+// orientationData returns the "orientation" data state.
+func (r *rootCtx) orientationData() string {
+	return primitive.DataValue(primitive.DataOrientation, r.orientation.String())
+}
+
 func (r *rootCtx) data() []string {
-	out := []string{r.orientation.String()}
+	out := []string{r.orientationData()}
 	if r.dragging.Get() != nil {
 		out = append(out, "dragging")
 	}
@@ -454,6 +468,7 @@ func (g Root) Render(cx *core.Scope) core.Node {
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "resizable",
+		Slot:      primitive.Slot("resizable", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -750,6 +765,7 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 	r.add(cx, e)
 	pc := &panelCtx{r: r, e: e}
 	panelKey.Provide(cx, pc)
+	primitive.ProvideVars(cx, primitive.Vars{"resizable-panel-size": pc.Size})
 	own, ownFunc := v.Style, v.StyleFunc
 	v.StyleFunc = func() core.Style {
 		s := own
@@ -767,12 +783,13 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 		return s
 	}
 	return primitive.Part{
+		Slot: primitive.Slot("resizable", "panel"),
 		PartStates: func() core.PartStates {
-			state := "expanded"
+			state := primitive.DataExpanded
 			if pc.Collapsed() {
 				state = "collapsed"
 			}
-			return core.PartStates{Data: []string{r.orientation.String(), state}}
+			return core.PartStates{Data: []string{r.orientationData(), state}}
 		},
 	}.Bind(v)
 }
@@ -840,13 +857,17 @@ func (hd Handle) Render(cx *core.Scope) core.Node {
 		}
 	}
 	v = primitive.Part{
+		Slot:     primitive.Slot("resizable", "handle"),
 		Scope:    cx,
 		Role:     core.RoleAdjustable,
 		Disabled: r.disabled,
 		PartStates: func() core.PartStates {
-			data := []string{r.orientation.String()}
+			data := []string{r.orientationData()}
 			if r.dragging.Get() == e {
-				data = append(data, "dragging")
+				data = append(data, primitive.DataDragging)
+			}
+			if disabled() {
+				data = append(data, primitive.DataDisabled)
 			}
 			return core.PartStates{Data: data}
 		},
