@@ -233,6 +233,14 @@ const (
 	// raises it and BackwardKey ("left" by default, "down" for vertical)
 	// lowers it, and PageUp/PageDown take a larger step.
 	PatternSlider
+	// PatternDateGrid verifies a calendar's month grid (Selector), a named
+	// RoleGrid whose days (Items, RoleButton, at least two weeks in visual
+	// order from a week's first day) share a single Tab stop: Right and
+	// Left move a day, Down and Up a week, End and Home to the week's
+	// edges, and pressing a day selects it. When Next and Previous are
+	// supplied, Next names the grid by another month and Previous by the
+	// first again; Page Down and Page Up do the same from the keyboard.
+	PatternDateGrid
 )
 
 // String returns the pattern's lower-case name.
