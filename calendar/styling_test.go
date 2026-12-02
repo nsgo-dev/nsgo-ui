@@ -27,18 +27,16 @@ func TestSlotsAndStates(t *testing.T) {
 				calendar.Next{View: b("next")},
 				calendar.MonthSelect{View: b("month")},
 				calendar.YearSelect{View: b("year")},
-				calendar.Grid{View: probe.Bind(core.View{TestID: "grid", Children: []core.Node{
-					calendar.Weekdays{View: probe.Bind(core.View{TestID: "weekdays"}), Weekday: func(cx *core.Scope, day time.Weekday) core.Node {
-						return calendar.Weekday{Day: day, View: probe.Bind(core.View{TestID: fmt.Sprint("wd", int(day))})}
+				calendar.Grid{View: probe.Bind(core.View{TestID: "grid"}),
+					Weekday: func(cx *core.Scope, day time.Weekday) core.Node {
+						return calendar.Weekday{View: probe.Bind(core.View{TestID: fmt.Sprint("wd", int(day))})}
+					},
+					Day: func(cx *core.Scope) core.Node {
+						state := calendar.StateOf(cx)
+						return calendar.Day{View: probe.Bind(core.View{Children: []core.Node{
+							core.Text{ContentFunc: func() string { return fmt.Sprintf("<%d>", state().Date.Day) }},
+						}})}
 					}},
-					calendar.Weeks{View: probe.Bind(core.View{TestID: "weeks"}),
-						Week: func(cx *core.Scope, days [7]date.ISODate) core.View {
-							return probe.Bind(core.View{TestID: "week-" + days[0].String(), Style: core.Style{Direction: core.Row}})
-						},
-						Day: func(cx *core.Scope, day date.ISODate) core.Node {
-							return calendar.Day{Date: day, View: b(day.String())}
-						}},
-				}})},
 			}})}
 	}, contract.Desktop)
 	app.Settle()
@@ -50,19 +48,16 @@ func TestSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:month", []string{"slot=calendar-month-select"})
 	probe.CheckData(t, app, "id:year", []string{"slot=calendar-year-select"})
 	probe.CheckData(t, app, "id:grid", []string{"slot=calendar-grid"})
-	probe.CheckData(t, app, "id:weekdays", []string{"slot=calendar-weekdays"})
 	probe.CheckData(t, app, "id:wd0", []string{"slot=calendar-weekday"})
-	probe.CheckData(t, app, "id:weeks", []string{"slot=calendar-weeks"})
-	probe.CheckData(t, app, "id:week-2026-11-01", []string{"slot=calendar-week"})
-	probe.CheckData(t, app, "id:2026-11-10", []string{"slot=calendar-day", "selected"}, "today", "disabled", "outside")
-	probe.CheckData(t, app, "id:2026-11-25", []string{"today"}, "selected")
-	probe.CheckData(t, app, "id:2026-11-01", []string{"disabled"})
-	probe.CheckData(t, app, "id:2026-12-01", []string{"outside"}, "disabled")
+	probe.CheckData(t, app, day("2026-11-10"), []string{"slot=calendar-day", "selected"}, "today", "disabled", "outside")
+	probe.CheckData(t, app, day("2026-11-25"), []string{"today"}, "selected")
+	probe.CheckData(t, app, day("2026-11-01"), []string{"disabled"})
+	probe.CheckData(t, app, day("2026-12-01"), []string{"outside"}, "disabled")
 	if v := app.Find("id:grid"); v.Props.Role != core.RoleGrid || v.Props.Label != "November 2026" {
 		t.Fatalf("the grid has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if v := app.Find("id:prev"); v.Props.Role != core.RoleButton || v.Props.Label != "Previous month" {
-		t.Fatalf("Previous, a base.Button, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("Previous, a base.CalendarControl, has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if v := app.Find("id:month"); v.Props.Role != core.RoleCombobox || v.Props.Label != "Month" {
 		t.Fatalf("MonthSelect, a base.Select, has role %v and label %q", v.Props.Role, v.Props.Label)
@@ -70,19 +65,21 @@ func TestSlotsAndStates(t *testing.T) {
 	if v := app.Find("id:wd0"); v.Props.Role != core.RoleColumnHeader || v.Props.Label != "Sunday" {
 		t.Fatalf("a weekday has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
+	if v := app.Find(day("2026-11-10")); textOf(v) != "<10>" {
+		t.Fatalf("a day drawn from StateOf shows %q", textOf(v))
+	}
 }
 
 func TestDateGridPattern(t *testing.T) {
-	var items, week []string
+	var items []string
 	for i := 1; i <= 14; i++ {
-		items = append(items, id(fmt.Sprintf("2026-11-%02d", i)))
+		items = append(items, day(fmt.Sprintf("2026-11-%02d", i)))
 	}
 	app := start(t, calendar.Root{})
 	contract.CheckPattern(t, app, contract.PatternDateGrid, contract.PatternOptions{
 		Selector: id("grid"), Items: items, Next: id("next"), Previous: id("prev"),
 	})
 
-	week = items[7:]
 	app = start(t, calendar.Root{DefaultValue: []date.ISODate{d("2026-11-09")}})
-	contract.CheckRTL(t, app, contract.PatternOptions{Items: week})
+	contract.CheckRTL(t, app, contract.PatternOptions{Items: items[7:]})
 }

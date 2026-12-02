@@ -48,28 +48,25 @@ func calendarParts(t theme, prefix string, months int, selects bool) []core.Node
 	header = append(header, calendar.Next{View: button("next", "›")})
 	grids := make([]core.Node, months)
 	for i := range grids {
-		// Each grid names its days apart: the second shows the first's last
-		// days as outside days.
-		dayID := prefix + "-"
-		if months > 1 {
-			dayID += strconv.Itoa(i) + "-"
-		}
 		var head core.Node = core.Group{}
 		if selects && i > 0 || !selects && months > 1 {
 			head = calendar.Heading{Offset: i, View: core.View{Style: t.caption()}}
 		}
-		grids[i] = core.View{Style: core.Style{Gap: 6}, Children: []core.Node{head, calendar.Grid{Offset: i, View: core.View{Children: []core.Node{
-			calendar.Weekdays{Weekday: func(cx *core.Scope, day time.Weekday) core.Node {
-				return calendar.Weekday{Day: day, View: core.View{Style: core.Style{Width: core.Pt(32)}.Merge(t.caption())}}
-			}},
-			calendar.Weeks{Day: func(cx *core.Scope, day date.ISODate) core.Node {
-				return calendar.Day{Date: day, View: core.View{
-					TestID: dayID + day.String(), Class: dayClass,
+		grids[i] = core.View{Style: core.Style{Gap: 6}, Children: []core.Node{head, calendar.Grid{
+			Offset: i,
+			// Each grid is told apart by its month's offset.
+			View: core.View{TestID: prefix + "-grid-" + strconv.Itoa(i)},
+			Weekday: func(cx *core.Scope, day time.Weekday) core.Node {
+				return calendar.Weekday{View: core.View{Style: core.Style{Width: core.Pt(32)}.Merge(t.caption())}}
+			},
+			Day: func(cx *core.Scope) core.Node {
+				return calendar.Day{View: core.View{
+					Class: dayClass,
 					Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 						Hover: &core.Style{Background: t.Hover()}, FocusVisible: t.focusRing()},
 				}}
-			}},
-		}}}}}
+			},
+		}}}
 	}
 	if months > 1 && !selects {
 		header = []core.Node{header[0], core.View{Style: core.Style{FlexGrow: 1}}, header[len(header)-1]}

@@ -12,52 +12,51 @@ import (
 	"github.com/oneo-me/nsgo-ui/value/date"
 )
 
-var row = core.Style{Direction: core.Row}
-
-// Previous turns the months back by PageBy. Its View renders as a
-// base.Button labelled "Previous month", disabled at Min's month.
+// Previous turns the months back by PageBy, as a base.CalendarControl
+// labelled "Previous month" in the user's language, disabled at Min's
+// month. A View with no children shows ‹.
 type Previous struct {
 	View core.View
 }
 
 // Render implements core.Node.
 func (p Previous) Render(cx *core.Scope) core.Node {
-	return use(cx, "Previous").turnButton(cx, p.View, -1, "previous", "Previous month")
+	return use(cx, "Previous").turnButton(cx, p.View, base.CalendarPrevious, -1, "previous")
 }
 
-// Next turns the months on by PageBy. Its View renders as a base.Button
-// labelled "Next month", disabled at Max's month.
+// Next turns the months on by PageBy, as a base.CalendarControl labelled
+// "Next month" in the user's language, disabled at Max's month. A View
+// with no children shows ›.
 type Next struct {
 	View core.View
 }
 
 // Render implements core.Node.
 func (n Next) Render(cx *core.Scope) core.Node {
-	return use(cx, "Next").turnButton(cx, n.View, 1, "next", "Next month")
+	return use(cx, "Next").turnButton(cx, n.View, base.CalendarNext, 1, "next")
 }
 
-func (r *rootCtx) turnButton(cx *core.Scope, v core.View, dir int, part, label string) core.Node {
+func (r *rootCtx) turnButton(cx *core.Scope, v core.View, kind base.CalendarItemKind, dir int, part string) core.Node {
 	disabled := func() bool { return r.comp.Disabled() || !r.canTurn(dir*r.pageStep()) }
-	v = primitive.Part{
-		Slot:     primitive.Slot("calendar", part),
-		Scope:    cx,
-		Label:    label,
-		Disabled: disabled,
+	out := primitive.Adopt(cx, base.CalendarControl{
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Kind: kind, Label: v.Label,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+	}, v)
+	out.Disabled = primitive.Any(out.Disabled, r.comp.Disabled)
+	return primitive.Part{
+		Slot:  primitive.Slot("calendar", part),
+		Scope: cx,
 		PartStates: primitive.DataStates(func() []string {
 			if disabled() {
 				return []string{primitive.DataDisabled}
 			}
 			return nil
 		}),
-		OnPress: func(core.PressEvent) {
-			r.setMonth(date.AddMonths(core.Untracked(cx, r.page), dir*r.pageStep()), behavior.ReasonItemPress)
-		},
-	}.Bind(v)
-	return primitive.Button(cx, v)
+	}.Bind(out)
 }
 
-// Heading names the month shown at Offset, "November 2026", as a
-// RoleHeader; a View with no children shows the name.
+// Heading names the month shown at Offset in Locale, "November 2026", as
+// a base.CalendarHeading; a View with no children shows the name.
 type Heading struct {
 	View core.View
 	// Offset is the month's, from 0 for the first shown.
@@ -67,16 +66,21 @@ type Heading struct {
 // Render implements core.Node.
 func (h Heading) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Heading")
+	v := h.View
 	name := func() string { return r.monthTitle(r.monthAt(h.Offset)) }
-	v := primitive.Part{
-		Slot:      primitive.Slot("calendar", "heading"),
-		Role:      core.RoleHeader,
-		LabelFunc: name,
-	}.Bind(h.View)
-	if len(v.Children) == 0 {
-		v.Children = []core.Node{core.Text{ContentFunc: name}}
+	out := primitive.Adopt(cx, base.CalendarHeading{
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Offset: h.Offset,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
+	}, v)
+	out.Children = v.Children
+	if len(out.Children) == 0 {
+		out.Children = []core.Node{core.Text{ContentFunc: name}}
 	}
-	return v
+	out.Label, out.LabelFunc = v.Label, v.LabelFunc
+	if out.Label == "" && out.LabelFunc == nil {
+		out.LabelFunc = name
+	}
+	return primitive.Part{Slot: primitive.Slot("calendar", "heading")}.Bind(out)
 }
 
 // selectHooks are v's hooks with slot shown.
@@ -97,7 +101,6 @@ type MonthSelect struct {
 // Render implements core.Node.
 func (s MonthSelect) Render(cx *core.Scope) core.Node {
 	r := use(cx, "MonthSelect")
-	v := s.View
 	names := date.MonthNames(r.locale, date.Wide)
 	items := func() []base.SelectItem {
 		year := r.page().Year
@@ -108,7 +111,7 @@ func (s MonthSelect) Render(cx *core.Scope) core.Node {
 		}
 		return out
 	}
-	return r.pickSelect(v, "month-select", "Month", items,
+	return r.pickSelect(s.View, "month-select", "Month", items,
 		func() string { return strconv.Itoa(int(r.page().Month)) },
 		func(n int) date.ISODate {
 			p := core.Untracked(cx, r.page)
@@ -131,15 +134,14 @@ func (s YearSelect) Render(cx *core.Scope) core.Node {
 	r := use(cx, "YearSelect")
 	items := func() []base.SelectItem {
 		from, to := s.From, s.To
-		today := r.today.Get().Year
 		if from == 0 {
-			from = today - 50
+			from = r.today.Year - 50
 			if !r.cfg.Min.IsZero() {
 				from = r.cfg.Min.Year
 			}
 		}
 		if to == 0 {
-			to = today + 50
+			to = r.today.Year + 50
 			if !r.cfg.Max.IsZero() {
 				to = r.cfg.Max.Year
 			}
@@ -203,277 +205,165 @@ func (r *rootCtx) pickSelect(v core.View, part, label string, items func() []bas
 	}
 }
 
-type gridCtx struct {
-	month func() date.ISODate
-}
-
-var gridKey = core.NewKey[*gridCtx]("nsgo-ui/calendar.Grid", nil)
-
-// Grid is the month shown at Offset as a RoleGrid named by the month. A
-// View with no children shows Weekdays and Weeks.
+// Grid is the month shown at Offset, a base.CalendarGrid shown as a
+// RoleGrid named by the month: a row of Weekday column headers and the
+// month's weeks of Day buttons, which it lays out itself. Its cells are
+// made once, a turn of the months changing the days they show.
 type Grid struct {
 	View core.View
 	// Offset is the month's, from 0 for the first shown.
 	Offset int
+	// Row is the class and style of each row: the weekdays' and each
+	// week's.
+	Row core.View
+	// Weekday makes each column header, a Weekday{} when nil.
+	Weekday func(cx *core.Scope, day time.Weekday) core.Node
+	// Day makes each day, a Day{} when nil; StateOf(cx) reads the day it
+	// shows.
+	Day func(cx *core.Scope) core.Node
 }
 
 // Render implements core.Node.
 func (g Grid) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Grid")
 	month := core.NewMemo(cx, func() date.ISODate { return r.monthAt(g.Offset) })
-	gridKey.Provide(cx, &gridCtx{month: month.Get})
 	v := primitive.Part{
 		Slot:            primitive.Slot("calendar", "grid"),
 		Role:            core.RoleGrid,
 		LabelFunc:       func() string { return r.monthTitle(month.Get()) },
 		MultiSelectable: r.cfg.Mode != Single,
 	}.Bind(g.View)
-	if len(v.Children) == 0 {
-		v.Children = []core.Node{Weekdays{}, Weeks{}}
-	}
-	return v
+	return primitive.Adopt(cx, base.CalendarGrid{
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Offset: g.Offset,
+		HeaderCell: func(wd time.Weekday) core.Node {
+			return core.Func(func(cx *core.Scope) core.Node {
+				weekdayKey.Provide(cx, &wd)
+				if g.Weekday != nil {
+					return g.Weekday(cx, wd)
+				}
+				return Weekday{}
+			})
+		},
+		Cell: func(state func() base.CalendarDayState) core.Node {
+			return core.Func(func(cx *core.Scope) core.Node {
+				dayKey.Provide(cx, func() DayState { return dayState(state()) })
+				if g.Day != nil {
+					return g.Day(cx)
+				}
+				return Day{}
+			})
+		},
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
+		RowClass: g.Row.Class, RowStyle: g.Row.Style,
+	}, v)
 }
 
-func useGrid(cx *core.Scope, part string) (*rootCtx, *gridCtx) {
-	r := use(cx, part)
-	g := gridKey.Use(cx)
-	if g == nil {
-		panic("calendar." + part + " must be rendered inside calendar.Grid")
-	}
-	return r, g
-}
+var weekdayKey = core.NewKey[*time.Weekday]("nsgo-ui/calendar.Weekday", nil)
 
-// Weekdays is the row of weekday column headers, from the first day of the
-// week; Weekday makes each, a Weekday{Day: day} when nil.
-type Weekdays struct {
-	View    core.View
-	Weekday func(cx *core.Scope, day time.Weekday) core.Node
-}
-
-// Render implements core.Node.
-func (w Weekdays) Render(cx *core.Scope) core.Node {
-	r, _ := useGrid(cx, "Weekdays")
-	v := w.View
-	if v.StyleFunc == nil && v.Class == "" {
-		v.Style = row.Merge(v.Style)
-	}
-	v = primitive.Part{Slot: primitive.Slot("calendar", "weekdays"), Role: core.RoleRow}.Bind(v)
-	v.Children = slices.Clone(v.Children)
-	for i := range 7 {
-		day := (r.weekStart + time.Weekday(i)) % 7
-		var n core.Node = Weekday{Day: day}
-		if w.Weekday != nil {
-			n = w.Weekday(cx, day)
-		}
-		v.Children = append(v.Children, n)
-	}
-	return v
-}
-
-// Weekday is a column header naming Day in full for assistive technology;
-// a View with no children shows its name as Root.WeekdayFormat says.
+// Weekday is a Grid's column header, a base.CalendarHeaderCell shown as a
+// RoleColumnHeader naming its weekday in full in Locale; a View with no
+// children shows the name as Root.WeekdayFormat says.
 type Weekday struct {
 	View core.View
-	Day  time.Weekday
 }
 
 // Render implements core.Node.
 func (w Weekday) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Weekday")
-	v := primitive.Part{
-		Slot:  primitive.Slot("calendar", "weekday"),
-		Role:  core.RoleColumnHeader,
-		Label: date.WeekdayNames(r.locale, date.Wide)[w.Day],
-	}.Bind(w.View)
-	if len(v.Children) == 0 {
-		v.Children = []core.Node{core.Text{Content: date.WeekdayNames(r.locale, r.cfg.WeekdayFormat.width())[w.Day]}}
+	wd := weekdayKey.Use(cx)
+	if wd == nil {
+		panic("calendar.Weekday must be rendered by a calendar.Grid")
 	}
-	return v
+	v := w.View
+	out := primitive.Adopt(cx, base.CalendarHeaderCell{
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Children: v.Children,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
+	}, v)
+	if len(v.Children) == 0 {
+		out.Children = []core.Node{core.Text{Content: date.WeekdayNames(r.locale, r.cfg.WeekdayFormat.width())[*wd]}}
+	}
+	out.Role, out.Disabled = core.RoleColumnHeader, v.Disabled
+	out.Label, out.LabelFunc = v.Label, v.LabelFunc
+	if out.Label == "" && out.LabelFunc == nil {
+		out.Label = date.WeekdayNames(r.locale, date.Wide)[*wd]
+	}
+	return primitive.Part{Slot: primitive.Slot("calendar", "weekday")}.Bind(out)
 }
 
-// Weeks is the grid's weeks, 6 with Root.FixedWeeks and otherwise as many
-// as the month spans. Week makes each week's row view, the days going
-// after its children (a row when nil); Day makes each day, a
-// Day{Date: day} when nil.
-type Weeks struct {
-	View core.View
-	Week func(cx *core.Scope, days [7]date.ISODate) core.View
-	Day  func(cx *core.Scope, day date.ISODate) core.Node
+// DayState is the day a Day shows.
+type DayState struct {
+	Date date.ISODate
+	// Outside is a day of the month before or after its grid's.
+	Selected, Today, Outside bool
+	// RangeStart, RangeMiddle and RangeEnd are a complete range's days.
+	RangeStart, RangeMiddle, RangeEnd bool
+	// Disabled takes no focus and no press; Unavailable takes the focus
+	// and no press.
+	Disabled, Unavailable bool
+	// Preview is a day of the range a first pick would make with the day
+	// hovered or focused.
+	Preview bool
 }
 
-// Render implements core.Node.
-func (w Weeks) Render(cx *core.Scope) core.Node {
-	r, g := useGrid(cx, "Weeks")
-	weeks := func() [][7]date.ISODate { return date.MonthGrid(g.month(), r.weekStart, r.cfg.FixedWeeks) }
-	each := core.Each(weeks, func(days [7]date.ISODate) date.ISODate { return days[0] },
-		func(cx *core.Scope, item func() [7]date.ISODate, _ func() int) core.Node {
-			days := core.Untracked(cx, item)
-			rv := core.View{Style: row}
-			if w.Week != nil {
-				rv = w.Week(cx, days)
-			}
-			rv = primitive.Part{Slot: primitive.Slot("calendar", "week"), Role: core.RoleRow}.Bind(rv)
-			rv.Children = slices.Clone(rv.Children)
-			for _, d := range days {
-				var n core.Node = Day{Date: d}
-				if w.Day != nil {
-					n = w.Day(cx, d)
-				}
-				rv.Children = append(rv.Children, n)
-			}
-			return rv
-		})
-	v := primitive.Part{Slot: primitive.Slot("calendar", "weeks"), Role: core.RoleRowGroup}.Bind(w.View)
-	v.Children = append(slices.Clone(v.Children), each)
-	return v
+func dayState(s base.CalendarDayState) DayState {
+	return DayState{Date: date.FromTime(s.Date), Selected: s.Selected, Today: s.Today, Outside: s.Outside,
+		RangeStart: s.RangeStart, RangeMiddle: s.RangeMiddle, RangeEnd: s.RangeEnd,
+		Disabled: s.Disabled, Unavailable: s.Unavailable, Preview: s.Preview}
 }
 
-// Day is one day of a Grid, a base.Button labelled by its full date that
-// picks it when pressed. A View with no children shows the day's number.
-// A day of the months around is "outside"; unless Root.ShowOutsideDays it
-// shows nothing and is hidden.
+var dayKey = core.NewKey[func() DayState]("nsgo-ui/calendar.Day", nil)
+
+// StateOf returns the day of the Grid.Day that cx renders, tracked: it
+// changes as the months turn and the value changes. Nil outside one.
+func StateOf(cx *core.Scope) func() DayState { return dayKey.Use(cx) }
+
+// Day is a day of a Grid, a base.CalendarCell: a button labelled by its
+// full date in Locale that picks it when pressed. A View with no children
+// shows the day's number. A day of the months around is "outside"; unless
+// Root.ShowOutsideDays it shows nothing and is hidden.
 type Day struct {
 	View core.View
-	Date date.ISODate
 }
 
 // Render implements core.Node.
 func (d Day) Render(cx *core.Scope) core.Node {
-	r, g := useGrid(cx, "Day")
-	day := d.Date
-	outside := core.NewMemo(cx, func() bool { return !date.IsSameMonth(day, g.month()) })
-	hidden := func() bool { return outside.Get() && !r.cfg.ShowOutsideDays }
-	disabled := core.NewMemo(cx, func() bool { return r.comp.Disabled() || !r.inBounds(day) || hidden() })
-	blocked := core.NewMemo(cx, func() bool { return !disabled.Get() && r.blocked(day) })
-	stop := core.NewMemo(cx, func() bool { return !outside.Get() && !disabled.Get() && r.tabStop.Get() == day })
-	selected := func() bool { return !hidden() && r.selected(day) }
-
+	r := use(cx, "Day")
+	state := dayKey.Use(cx)
+	if state == nil {
+		panic("calendar.Day must be rendered by a calendar.Grid")
+	}
+	day := func() date.ISODate { return state().Date }
 	v := d.View
-	v.Ref = primitive.RefOr(v.Ref)
-	me := v.Ref
 	children := v.Children
 	if len(children) == 0 {
-		children = []core.Node{core.Text{Content: r.dayNumber(day)}}
+		children = []core.Node{core.Text{ContentFunc: func() string { return r.dayNumber(day()) }}}
 	}
-	v.Children = []core.Node{core.Show{When: func() bool { return !hidden() }, Then: func(*core.Scope) core.Node { return core.Group(children) }}}
-	if v.Label == "" && v.LabelFunc == nil {
-		v.LabelFunc = func() string { return r.dayLabel(day) }
+	out := primitive.Adopt(cx, base.CalendarCell{
+		Ref: v.Ref, Hooks: primitive.Hooks(v), Children: children,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
+	}, v)
+	out.Label, out.LabelFunc = v.Label, v.LabelFunc
+	if out.Label == "" && out.LabelFunc == nil {
+		out.LabelFunc = func() string {
+			if s := state(); s.Outside && !r.cfg.ShowOutsideDays {
+				return "" // hidden: it names no day
+			}
+			return r.dayLabel(day())
+		}
 	}
-	v = primitive.Part{
-		Slot:     primitive.Slot("calendar", "day"),
-		Scope:    cx,
-		Selected: selected,
-		Hidden:   hidden,
-		PartStates: func() core.PartStates {
+	return primitive.Part{
+		Slot:  primitive.Slot("calendar", "day"),
+		Scope: cx,
+		PartStates: primitive.DataStates(func() []string {
+			s := state()
 			var data []string
-			on := func(ok bool, name string) {
-				if ok {
-					data = append(data, name)
-				}
+			if s.Selected {
+				data = append(data, primitive.DataSelected)
 			}
-			on(selected(), primitive.DataSelected)
-			on(day == r.today.Get(), DataToday)
-			on(disabled.Get(), primitive.DataDisabled)
-			on(blocked.Get(), DataUnavailable)
-			on(outside.Get(), DataOutside)
-			if !hidden() {
-				data = append(data, r.rangeData(day)...)
-				on(r.previewed(day), DataPreview)
+			if s.Disabled {
+				data = append(data, primitive.DataDisabled)
 			}
-			return core.PartStates{Data: data, Disabled: blocked.Get()}
-		},
-		OnPress: func(core.PressEvent) {
-			if !r.pick(day, behavior.ReasonItemPress) {
-				return
-			}
-			if core.Untracked(cx, outside.Get) {
-				r.reveal(day, behavior.ReasonItemPress)
-			}
-			r.cursor.Set(day)
-		},
-		OnKeyDown: func(ev core.KeyEvent) bool { return r.key(cx, day, ev) },
-		OnFocus: func() {
-			cx.Batch(func() {
-				r.cursor.Set(day)
-				if r.focusTo.GetUntracked() == day {
-					r.focusTo.Set(date.ISODate{})
-				}
-				if !r.anchor.GetUntracked().IsZero() {
-					r.preview.Set(day)
-				}
-			})
-		},
-	}.Bind(v)
-	v.Disabled = disabled.Get
-	v.Focusable = stop.Get
-	v.OnMouseEnter = primitive.Chain(func(core.MouseEvent) {
-		if !r.anchor.GetUntracked().IsZero() && !core.Untracked(cx, hidden) {
-			r.preview.Set(day)
-		}
-	}, v.OnMouseEnter)
-	laidOut := core.NewSignal(cx, false)
-	v.OnLayout = primitive.Chain(func(core.Bounds) {
-		if !laidOut.GetUntracked() {
-			laidOut.Set(true)
-		}
-	}, v.OnLayout)
-	// The keyboard comes here once the day is laid out.
-	cx.Effect(func() {
-		if !laidOut.Get() || !stop.Get() || r.focusTo.Get() != day {
-			return
-		}
-		cx.Untrack(func() {
-			r.focusTo.Set(date.ISODate{})
-			me.Focus()
-		})
-	})
-	return primitive.Button(cx, v)
-}
-
-// key handles a key on day, and reports whether it took it.
-func (r *rootCtx) key(cx *core.Scope, day date.ISODate, ev core.KeyEvent) bool {
-	m := ev.Modifiers
-	if m.Control || m.Alt || m.Platform {
-		return false
-	}
-	back, fwd := -1, 1
-	if cx.Env().RTL() {
-		back, fwd = 1, -1
-	}
-	var to date.ISODate
-	switch ev.Key {
-	case "left":
-		to = date.AddDays(day, back)
-	case "right":
-		to = date.AddDays(day, fwd)
-	case "up":
-		to = date.AddDays(day, -7)
-	case "down":
-		to = date.AddDays(day, 7)
-	case "home":
-		to = date.StartOfWeek(day, r.weekStart)
-	case "end":
-		to = date.EndOfWeek(day, r.weekStart)
-	case "pageup", "pagedown":
-		n := 1
-		if ev.Key == "pageup" {
-			n = -1
-		}
-		if m.Shift {
-			to = date.AddYears(day, n)
-		} else {
-			to = date.AddMonths(day, n)
-		}
-	case "escape":
-		return r.cancelDraft()
-	default:
-		return false
-	}
-	if m.Shift && ev.Key != "pageup" && ev.Key != "pagedown" {
-		return false
-	}
-	if to = r.clamp(to); to != day {
-		r.moveTo(to)
-	}
-	return true
+			return slices.Clip(data)
+		}),
+	}.Bind(out)
 }

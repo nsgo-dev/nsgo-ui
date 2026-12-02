@@ -84,23 +84,14 @@ func (c *Controller) turnTo(r *rootCtx, m date.ISODate) error {
 	return nil
 }
 
-// Select picks d as a press would: in Range mode the first call sets the
-// anchor and the second reports the range. The months turn to show d.
-func (c *Controller) Select(d date.ISODate) error {
+// Select picks dates as presses would: a date in Single mode, a date
+// toggled for each in Multiple mode and a range's start and end in Range
+// mode, refusing unavailable days and ranges MinDays, MaxDays or an
+// unavailable day forbid. The months turn to show the first date.
+func (c *Controller) Select(dates ...date.ISODate) error {
 	r, err := c.rootCtx()
 	if err != nil {
 		return err
 	}
-	r.reveal(d, behavior.ReasonImperative)
-	if !r.pick(d, behavior.ReasonImperative) {
-		return primitive.ErrCanceled
-	}
-	return nil
-}
-
-// CancelRange drops a drafted range's anchor, and reports whether there
-// was one.
-func (c *Controller) CancelRange() bool {
-	r, err := c.rootCtx()
-	return err == nil && r.cancelDraft()
+	return r.pick(dates, behavior.ReasonImperative)
 }
