@@ -73,6 +73,7 @@ const (
 	RangeOverflow   = primitive.RangeOverflow
 	StepMismatch    = primitive.StepMismatch
 	CustomError     = primitive.CustomError
+	BadInput        = primitive.BadInput
 )
 
 // Root is a form. Its View is the form's element: View.Label names it for
