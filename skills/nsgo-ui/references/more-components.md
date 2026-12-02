@@ -132,6 +132,43 @@ func Composer(cx *core.Scope, sent *[]triggermenu.Selection) core.Node {
 }
 ```
 
+## Color picker
+
+`colorpicker` builds on `value/color`, `behavior.Area` and `behavior.Listbox`. `Root` holds a `value/color.Color` in a working `Space` (`HSV` by default, or `HSL`, `SRGB`, `OKLCH`; `SpaceFunc` switches reactively), formats it with `Format` (`FormatAuto`, `FormatHex`, `FormatRGB`, `FormatHSL`, `FormatHSV`, `FormatOKLCH`, `FormatDisplayP3`), checks it against `Gamut` (`SRGB` by default, or `DisplayP3`) with `data-out-of-gamut` states, participates in `form.Root` and `field.Root`, and exposes `StateOf` / `AreaStateOf` / `SliderStateOf` for styling.
+
+Parts: `Area` / `AreaThumb` (2D surface; defaults to S/V, S/L, R/G or C/L for the active space), `Slider` / `SliderThumb` (`Channel` and `Horizontal`/`Vertical` orientation), `Swatch`, `Input`, `ChannelInput`, `EyeDropper` (enabled only where `Env.CanPickScreenColor` is true, otherwise disabled with `data-unsupported`), and `Swatches` / `SwatchItem` (a preset listbox). Dragging reports live values to `OnValueChange` and commits once via `OnValueCommit` when the drag ends; arrow keys step by one unit, Shift multiplies by 10, PageUp/PageDown move a tenth of the channel range, Home/End jump to bounds, and Escape in `Input` or `ChannelInput` reverts draft text. Agents read `"value"`, `"space"`, `"gamut"`, `"outOfGamut"` and `"channels"`, and act with `"setValue"`, `"setChannel"` and `"fitGamut"`:
+
+```go
+// BrandColorPicker is a color picker with 2D area, hue slider, swatch, inputs,
+// eye dropper and preset swatches.
+func BrandColorPicker(cx *core.Scope) core.Node {
+	ctl := colorpicker.NewController()
+	return colorpicker.Root{
+		Space:        color.HSV,
+		Format:       colorpicker.FormatHex,
+		Gamut:        color.SRGB,
+		DefaultValue: color.New(color.HSV, 217, 76, 96),
+		Controller:   ctl,
+		Name:         "brand",
+		View: core.View{Label: "Brand color", Children: []core.Node{
+			colorpicker.Area{View: core.View{TestID: "area", Style: core.Style{Width: core.Pt(220), Height: core.Pt(140)}, Children: []core.Node{
+				colorpicker.AreaThumb{View: core.View{TestID: "area-thumb", Style: core.Style{Width: core.Pt(12), Height: core.Pt(12)}}},
+			}}},
+			colorpicker.Slider{Channel: colorpicker.ChannelHue, View: core.View{TestID: "hue", Style: core.Style{Width: core.Pt(220), Height: core.Pt(16)}, Children: []core.Node{
+				colorpicker.SliderThumb{View: core.View{TestID: "hue-thumb", Style: core.Style{Width: core.Pt(16), Height: core.Pt(16)}}},
+			}}},
+			colorpicker.Swatch{View: core.View{TestID: "swatch", Style: core.Style{Width: core.Pt(24), Height: core.Pt(24)}}},
+			colorpicker.Input{View: core.Input{TestID: "input"}},
+			colorpicker.ChannelInput{Channel: colorpicker.ChannelAlpha, View: core.Input{TestID: "alpha"}},
+			colorpicker.EyeDropper{View: core.View{TestID: "dropper", Children: text("Pick")}},
+			colorpicker.Swatches{View: core.View{TestID: "swatches", Children: []core.Node{
+				colorpicker.SwatchItem{Value: color.New(color.SRGB, 1, 0, 0), View: core.View{TestID: "sw-red", Label: "Red", Style: core.Style{Width: core.Pt(24), Height: core.Pt(24)}}},
+			}}},
+		}},
+	}
+}
+```
+
 ## Forms
 
 `form.Root` submits the controls inside it: `form.Submit`, Enter in a single-line input, `Controller.Submit()` or the agent action `submit` validates every control first. Constraints live on the `field.Root`; `Validate` sees every value, and `Errors` adds a server's messages by name. `Values` hold the controls' own Go types, one entry per value, without disabled controls. `field.FieldSet` disables or names a group of fields:
