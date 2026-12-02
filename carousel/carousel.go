@@ -31,6 +31,18 @@
 // reactive Progress, Page, PageCount, Offset, Playing, Paused and Dragging
 // signals.
 //
+// Every Item renders base.CarouselItem and every button base.Button, which
+// give them their roles, labels and hooks; the Root, Viewport and Content
+// keep nsgo-ui's track and gestures (base.Carousel's own scroll view and
+// slide state take no slides per page, alignment, free dragging or
+// autoplay). Every part shows its slot ("carousel", "carousel-viewport",
+// "carousel-content", "carousel-item", "carousel-previous",
+// "carousel-next", "carousel-indicator-group", "carousel-indicator",
+// "carousel-play-toggle") and the "orientation" data state; the Root shows
+// "dragging", "playing", "paused", "can-previous" and "can-next", an Item
+// "active" or "inert" and "selected", buttons "disabled", an Indicator
+// "selected" and the PlayToggle "playing" and "paused".
+//
 // Root registers a "carousel" component with the active agent.Bridge,
 // exposing "page", "pageCount", "slideCount", "progress", "playing",
 // "paused", "loop", "orientation", its slide Items, and "setPage", "next",
@@ -43,6 +55,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -191,6 +204,42 @@ func useRoot(cx *core.Scope, part string) *rootCtx {
 
 // StateOf returns the reactive State of the carousel cx renders in.
 func StateOf(cx *core.Scope) State { return useRoot(cx, "StateOf") }
+
+// orientation returns the "orientation" data state.
+func (r *rootCtx) orientation() string {
+	return primitive.DataValue(primitive.DataOrientation, r.opts.Orientation.String())
+}
+
+// states returns part states showing the data states fn returns, after
+// the orientation.
+func (r *rootCtx) states(fn func() []string) func() core.PartStates {
+	return primitive.DataStates(func() []string {
+		data := []string{r.orientation()}
+		if fn != nil {
+			data = append(data, fn()...)
+		}
+		return data
+	})
+}
+
+// button renders v, part's, as a base.Button with role.
+func (r *rootCtx) button(cx *core.Scope, v core.View, part string, role core.Role) core.View {
+	if v.Role == core.RoleNone {
+		v.Role = role
+	}
+	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("carousel", part)), v.PartStates)
+	return primitive.Button(cx, v)
+}
+
+// disabledData returns DataDisabled while disabled is true.
+func disabledData(disabled func() bool) func() []string {
+	return func() []string {
+		if disabled != nil && disabled() {
+			return []string{primitive.DataDisabled}
+		}
+		return nil
+	}
+}
 
 func (r *rootCtx) horizontal() bool { return r.opts.Orientation == primitive.Horizontal }
 
@@ -508,6 +557,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	disabled := primitive.Any(c.Disabled, v.Disabled)
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "carousel",
+		Slot:      primitive.Slot("carousel", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
@@ -720,7 +770,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	return primitive.Part{
 		Role: core.RoleRegion,
 		PartStates: func() core.PartStates {
-			data := []string{c.Orientation.String()}
+			data := []string{r.orientation()}
 			if r.Dragging() {
 				data = append(data, "dragging")
 			}
@@ -801,9 +851,10 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	g := newGesture(cx, r)
 	v = g.bind(v)
 	return primitive.Part{
+		Slot:    primitive.Slot("carousel", "viewport"),
 		NoFocus: true,
 		PartStates: func() core.PartStates {
-			data := []string{r.opts.Orientation.String()}
+			data := []string{r.orientation()}
 			if r.Dragging() {
 				data = append(data, "dragging")
 			}
@@ -852,9 +903,10 @@ func (c Content) Render(cx *core.Scope) core.Node {
 		return s
 	}
 	return primitive.Part{
+		Slot:    primitive.Slot("carousel", "content"),
 		NoFocus: true,
 		PartStates: func() core.PartStates {
-			data := []string{r.opts.Orientation.String()}
+			data := []string{r.orientation()}
 			if r.Dragging() {
 				data = append(data, "dragging")
 			}
@@ -956,22 +1008,28 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		r.comp.Region(cx, fmt.Sprintf("%d", idx), visible)
 	}
 
+	// Outside a base.Carousel, whose slide state nsgo-ui's track does not
+	// use, base.CarouselItem is the slide's group.
+	v = primitive.Adopt(cx, base.CarouselItem{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		Label: v.Label, TestID: v.TestID, Tooltip: v.Tooltip,
+	}, v)
 	return primitive.Part{
+		Slot:   primitive.Slot("carousel", "item"),
 		Role:   core.RoleGroup,
 		Hidden: func() bool { return !visible() },
 		PartStates: func() core.PartStates {
-			vis := visible()
 			idx, _ := indexOf()
-			data := []string{}
-			if vis {
-				data = append(data, "active")
-			} else {
-				data = append(data, "inert")
+			selected := idx == r.Page()
+			data := []string{r.orientation(), "inert"}
+			if visible() {
+				data[1] = "active"
 			}
-			return core.PartStates{
-				Selected: idx == r.Page(),
-				Data:     data,
+			if selected {
+				data = append(data, primitive.DataSelected)
 			}
+			return core.PartStates{Selected: selected, Data: data}
 		},
 	}.Bind(v)
 }
@@ -988,12 +1046,13 @@ func (p Previous) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = "Previous slide"
 	}
+	disabled := primitive.Any(func() bool { return !r.CanPrevious() }, v.Disabled)
 	return primitive.Part{
-		Scope:    cx,
-		Role:     core.RoleButton,
-		Disabled: func() bool { return !r.CanPrevious() },
-		OnPress:  func(core.PressEvent) { r.step(-1, behavior.ReasonDecrementPress) },
-	}.Bind(v)
+		Scope:      cx,
+		Disabled:   disabled,
+		PartStates: r.states(disabledData(disabled)),
+		OnPress:    func(core.PressEvent) { r.step(-1, behavior.ReasonDecrementPress) },
+	}.Bind(r.button(cx, v, "previous", core.RoleButton))
 }
 
 // Next steps the carousel to the next page.
@@ -1008,12 +1067,13 @@ func (n Next) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = "Next slide"
 	}
+	disabled := primitive.Any(func() bool { return !r.CanNext() }, v.Disabled)
 	return primitive.Part{
-		Scope:    cx,
-		Role:     core.RoleButton,
-		Disabled: func() bool { return !r.CanNext() },
-		OnPress:  func(core.PressEvent) { r.step(1, behavior.ReasonIncrementPress) },
-	}.Bind(v)
+		Scope:      cx,
+		Disabled:   disabled,
+		PartStates: r.states(disabledData(disabled)),
+		OnPress:    func(core.PressEvent) { r.step(1, behavior.ReasonIncrementPress) },
+	}.Bind(r.button(cx, v, "next", core.RoleButton))
 }
 
 // IndicatorGroup is a RoleTabList holding Indicator tabs, sharing a single
@@ -1034,7 +1094,7 @@ func (g IndicatorGroup) Render(cx *core.Scope) core.Node {
 			return "Slides"
 		}
 	}
-	v = primitive.Part{Role: core.RoleTabList}.Bind(v)
+	v = primitive.Part{Slot: primitive.Slot("carousel", "indicator-group"), Role: core.RoleTabList, PartStates: r.states(nil)}.Bind(v)
 	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
 	return v
 }
@@ -1055,14 +1115,21 @@ func (ind Indicator) Render(cx *core.Scope) core.Node {
 			return fmt.Sprintf("Slide %d of %d", ind.Page+1, max(r.PageCount(), 1))
 		}
 	}
+	disabled := primitive.Any(r.comp.Disabled, v.Disabled)
 	v = primitive.Part{
 		Scope:    cx,
-		Role:     core.RoleTab,
 		Selected: selected,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
-		OnPress:  func(core.PressEvent) { r.goTo(ind.Page, behavior.ReasonItemPress, true) },
-	}.Bind(v)
+		PartStates: r.states(func() []string {
+			data := disabledData(disabled)()
+			if selected() {
+				data = append(data, primitive.DataSelected)
+			}
+			return data
+		}),
+		OnPress: func(core.PressEvent) { r.goTo(ind.Page, behavior.ReasonItemPress, true) },
+	}.Bind(r.button(cx, v, "indicator", core.RoleTab))
 	return r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: primitive.Any(r.comp.Disabled, v.Disabled),
@@ -1087,26 +1154,26 @@ func (p PlayToggle) Render(cx *core.Scope) core.Node {
 			return "Play slideshow"
 		}
 	}
+	disabled := primitive.Any(r.comp.Disabled, v.Disabled)
 	return primitive.Part{
 		Scope:    cx,
-		Role:     core.RoleButton,
 		Pressed:  r.Playing,
 		Disabled: r.comp.Disabled,
 		ReadOnly: r.comp.ReadOnly,
-		PartStates: func() core.PartStates {
-			var data []string
+		PartStates: r.states(func() []string {
+			data := disabledData(disabled)()
 			if r.Playing() {
 				data = append(data, "playing")
 			}
 			if r.Paused() {
 				data = append(data, "paused")
 			}
-			return core.PartStates{Data: data}
-		},
+			return data
+		}),
 		OnPress: func(core.PressEvent) {
 			r.playing.Set(!r.playing.Peek(), behavior.ReasonTriggerPress)
 		},
-	}.Bind(v)
+	}.Bind(r.button(cx, v, "play-toggle", core.RoleButton))
 }
 
 // Controller exposes a carousel to code outside its tree.
