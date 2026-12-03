@@ -7,43 +7,49 @@
 //			resizable.Panel{ID: "files", DefaultSize: resizable.Percent(25),
 //				MinSize: resizable.Points(160), Collapsible: true,
 //				View: core.View{Label: "Files", Children: ...}},
-//			resizable.Handle{View: core.View{Style: ...}},
+//			resizable.Handle{View: core.View{Class: "bg-border"}},
 //			resizable.Panel{ID: "code", MinSize: resizable.Percent(30), View: ...},
 //		}}}
 //
-// The layout is one size a panel, in percent of the group's size with its
-// handles left out, adding up to 100: controlled with Layout, or kept by
-// Root from DefaultLayout or the panels' DefaultSize, the panels without one
-// sharing what is left. OnLayoutChange can cancel each change and
-// OnLayoutCommit reports the layout once an interaction ends: a drag as it
-// lets go, every key at once. A panel's MinSize, MaxSize, DefaultSize and
-// CollapsedSize are in Percent or in Points of the group.
+// The Root is a base.ResizablePanelGroup, each Panel a base.ResizablePanel
+// and each Handle a base.ResizableHandle: base lays the panels out and
+// takes the drags, the keys, the screen readers' steps and Escape, and
+// nsgo-ui keeps the layout, asked of the app before each change.
 //
-// A Handle is an adjustable control (core.RoleAdjustable, as NSGo has no
-// separator role) whose value is the size of the panel before it, from the
-// smallest to the largest size the layout lets it have. Dragging it moves
-// the boundary, the panels on the shrinking side giving way one after
-// another and a Collapsible panel collapsing to its CollapsedSize once
-// dragged past half the way below its minimum; Escape during a drag puts
-// the layout back. The arrow keys along the group (Left and Right mirrored
-// in RTL, or Up and Down for a Vertical group) step it by Step percent,
-// Shift with them and Page Up / Page Down by LargeStep, stopping at a
-// minimum before collapsing a panel; Home and End go to the ends,
-// collapsing a panel that can; and Enter or a double press collapses the
-// collapsible panel beside it, or brings it back to the size it had.
+// The layout is one size a panel, in percent of the group's size with the
+// handles that take room left out, adding up to 100: controlled with
+// Layout, or kept by Root from DefaultLayout or the panels' DefaultSize,
+// the panels without one sharing what is left. OnLayoutChange can cancel
+// each change and OnLayoutCommit reports the layout once an interaction
+// ends: a drag as it lets go, every key at once. A panel's MinSize,
+// MaxSize and DefaultSize are in Percent or in Points of the group, its
+// CollapsedSize in Points.
+//
+// A Handle is base's band, an adjustable control (core.RoleAdjustable, as
+// NSGo has no separator role) with a line in its middle that the Handle's
+// class and style draw; it lies over the boundary taking no room unless
+// TakesRoom. Its value is the size of the panel before it in percent, from
+// the smallest to the largest size the layout lets it have. Dragging it
+// moves the boundary, the panels after it giving way nearest first and a
+// Collapsible panel collapsing once dragged past half its minimum; Escape
+// during a drag puts the layout back. The arrow keys along the group (Left
+// and Right mirrored in RTL, or Up and Down for a Vertical group) move it
+// by Step points, Shift with them and Page Up / Page Down by LargeStep,
+// stopping at a minimum before collapsing a panel; Home and End go to the
+// ends, collapsing a panel that can; and Enter or a double press collapses
+// the collapsible panel beside it, or brings it back to the size it had.
 // Screen readers step it with their increment and decrement actions.
 //
-// With AutoSaveID the layout is kept in the app's storage (a
-// primitive.Preference) as it is committed, and restored the next time a
-// group of the same ID and panel IDs mounts.
+// With AutoSaveID the layout is kept in the app's storage as it is
+// committed, in the format and under the key base.ResizablePanelGroup's
+// AutoSave uses, and restored the next time a group of the same ID
+// mounts. A layout an earlier nsgo-ui saved under AutoSaveID is read once
+// and written again in that format.
 //
-// base.ResizablePanelGroup reports a layout only once a drag ends, with
-// no reason and no way to cancel it, steps its handles by points only for
-// screen readers, without arrow, Home, End or Enter keys, and cannot put a
-// drag back with Escape, so the Root, Panel and Handle stay nsgo-ui's. Every part shows its slot ("resizable",
-// "resizable-panel", "resizable-handle") and the "orientation" data state;
-// inside a Panel, primitive.Var reads the "resizable-panel-size" variable,
-// its size in percent.
+// Every part shows its slot ("resizable", "resizable-panel",
+// "resizable-handle") and the "orientation" data state; inside a Panel,
+// primitive.Var reads the "resizable-panel-size" variable, its size in
+// percent.
 //
 // Root registers a "resizable" component with the active agent.Bridge
 // exposing its "layout", "orientation" and "collapsed" panel IDs, the panels
@@ -61,6 +67,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -70,7 +77,9 @@ import (
 
 // Root is the group of panels. Its View holds the Panels and Handles in
 // order, lays them out along Orientation and names the group for agents
-// with View.Label; View.Disabled stops resizing.
+// with View.Label; View.Disabled stops resizing. Like
+// base.ResizablePanelGroup it fills its container unless its style sizes
+// it.
 type Root struct {
 	View core.View
 	// Orientation is the direction the panels lie in: Horizontal side by
@@ -88,14 +97,14 @@ type Root struct {
 	// OnLayoutCommit reports the layout once an interaction ends: as a
 	// drag lets go, and after every other change.
 	OnLayoutCommit func(layout []float64, d *primitive.Details)
-	// AutoSaveID keeps the layout in the app's storage under this ID and
-	// the panel IDs, restoring it as the group mounts again.
+	// AutoSaveID keeps the layout in the app's storage under this ID,
+	// restoring it as the group mounts again.
 	AutoSaveID string
-	// Step is the percent an arrow key moves a handle; 5 when 0.
-	Step float64
-	// LargeStep is the percent Shift with an arrow key, Page Up and Page
+	// Step is the points an arrow key moves a handle; 10 when 0.
+	Step core.Points
+	// LargeStep is the points Shift with an arrow key, Page Up and Page
 	// Down move a handle; 4 steps when 0.
-	LargeStep float64
+	LargeStep core.Points
 	// Controller, when set, gets the group's API.
 	Controller *Controller
 }
@@ -112,7 +121,7 @@ type entry struct {
 	kind  kind
 	ref   *core.Ref
 	panel Panel
-	size  *core.Signal[float64] // a handle's size along the axis
+	size  *core.Signal[float64] // the room a handle takes along the axis
 }
 
 func (e *entry) id(index int) string {
@@ -131,13 +140,16 @@ type rootCtx struct {
 	version     *core.Signal[int]
 	groupSize   *core.Signal[float64]
 	dragging    *core.Signal[*entry]
-	drag        *behavior.Drag
-	start       []float64
 	defaults    []float64
-	pref        *primitive.Preference[string]
+	autoSave    string
 	restore     map[string]float64
-	step, large float64
-	onCollapse  map[*entry]func(bool, *primitive.Details)
+	// keyReason is the reason of the key a handle is handling, for the
+	// change base asks about.
+	keyReason behavior.Reason
+	// asked says base asked about a change since it was last cleared.
+	asked bool
+	// step and large are the Root's Step and LargeStep.
+	step, large core.Points
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/resizable.Root", nil)
@@ -254,7 +266,7 @@ func (r *rootCtx) ids() []string {
 // fallback is the layout before any change: the saved one, else
 // DefaultLayout, else the panels' DefaultSize. Tracked.
 func (r *rootCtx) fallback(lims []limits) []float64 {
-	if saved := r.saved(); len(saved) == len(lims) {
+	if saved := r.saved(lims); len(saved) == len(lims) {
 		if out := normalize(saved, lims); out != nil {
 			return out
 		}
@@ -303,30 +315,118 @@ func (r *rootCtx) layout() []float64 { return r.resolve(r.state.Get()) }
 
 func (r *rootCtx) peek() []float64 { return core.Untracked(r.cx, r.layout) }
 
-// saved returns the layout kept under AutoSaveID for these panels. Tracked.
-func (r *rootCtx) saved() []float64 {
-	if r.pref == nil {
+// savedLayout is what AutoSaveID keeps, as base.ResizablePanelGroup's
+// AutoSave does: each panel's share in percent, negative for none, and
+// whether it is collapsed, in the panels' order.
+type savedLayout struct {
+	Sizes     []float32 `json:"sizes"`
+	Collapsed []bool    `json:"collapsed"`
+}
+
+// legacyLayout is what nsgo-ui kept under AutoSaveID before the group
+// rendered base: the panel IDs and their sizes in percent, a JSON string
+// of a primitive.Preference.
+type legacyLayout struct {
+	IDs    []string  `json:"ids"`
+	Layout []float64 `json:"layout"`
+}
+
+// storageKey is the key base.ResizablePanelGroup keeps AutoSave id under.
+func storageKey(id string) string { return "nsgo.resizable." + id }
+
+// legacyKey is the key nsgo-ui kept AutoSaveID id under before.
+func legacyKey(id string) string { return "nsgo-ui/resizable/" + id }
+
+// saved returns the layout kept under AutoSaveID for panels with lims, or
+// the one an earlier nsgo-ui kept until it is written again. Tracked.
+func (r *rootCtx) saved(lims []limits) []float64 {
+	if r.autoSave == "" {
 		return nil
 	}
+	store := r.cx.Storage()
+	if raw, ok := store.GetItem(storageKey(r.autoSave)); ok {
+		return decodeSaved(raw, lims)
+	}
+	if raw, ok := store.GetItem(legacyKey(r.autoSave)); ok {
+		return decodeLegacy(raw, r.ids())
+	}
+	return nil
+}
+
+// decodeSaved returns the layout raw keeps for panels with lims, nil when
+// it keeps none for them.
+func decodeSaved(raw string, lims []limits) []float64 {
 	var s savedLayout
-	if err := json.Unmarshal([]byte(r.pref.Get()), &s); err != nil || !slices.Equal(s.IDs, r.ids()) {
+	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Sizes) != len(lims) {
+		return nil
+	}
+	out := make([]float64, len(lims))
+	for i, v := range s.Sizes {
+		switch {
+		case i < len(s.Collapsed) && s.Collapsed[i] && lims[i].collapsible:
+			out[i] = lims[i].collapsed
+		case v < 0:
+			return nil
+		default:
+			out[i] = float64(v)
+		}
+	}
+	return out
+}
+
+// decodeLegacy returns the layout raw, kept by an earlier nsgo-ui, keeps
+// for the panels ids, nil when it keeps none for them.
+func decodeLegacy(raw string, ids []string) []float64 {
+	var s legacyLayout
+	var inner string
+	if json.Unmarshal([]byte(raw), &inner) == nil {
+		raw = inner
+	}
+	if json.Unmarshal([]byte(raw), &s) != nil || len(ids) == 0 || !slices.Equal(s.IDs, ids) {
 		return nil
 	}
 	return s.Layout
 }
 
-type savedLayout struct {
-	IDs    []string  `json:"ids"`
-	Layout []float64 `json:"layout"`
+// encode returns layout as what AutoSaveID keeps.
+func encode(layout []float64, lims []limits) (string, error) {
+	s := savedLayout{Sizes: make([]float32, len(layout)), Collapsed: make([]bool, len(layout))}
+	for i, v := range layout {
+		s.Sizes[i] = float32(v)
+		s.Collapsed[i] = i < len(lims) && lims[i].isCollapsed(v)
+	}
+	data, err := json.Marshal(s)
+	return string(data), err
 }
 
-func (r *rootCtx) save(layout []float64, d *primitive.Details) {
-	if r.pref == nil || len(layout) == 0 {
+func (r *rootCtx) save(layout []float64) {
+	if r.autoSave == "" || len(layout) == 0 {
 		return
 	}
-	data, err := json.Marshal(savedLayout{IDs: core.Untracked(r.cx, r.ids), Layout: layout})
-	if err == nil {
-		r.pref.Set(string(data), d.Reason)
+	if data, err := encode(layout, core.Untracked(r.cx, r.lims)); err == nil {
+		_ = r.cx.Storage().SetItem(storageKey(r.autoSave), data)
+	}
+}
+
+// migrate writes the layout an earlier nsgo-ui kept for the panels ids
+// again as the group keeps it now, once, and forgets the old one.
+func (r *rootCtx) migrate(ids []string, lims []limits) {
+	store := r.cx.Storage()
+	raw, ok := store.GetItem(legacyKey(r.autoSave))
+	if !ok {
+		return
+	}
+	if _, kept := store.GetItem(storageKey(r.autoSave)); kept {
+		store.RemoveItem(legacyKey(r.autoSave))
+		return
+	}
+	layout := normalize(decodeLegacy(raw, ids), lims)
+	if layout == nil {
+		// Not these panels, or not all of them yet.
+		return
+	}
+	if data, err := encode(layout, lims); err == nil && store.SetItem(storageKey(r.autoSave), data) == nil {
+		store.RemoveItem(legacyKey(r.autoSave))
 	}
 }
 
@@ -443,9 +543,71 @@ func (r *rootCtx) data() []string {
 	return out
 }
 
+func (r *rootCtx) axis() base.Axis {
+	if r.orientation == primitive.Vertical {
+		return base.Vertical
+	}
+	return base.Horizontal
+}
+
+// along returns b's length along the group.
+func (r *rootCtx) along(b core.Bounds) float64 {
+	if r.orientation == primitive.Vertical {
+		return float64(b.Size.Height)
+	}
+	return float64(b.Size.Width)
+}
+
+// resizing hears a change base is about to make, a drag's, a key's, a
+// screen reader's step or Escape putting a drag back, and asks the app
+// about it; base makes it only when the layout took it.
+func (r *rootCtx) resizing(ch base.ResizeChange) bool {
+	r.asked = true
+	lims := core.Untracked(r.cx, r.lims)
+	var total core.Points
+	for _, size := range ch.Sizes {
+		total += size
+	}
+	if total <= 0 || len(ch.Sizes) != len(lims) {
+		return true
+	}
+	// Shares of what the panels take together: base's Percents are of
+	// the group's length less its handles, its padding left in.
+	next := make([]float64, len(lims))
+	for i, size := range ch.Sizes {
+		next[i] = float64(size / total * 100)
+		if i < len(ch.Collapsed) && ch.Collapsed[i] && lims[i].collapsible {
+			next[i] = lims[i].collapsed
+		}
+	}
+	next = normalize(next, lims)
+	var reason behavior.Reason
+	switch ch.Reason {
+	case base.ResizeReasonDrag:
+		reason = behavior.ReasonDrag
+		r.state.Begin()
+	case base.ResizeReasonKey:
+		reason = r.keyReason
+		if reason == 0 {
+			reason = behavior.ReasonStepKey
+		}
+	case base.ResizeReasonCancel:
+		reason = behavior.ReasonEscapeKey
+	default:
+		reason = behavior.ReasonStepKey
+	}
+	ok := sameLayout(r.peek(), next) || r.apply(next, reason)
+	if ch.Reason == base.ResizeReasonCancel {
+		r.dragging.Set(nil)
+		r.state.Commit(reason)
+	}
+	return ok
+}
+
 // Render implements core.Node.
 func (g Root) Render(cx *core.Scope) core.Node {
 	v := g.View
+	v.Ref = primitive.RefOr(v.Ref)
 	r := &rootCtx{
 		cx:          cx,
 		orientation: g.Orientation,
@@ -453,18 +615,10 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		groupSize:   core.NewSignal(cx, 0.0),
 		dragging:    core.NewSignal[*entry](cx, nil),
 		defaults:    g.DefaultLayout,
-		restore:     map[string]float64{},
+		autoSave:    g.AutoSaveID,
 		step:        g.Step,
 		large:       g.LargeStep,
-	}
-	if r.step <= 0 {
-		r.step = 5
-	}
-	if r.large <= 0 {
-		r.large = 4 * r.step
-	}
-	if g.AutoSaveID != "" {
-		r.pref = primitive.NewPreference(cx, primitive.PreferenceOptions[string]{Key: "nsgo-ui/resizable/" + g.AutoSaveID})
+		restore:     map[string]float64{},
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "resizable",
@@ -484,7 +638,7 @@ func (g Root) Render(cx *core.Scope) core.Node {
 			layout = resolved(layout)
 			// Saved once the change is reported: the layout before the first
 			// change is the saved one.
-			cx.Post(func() { r.save(layout, d) })
+			cx.Post(func() { r.save(layout) })
 			if g.OnLayoutCommit != nil {
 				g.OnLayoutCommit(layout, d)
 			}
@@ -511,71 +665,42 @@ func (g Root) Render(cx *core.Scope) core.Node {
 	})
 	r.actions()
 	g.Controller.attach(cx, r)
-
-	r.drag = behavior.NewDrag(cx, behavior.DragOptions{
-		Disabled: r.disabled,
-		OnStart: func(ev behavior.DragEvent) {
-			e, _ := ev.Tag.(*entry)
-			r.start = r.peek()
-			r.dragging.Set(e)
-			r.state.Begin()
-		},
-		OnMove: func(ev behavior.DragEvent) {
-			e, _ := ev.Tag.(*entry)
-			avail := core.Untracked(cx, r.avail)
-			if e == nil || avail <= 0 {
-				return
-			}
-			off := float64(ev.Offset.X)
-			if r.orientation == primitive.Vertical {
-				off = float64(ev.Offset.Y)
-			} else if cx.Env().RTL() {
-				off = -off
-			}
-			h := core.Untracked(cx, func() int { return r.indexOf(e) })
-			next := resize(r.start, core.Untracked(cx, r.lims), h, off/avail*100, modePointer)
-			r.apply(next, behavior.ReasonDrag)
-		},
-		OnEnd: func(behavior.DragEvent) {
-			r.dragging.Set(nil)
-			r.state.Commit(behavior.ReasonDrag)
-		},
-		OnCancel: func(ev behavior.DragEvent) {
-			r.dragging.Set(nil)
-			if r.start != nil {
-				r.apply(r.start, ev.Reason)
-			}
-			r.state.Commit(ev.Reason)
-		},
-	})
+	if g.AutoSaveID != "" {
+		cx.Effect(func() {
+			ids, lims := r.ids(), r.lims()
+			cx.Untrack(func() { r.migrate(ids, lims) })
+		})
+	}
 
 	rootKey.Provide(cx, r)
 	v = r.comp.Root(v)
-	own, ownFunc := v.Style, v.StyleFunc
-	v.StyleFunc = func() core.Style {
-		s := own
-		if ownFunc != nil {
-			s = s.Merge(ownFunc())
-		}
-		s.Direction = core.Column
-		if r.orientation == primitive.Horizontal {
-			s.Direction = core.Row
-		}
-		return s
-	}
 	onLayout := v.OnLayout
 	v.OnLayout = func(b core.Bounds) {
-		if r.orientation == primitive.Vertical {
-			r.groupSize.Set(float64(b.Size.Height))
-		} else {
-			r.groupSize.Set(float64(b.Size.Width))
-		}
+		r.groupSize.Set(r.along(b))
 		if onLayout != nil {
 			onLayout(b)
 		}
 	}
-	v.Children = append(slices.Clone(v.Children), r.drag.Keys())
-	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(v)
+	group := primitive.Adopt(cx, base.ResizablePanelGroup{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Axis:       r.axis(),
+		Children:   v.Children,
+		OnResizing: r.resizing,
+		// A drag's layout is reported as it lets go.
+		OnResize:    func([]core.Points) { r.state.Commit(behavior.ReasonDrag) },
+		Keyboard:    true,
+		Step:        g.Step,
+		LargeStep:   g.LargeStep,
+		Disabled:    r.disabled,
+		Class:       v.Class,
+		Style:       v.Style,
+		StyleFunc:   v.StyleFunc,
+		HandleLabel: "Resize",
+		TestID:      v.TestID,
+		OnLayout:    v.OnLayout,
+		Tooltip:     v.Tooltip,
+	}, v)
+	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(group)
 }
 
 func (r *rootCtx) blocked(reason behavior.Reason) error {
@@ -698,8 +823,8 @@ func floats(args []any, action string) ([]float64, error) {
 // names it for agents.
 type Panel struct {
 	View core.View
-	// ID tells the panel apart for AutoSaveID, agents and the Controller;
-	// its place, from "1", when empty.
+	// ID tells the panel apart for agents and the Controller; its place,
+	// from "1", when empty.
 	ID string
 	// DefaultSize is the panel's size before any change; the panels
 	// without one share what the others leave.
@@ -707,8 +832,9 @@ type Panel struct {
 	// MinSize and MaxSize bound the panel's size; 0 and 100 percent when
 	// unset.
 	MinSize, MaxSize Size
-	// Collapsible lets the panel collapse to CollapsedSize (0 when unset)
-	// below its MinSize.
+	// Collapsible lets the panel collapse to CollapsedSize below its
+	// MinSize: Points, or 0 when unset. base lays a collapsed panel out in
+	// points only, so a CollapsedSize in Percent collapses it to 0.
 	Collapsible   bool
 	CollapsedSize Size
 	// OnCollapsedChange runs after the panel collapsed or expanded.
@@ -758,29 +884,26 @@ func PanelOf(cx *core.Scope) PanelState {
 func (p Panel) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Panel")
 	v := p.View
-	if v.Ref == nil {
-		v.Ref = new(core.Ref)
-	}
+	v.Ref = primitive.RefOr(v.Ref)
 	e := &entry{kind: kindPanel, ref: v.Ref, panel: p}
 	r.add(cx, e)
 	pc := &panelCtx{r: r, e: e}
 	panelKey.Provide(cx, pc)
 	primitive.ProvideVars(cx, primitive.Vars{"resizable-panel-size": pc.Size})
-	own, ownFunc := v.Style, v.StyleFunc
-	v.StyleFunc = func() core.Style {
-		s := own
-		if ownFunc != nil {
-			s = s.Merge(ownFunc())
-		}
-		s.FlexGrow = float32(pc.Size())
-		s.FlexShrink = core.Shrink(1)
-		s.FlexBasis = core.Pt(0)
-		if r.orientation == primitive.Vertical {
-			s.MinHeight = core.Pt(0)
-		} else {
-			s.MinWidth = core.Pt(0)
-		}
-		return s
+	// The layout is nsgo-ui's: base lays the panel out at its share, or
+	// collapsed, and asks the Root before it changes either.
+	bp := base.ResizablePanel{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		SizePercent: func() float32 { return float32(pc.Size()) },
+		Collapsible: p.Collapsible,
+		Collapsed:   pc.Collapsed,
+		Class:       v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
+		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+	}
+	bp.MinSize, bp.MinPercent = p.MinSize.lower()
+	bp.MaxSize, bp.MaxPercent = p.MaxSize.upper()
+	if p.CollapsedSize.IsSet() && p.CollapsedSize.Unit == UnitPoints {
+		bp.CollapsedSize = core.Points(max(p.CollapsedSize.Value, 0))
 	}
 	return primitive.Part{
 		Slot: primitive.Slot("resizable", "panel"),
@@ -791,33 +914,75 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{Data: []string{r.orientationData(), state}}
 		},
-	}.Bind(v)
+	}.Bind(primitive.Adopt(cx, bp, v))
 }
 
 // Handle is the boundary between the panels before and after it, which a
-// person drags or moves with the keyboard. It is labeled "Resize" unless
+// person drags or moves with the keyboard: base's band, its View's class
+// and style drawing the line in its middle. It is labeled "Resize" unless
 // its View says otherwise.
 type Handle struct {
 	View core.View
+	// TakesRoom lays the band out between the panels, Thickness across,
+	// rather than over their boundary taking none.
+	TakesRoom bool
+	// Thickness is the band's width across the group, which takes the
+	// drag: 3 points when 0.
+	Thickness core.Points
 }
 
 // Render implements core.Node.
 func (hd Handle) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Handle")
 	v := hd.View
-	if v.Ref == nil {
-		v.Ref = new(core.Ref)
-	}
+	v.Ref = primitive.RefOr(v.Ref)
 	e := &entry{kind: kindHandle, ref: v.Ref, size: core.NewSignal(cx, 0.0)}
 	r.add(cx, e)
+	label := v.Label
+	if label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
+		label = "Resize"
+	}
+	node := base.ResizableHandle{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		TakesRoom: hd.TakesRoom, Thickness: hd.Thickness,
+		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
+		Label: label, Children: v.Children, TestID: v.TestID,
+	}.Render(cx)
+	show, ok := node.(core.Show)
+	if !ok || show.Then == nil {
+		return node
+	}
+	// base shows the band while the handle has a panel either side;
+	// nsgo-ui adds to the band's view what base.ResizableHandle takes no
+	// field for.
+	then := show.Then
+	show.Then = func(cx *core.Scope) core.Node {
+		band, ok := then(cx).(core.View)
+		if !ok {
+			return band
+		}
+		return r.handle(cx, e, hd, band)
+	}
+	return show
+}
+
+// handle returns band, the view base made for the Handle hd of entry e,
+// with its value in percent, its double press, its disabled state, its
+// reasons and its data states.
+func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) core.View {
+	v := hd.View
 	h := func() int { return r.indexOf(e) }
-	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
-		v.Label = "Resize"
+	disabled := func() bool { return r.disabled() || v.Disabled != nil && v.Disabled() }
+	if v.LabelFunc != nil || len(v.LabelledBy) > 0 {
+		band.Label, band.LabelFunc, band.LabelledBy = "", v.LabelFunc, v.LabelledBy
 	}
-	disabled := func() bool {
-		return r.disabled() || v.Disabled != nil && v.Disabled()
+	band.Hint, band.HintFunc = v.Hint, v.HintFunc
+	band.AccessibilityDescription, band.AccessibilityDescriptionFunc = v.AccessibilityDescription, v.AccessibilityDescriptionFunc
+	band.Disabled = disabled
+	if band.Focusable != nil {
+		band.Focusable = func() bool { return !disabled() }
 	}
-	v.AccessibilityValue = func() core.AccessibilityValue {
+	band.AccessibilityValue = func() core.AccessibilityValue {
 		i, lay := h(), r.layout()
 		if i < 0 || i >= len(lay)-1 {
 			return core.AccessibilityValue{}
@@ -830,110 +995,125 @@ func (hd Handle) Render(cx *core.Scope) core.Node {
 			Text: number.FormatNumber(math.Round(lay[i]), "", number.FormatOptions{}) + "%",
 		}
 	}
-	v.AccessibilityActions = []core.AccessibilityAction{{Name: core.ActionIncrement}, {Name: core.ActionDecrement}}
-	action := v.OnAccessibilityAction
-	v.OnAccessibilityAction = func(name string) {
-		if !core.Untracked(cx, disabled) {
-			switch name {
-			case core.ActionIncrement:
-				r.moveHandle(core.Untracked(cx, h), r.step, modeStep, behavior.ReasonStepKey)
-			case core.ActionDecrement:
-				r.moveHandle(core.Untracked(cx, h), -r.step, modeStep, behavior.ReasonStepKey)
+	if pan := band.OnPan; pan != nil {
+		band.OnPan = func(ev core.PanEvent) {
+			switch ev.Phase {
+			case core.GestureBegan:
+				if !core.Untracked(cx, disabled) {
+					r.dragging.Set(e)
+					r.state.Begin()
+				}
+				pan(ev)
+			case core.GestureEnded, core.GestureCancelled:
+				pan(ev)
+				if r.dragging.GetUntracked() == e {
+					r.dragging.Set(nil)
+				}
+				r.state.Commit(behavior.ReasonDrag)
+			default:
+				pan(ev)
 			}
-		}
-		if action != nil {
-			action(name)
 		}
 	}
-	onLayout := v.OnLayout
-	v.OnLayout = func(b core.Bounds) {
-		if r.orientation == primitive.Vertical {
-			e.size.Set(float64(b.Size.Height))
-		} else {
-			e.size.Set(float64(b.Size.Width))
+	press := band.OnPress
+	band.OnPress = func(ev core.PressEvent) {
+		if press != nil {
+			press(ev)
 		}
-		if onLayout != nil {
-			onLayout(b)
+		if ev.Clicks >= 2 && !core.Untracked(cx, disabled) {
+			r.toggle(core.Untracked(cx, h), behavior.ReasonTriggerPress)
 		}
 	}
-	v = primitive.Part{
-		Slot:     primitive.Slot("resizable", "handle"),
-		Scope:    cx,
-		Role:     core.RoleAdjustable,
-		Disabled: r.disabled,
-		PartStates: func() core.PartStates {
-			data := []string{r.orientationData()}
-			if r.dragging.Get() == e {
-				data = append(data, primitive.DataDragging)
-			}
-			if disabled() {
-				data = append(data, primitive.DataDisabled)
-			}
-			return core.PartStates{Data: data}
-		},
-		OnPress: func(ev core.PressEvent) {
-			if ev.Clicks >= 2 && !core.Untracked(cx, disabled) {
-				r.toggle(core.Untracked(cx, h), behavior.ReasonTriggerPress)
-			}
-		},
-		OnKeyDown: func(ev core.KeyEvent) bool {
+	if key := band.OnKeyDown; key != nil {
+		band.OnKeyDown = func(ev core.KeyEvent) bool {
 			if core.Untracked(cx, disabled) {
 				return false
 			}
-			return r.key(core.Untracked(cx, h), ev)
-		},
-	}.Bind(v)
-	if v.Focusable == nil {
-		v.Focusable = func() bool { return true }
-	}
-	return r.drag.Bind(v, e)
-}
-
-// key moves handle h for a key and reports whether it took the key.
-func (r *rootCtx) key(h int, ev core.KeyEvent) bool {
-	if h < 0 || h >= len(r.peek())-1 {
-		return false
-	}
-	if ev.Key == "enter" && ev.Modifiers == (core.Modifiers{}) {
-		return r.toggle(h, behavior.ReasonKeyboard) || r.collapsibleBeside(h)
-	}
-	opts := number.KeyOptions{Arrows: number.ArrowsHorizontal, RTL: r.cx.Env().RTL()}
-	if r.orientation == primitive.Vertical {
-		// Down moves the boundary down, growing the panel above.
-		opts = number.KeyOptions{Arrows: number.ArrowsVertical}
-		switch ev.Key {
-		case "up":
-			ev.Key = "down"
-		case "down":
-			ev.Key = "up"
+			i := core.Untracked(cx, h)
+			if ev.Key == "enter" && ev.Modifiers == (core.Modifiers{}) {
+				// The size a panel had as it collapsed is nsgo-ui's, which
+				// base does not see once the layout collapsed it.
+				return r.toggle(i, behavior.ReasonKeyboard) || r.collapsibleBeside(i)
+			}
+			r.keyReason = behavior.ReasonStepKey
+			defer func() { r.keyReason = 0 }()
+			r.asked = false
+			if !key(ev) {
+				return false
+			}
+			if d, ok := r.stepOf(ev); ok && !r.asked {
+				// base stops a step at a panel's minimum; the next one
+				// collapses it, as before.
+				r.moveHandle(i, d, modeStep, behavior.ReasonStepKey)
+			}
+			return true
 		}
 	}
-	m, ok := number.StepFromKey(ev, opts)
-	if !ok {
-		return false
+	if hd.TakesRoom {
+		onLayout := band.OnLayout
+		band.OnLayout = func(b core.Bounds) {
+			e.size.Set(r.along(b))
+			if onLayout != nil {
+				onLayout(b)
+			}
+		}
 	}
-	switch m.Bound {
-	case number.BoundMin:
-		r.moveHandle(h, -200, modeBound, behavior.ReasonStepKey)
-		return true
-	case number.BoundMax:
-		r.moveHandle(h, 200, modeBound, behavior.ReasonStepKey)
-		return true
-	}
-	cur := r.peek()[h]
-	lo, hi := r.bounds(h)
-	next := number.StepBy(cur, m, number.Range{Min: lo, Max: hi, Step: r.step, LargeStep: r.large}, number.StepOptions{})
-	if math.Abs(next-cur) < epsilon {
-		// On no grid step: move by the step itself.
-		next = cur + float64(m.Steps)*r.step
-	}
-	r.moveHandle(h, next-cur, modeStep, behavior.ReasonStepKey)
-	return true
+	band.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("resizable", "handle")), primitive.MergeStates(func() core.PartStates {
+		data := []string{r.orientationData()}
+		if r.dragging.Get() == e {
+			data = append(data, primitive.DataDragging)
+		}
+		if disabled() {
+			data = append(data, primitive.DataDisabled)
+		}
+		return core.PartStates{Data: data}
+	}, band.PartStates))
+	return primitive.TrackInput(cx, band)
 }
 
 func (r *rootCtx) collapsibleBeside(h int) bool {
 	lims := core.Untracked(r.cx, r.lims)
 	return h >= 0 && h+1 < len(lims) && (lims[h].collapsible || lims[h+1].collapsible)
+}
+
+// stepOf returns how far, in percent, an arrow, Page Up or Page Down key
+// moves a handle, as base steps it.
+func (r *rootCtx) stepOf(ev core.KeyEvent) (float64, bool) {
+	avail := core.Untracked(r.cx, r.avail)
+	m := ev.Modifiers
+	if avail <= 0 || m.Control || m.Alt || m.Platform {
+		return 0, false
+	}
+	step, large := r.step, r.large
+	if step <= 0 {
+		step = 10
+	}
+	if large <= 0 {
+		large = 4 * step
+	}
+	if m.Shift {
+		step = large
+	}
+	back, on := "left", "right"
+	if r.orientation == primitive.Vertical {
+		back, on = "up", "down"
+	} else if r.cx.Env().RTL() {
+		back, on = on, back
+	}
+	var d core.Points
+	switch ev.Key {
+	case back:
+		d = -step
+	case on:
+		d = step
+	case "pageup":
+		d = large
+	case "pagedown":
+		d = -large
+	default:
+		return 0, false
+	}
+	return float64(d) / avail * 100, true
 }
 
 // Controller is the API of a group for code outside it. Its calls go

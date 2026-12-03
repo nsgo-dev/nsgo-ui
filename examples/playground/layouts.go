@@ -164,7 +164,8 @@ func editorPanes(cx *core.Scope, t theme) core.Node {
 		}
 	}
 	grip := func(id string) resizable.Handle {
-		return resizable.Handle{View: core.View{
+		// The band takes 6 points between the panes, its line as wide.
+		return resizable.Handle{TakesRoom: true, Thickness: 6, View: core.View{
 			TestID: id,
 			Style: core.Style{
 				Width: core.Pt(6), Background: t.Border(),
