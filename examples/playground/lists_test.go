@@ -18,7 +18,7 @@ func actOK(t *testing.T, bridge *agent.Bridge, steps ...agent.Step) agent.ActRes
 }
 
 func TestPlaygroundLists(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(listsSection))
 	changes := contract.Changes(app, bridge)
 
 	// Tasks: the keys move a highlight through 600 rows from the input,

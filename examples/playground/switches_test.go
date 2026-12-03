@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlaygroundSwitches(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(switchesSection))
 	text := func(id string) string { return app.Find("id:" + id).Text }
 
 	contract.CheckPattern(t, app, contract.PatternTabs, contract.PatternOptions{Items: ids("doc-readme", "doc-notes", "doc-todo", "doc-changelog")})

@@ -7,7 +7,7 @@ import (
 )
 
 func TestPlaygroundPopups(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, popupSection)
 
 	contract.CheckPattern(t, app, contract.PatternPopover, contract.PatternOptions{Trigger: "id:share-link", Content: "id:share-panel"})
 	contract.CheckPattern(t, app, contract.PatternSheetMenu, contract.PatternOptions{Trigger: "id:quick", Content: "id:quick-sheet", Items: ids("quick-pin", "quick-copy-id")})

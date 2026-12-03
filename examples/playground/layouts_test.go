@@ -24,7 +24,7 @@ func pictures(v *nsgotest.View) int {
 }
 
 func TestPlaygroundLayouts(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(layoutsSection))
 
 	// The photo loads; changing it keeps it shown until the new one loads.
 	app.Load("id:avatar-ada-photo", core.Size{Width: 32, Height: 32})

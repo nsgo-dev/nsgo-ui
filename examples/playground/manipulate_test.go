@@ -7,18 +7,12 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/contract"
 )
 
 func TestPlaygroundDirectManipulation(t *testing.T) {
-	// The section lies below the other tests' window.
-	var bridge *agent.Bridge
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		bridge = agent.New(cx, agent.Options{})
-		return Root(cx)
-	}, contract.Desktop, nsgotest.Size(1180, 12000))
+	app, bridge := mount(t, alone(manipulateSection))
 	changes := contract.Changes(app, bridge)
 	act := func(ref, action string, args ...any) {
 		t.Helper()

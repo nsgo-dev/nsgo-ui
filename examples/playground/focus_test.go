@@ -11,7 +11,7 @@ import (
 )
 
 func TestPlaygroundFocusAndKeys(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(focusSection))
 
 	// Board: the arrows go by position, Home and End by order, and Tab
 	// comes back to the card focused last.

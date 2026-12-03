@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlaygroundMotionAndGestures(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, alone(motionSection))
 
 	// Notes: a step waits for the panel's transition, then it reports.
 	if app.Exists("id:notes-panel") {
