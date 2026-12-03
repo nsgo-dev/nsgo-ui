@@ -67,7 +67,7 @@ func pickerParts(t theme, prefix string, rng bool, presets []core.Node) []core.N
 	return []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: row},
 		datepicker.Hint{View: core.View{Style: t.caption()}},
-		datepicker.Content{Presentation: behavior.PresentAuto, View: core.View{TestID: prefix + "-content", Style: panel, Children: []core.Node{
+		datepicker.Content{View: core.View{TestID: prefix + "-content", Style: panel, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, Gap: 6, Wrap: core.Wrap}, Children: presets},
 			calendar.Root{View: core.View{Style: core.Style{Gap: 8}, Children: parts}},
 		}}},
@@ -102,14 +102,14 @@ func dateTimes(cx *core.Scope) core.Node {
 				}},
 			}),
 			labelled(t, "Check-in (typed or picked)", datepicker.Root{
-				Min: today,
+				Min: today, Presentation: behavior.PresentAuto,
 				View: core.View{Label: "Check-in", TestID: "checkin", Style: core.Style{Gap: 4}, Children: pickerParts(t, "checkin", false, []core.Node{
 					preset("checkin", "Today", today),
 					preset("checkin", "Tomorrow", date.AddDays(today, 1)),
 				})},
 			}),
 			labelled(t, "Stay (range, open until it ends)", datepicker.Root{
-				Mode: datepicker.Range, Min: today, NoDismissWhileIncomplete: true,
+				Mode: datepicker.Range, Min: today, NoDismissWhileIncomplete: true, Presentation: behavior.PresentAuto,
 				View: core.View{Label: "Stay", TestID: "staypicker", Style: core.Style{Gap: 4}, Children: pickerParts(t, "staypicker", true, []core.Node{
 					preset("staypicker", "This week", today, date.EndOfWeek(today, date.FirstDayOfWeek("en-US"))),
 					preset("staypicker", "Next 7 days", today, date.AddDays(today, 6)),
