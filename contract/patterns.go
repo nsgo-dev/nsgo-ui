@@ -76,5 +76,6 @@ func init() {
 		PatternSpinButtonSegments:   {"spinbutton-segments", checkSpinButtonSegments},
 		PatternDatePickerDialog:     {"date-picker-dialog", checkDatePickerDialog},
 		PatternTreeGrid:             {"treegrid", checkTreeGrid},
+		PatternSelect:               {"select", checkSelect},
 	}
 }
