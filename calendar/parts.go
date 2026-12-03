@@ -191,11 +191,11 @@ func (r *rootCtx) pickSelect(v core.View, part, label string, items func() []bas
 		Ref:   v.Ref, LabelledBy: v.LabelledBy,
 		Items: items,
 		Value: func() *string { s := value(); return &s },
-		OnChange: func(s *string) {
-			if s == nil {
+		OnChange: func(c base.SelectChange) {
+			if c.Value == nil {
 				return
 			}
-			if n, err := strconv.Atoi(*s); err == nil {
+			if n, err := strconv.Atoi(*c.Value); err == nil {
 				r.setMonth(month(n), behavior.ReasonSelect)
 			}
 		},
