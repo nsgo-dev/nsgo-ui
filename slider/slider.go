@@ -14,10 +14,10 @@
 // MinStepsBetweenThumbs stays that many steps from them. Each Thumb is a
 // Tab stop of RoleAdjustable: the arrow keys move it a Step (Left and
 // Right mirrored in RTL), Shift with them and Page Up / Page Down a
-// LargeStep, Alt a small one, Home and End to the lowest and highest value
-// its neighbors leave it. Pressing the Control moves the nearest thumb
-// there and focuses it, and dragging moves it on; a drag reports each
-// change for behavior.ReasonDrag and OnValueCommit once, as it ends.
+// LargeStep, Home and End to the ends of the range its neighbors leave it.
+// Pressing the Control moves the nearest thumb there and focuses it, and
+// dragging moves it on; a drag reports each change for behavior.ReasonDrag
+// and OnValueCommit once, as it ends, and a key behavior.ReasonStepKey.
 // Vertical sliders have Min at the bottom.
 //
 // Format and Locale write the values, as value/number.FormatNumber does,
@@ -25,13 +25,16 @@
 // replaces the text. Inside a form.Root the slider submits each value under
 // Name.
 //
-// Thumbs and the Indicator place themselves on the track (absolute
-// positions in percent of the Track, which should be positioned); their
-// own StyleFunc wins. The views inside Root read the Indicator's start and
-// size along the track as the "slider-indicator-start" and
-// "slider-indicator-size" variables, and the views inside a Thumb its
-// position as "slider-thumb-position", all in percent from Min
-// (primitive.Var). Every part shows its slot (slider, slider-value,
+// Root renders a base.Slider: the Control is its track, the Track its
+// indicator, the Indicator its range and each Thumb a thumb, so they must
+// nest as above, the Control a child of the Root, the Track of the
+// Control, and the Indicator and Thumbs of the Track, which places them
+// and takes the app's other children as marks. The Root's other children,
+// such as the Value, follow the Control. The views inside Root read the
+// Indicator's start and size along the track as the
+// "slider-indicator-start" and "slider-indicator-size" variables, and the
+// first thumb's position as "slider-thumb-position", all in percent from
+// Min (primitive.Var). Every part shows its slot (slider, slider-value,
 // slider-control, slider-track, slider-indicator, slider-thumb),
 // "orientation", "disabled", "readonly" and "dragging"; a Thumb shows
 // "dragging" while it is the one dragged.
@@ -131,12 +134,12 @@ type rootCtx struct {
 	vertical bool
 	orient   primitive.Orientation
 	format   func(v float64, index int) string
-	control  *core.Ref
 	thumbs   map[int]*core.Ref
 	// dragging is the index of the thumb a pointer drags, -1 for none.
 	dragging *core.Signal[int]
-	// start is the values a drag began from.
-	start []float64
+	// key holds while a key a thumb took moves it, so its change reports
+	// behavior.ReasonStepKey rather than a drag.
+	key bool
 	// canceled records whether the last change's callback canceled it, so
 	// an agent's write a controlled value does not follow is not one.
 	canceled bool
@@ -259,10 +262,11 @@ func (s Root) Render(cx *core.Scope) core.Node {
 	primitive.ProvideVars(cx, primitive.Vars{
 		"slider-indicator-start": func() float64 { start, _ := r.indicator(); return start },
 		"slider-indicator-size":  func() float64 { _, size := r.indicator(); return size },
+		"slider-thumb-position":  func() float64 { return r.fraction(r.values()[0]) * 100 },
 	})
 	v = r.comp.Root(primitive.Part{PartStates: r.states("", false)}.Bind(v))
 	if s.As == nil {
-		return v
+		return r.render(cx, v)
 	}
 	return s.As(Bound{
 		View:  v,
@@ -376,93 +380,6 @@ func (r *rootCtx) move(i int, m number.Move, reason behavior.Reason) bool {
 		next = number.StepBy(vals[i], m, core.Untracked(r.cx, r.rng), number.StepOptions{})
 	}
 	return r.setThumb(i, next, reason)
-}
-
-// at returns the value under p, a point in the Control.
-func (r *rootCtx) at(p core.Point) (float64, bool) {
-	if r.control == nil {
-		return 0, false
-	}
-	b, ok := r.control.Bounds()
-	if !ok {
-		return 0, false
-	}
-	var f float64
-	if r.vertical {
-		if b.Size.Height <= 0 {
-			return 0, false
-		}
-		f = 1 - float64(p.Y/b.Size.Height)
-	} else {
-		if b.Size.Width <= 0 {
-			return 0, false
-		}
-		f = float64(p.X / b.Size.Width)
-		if core.Untracked(r.cx, r.cx.Env().RTL) {
-			f = 1 - f
-		}
-	}
-	f = math.Max(0, math.Min(1, f))
-	rng := core.Untracked(r.cx, r.rng)
-	return r.snap(number.ValueAt(f, rng.Min, rng.Max, number.Scale{})), true
-}
-
-// nearest returns the thumb nearest v: of thumbs at one value, the last
-// when v is above them and the first otherwise, so they come apart.
-func (r *rootCtx) nearest(v float64) int {
-	vals := r.peek()
-	best := 0
-	for i, x := range vals {
-		d, bd := math.Abs(x-v), math.Abs(vals[best]-v)
-		if d < bd || d == bd && x < v {
-			best = i
-		}
-	}
-	return best
-}
-
-func (r *rootCtx) focusThumb(i int) {
-	if ref := r.thumbs[i]; ref != nil && !ref.HoldsFocus() {
-		ref.Focus()
-	}
-}
-
-// pan drags the thumb nearest where it began.
-func (r *rootCtx) pan(ev core.PanEvent) {
-	switch ev.Phase {
-	case core.GestureBegan:
-		if !r.editable() || r.dragging.GetUntracked() >= 0 {
-			return
-		}
-		v, ok := r.at(ev.Position)
-		if !ok {
-			return
-		}
-		i := r.nearest(v)
-		r.start = r.peek()
-		r.dragging.Set(i)
-		r.state.Begin()
-		r.focusThumb(i)
-		r.setThumb(i, v, behavior.ReasonDrag)
-	case core.GestureChanged, core.GestureEnded:
-		i := r.dragging.GetUntracked()
-		if i < 0 {
-			return
-		}
-		if v, ok := r.at(ev.Position); ok {
-			r.setThumb(i, v, behavior.ReasonDrag)
-		}
-		if ev.Phase == core.GestureEnded {
-			r.dragging.Set(-1)
-			r.state.Commit(behavior.ReasonDrag)
-		}
-	case core.GestureCancelled:
-		if r.dragging.GetUntracked() >= 0 {
-			r.dragging.Set(-1)
-			r.state.Set(r.start, behavior.ReasonDrag)
-			r.state.Commit(behavior.ReasonDrag)
-		}
-	}
 }
 
 // states returns the part states of a slider's part: its slot when set,
