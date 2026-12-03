@@ -242,8 +242,13 @@ func (u uiSwitch) Render(cx *core.Scope) core.Node {
 		panic("nsgoui.Switch: ui.Switch did not render a base.Switch")
 	}
 	bs.Ref, bs.LabelledBy, bs.Hooks = v.Ref, v.LabelledBy, primitive.Hooks(v)
-	// base.Switch reports no press event: the view's OnPress, which knows
-	// the device, runs after base's through Adopt.
+	bs.OnChange = nil
+	bs.OnChangeEvent = func(_ bool, e core.PressEvent) {
+		if press != nil {
+			press(e)
+		}
+	}
+	v.OnPress = nil
 	return primitive.Adopt(cx, bs, v)
 }
 

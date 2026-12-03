@@ -11,8 +11,8 @@
 // with a Value that Value while on and UncheckedValue, when set, while off;
 // a required field misses it while off, and a reset puts its default back.
 //
-// Root renders a base.Switch; its track is left out, since the Thumb part
-// takes its place anywhere inside the Root. The parts show the styling
+// Root renders a base.Switch without its track and thumb (NoTrack), since
+// the Thumb part takes their place anywhere inside the Root. The parts show the styling
 // contract's states: their slot (switch, switch-thumb), "checked" or
 // "unchecked", "disabled", "readonly", "required" and "invalid". Root
 // registers a "switch" component with the active agent.Bridge exposing
@@ -155,18 +155,23 @@ func (s Root) Render(cx *core.Scope) core.Node {
 	return Base(cx, v)
 }
 
-// Base renders a switch's bound view as a base.Switch without its track;
-// the view's OnPress takes each press.
+// Base renders a switch's bound view as a base.Switch without its track
+// and thumb (NoTrack); the view's OnPress takes each press.
 func Base(cx *core.Scope, v core.View) core.Node {
-	// base.Switch reports no press event, so the view's OnPress, which
-	// knows the device, runs after base's through Adopt.
+	press := v.OnPress
+	v.OnPress = nil
 	b := base.Switch{
 		Ref: v.Ref, LabelledBy: v.LabelledBy, Hooks: primitive.Hooks(v),
 		Invalid: v.Invalid, Checked: v.Checked, Disabled: v.Disabled,
+		OnChangeEvent: func(_ bool, e core.PressEvent) {
+			if press != nil {
+				press(e)
+			}
+		},
 		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		TrackStyle: core.Style{Display: core.DisplayNone},
-		Children:   v.Children,
-		Label:      v.Label, LabelFunc: v.LabelFunc, Hint: v.Hint,
+		NoTrack:  true,
+		Children: v.Children,
+		Label:    v.Label, LabelFunc: v.LabelFunc, Hint: v.Hint,
 		TestID: v.TestID, HitSlop: v.HitSlop, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}
 	return primitive.Adopt(cx, b, v)
