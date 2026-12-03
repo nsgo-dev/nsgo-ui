@@ -25,9 +25,9 @@ type Popup struct {
 	Open func() bool
 	// Sheet reports the popup shown as a sheet.
 	Sheet bool
-	// Chose, when set, runs just before a press on a row chooses it.
-	Chose func()
-	pos   *core.Signal[base.SelectPosition]
+	// Choosing, when set, runs a press on a row that chooses it.
+	Choosing func(run func())
+	pos      *core.Signal[base.SelectPosition]
 	// placed is set once the popup reported where it went.
 	placed *core.Signal[bool]
 }
@@ -256,13 +256,13 @@ func Item(cx *core.Scope, v core.View) core.Node {
 		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: children, TestID: v.TestID}, v)
 	// The choice reports the device that pressed.
 	out = primitive.TrackInput(cx, out)
-	if p.Chose != nil {
+	if p.Choosing != nil {
 		down, press := out.OnPressDown, out.OnPress
 		if down != nil {
-			out.OnPressDown = func(e core.PressEvent) { p.Chose(); down(e) }
+			out.OnPressDown = func(e core.PressEvent) { p.Choosing(func() { down(e) }) }
 		}
 		if press != nil {
-			out.OnPress = func(e core.PressEvent) { p.Chose(); press(e) }
+			out.OnPress = func(e core.PressEvent) { p.Choosing(func() { press(e) }) }
 		}
 	}
 	return out
