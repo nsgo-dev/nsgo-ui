@@ -86,14 +86,13 @@ func releaseNotes(cx *core.Scope, t theme) core.Node {
 func toastButtons(t theme, s *state) core.Node {
 	slow := func(fail bool) func(done func(error)) {
 		return func(done func(error)) {
-			go func() {
-				time.Sleep(noticeDelay)
+			t.cx.AfterFunc(noticeDelay, func() {
 				if fail {
 					done(errors.New("the server did not answer"))
 					return
 				}
 				done(nil)
-			}()
+			})
 		}
 	}
 	return core.View{Style: core.Style{Gap: 8}, Children: []core.Node{

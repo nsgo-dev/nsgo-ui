@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlaygroundNotices(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, noticesSection)
 	text := func(id string) string { return app.Find("id:" + id).Text }
 
 	// The notes open all at once; the pinned draft refuses to close.
@@ -42,9 +42,10 @@ func TestPlaygroundNotices(t *testing.T) {
 		t.Fatal("the save toast is not loading")
 	}
 	app.Press("id:notice-sync")
-	app.WaitUntil(3*time.Second, func() bool {
-		return !app.Find("id:toast-t1").Props.Busy && !app.Find("id:toast-t2").Props.Busy
-	})
+	app.Advance(noticeDelay)
+	if app.Find("id:toast-t1").Props.Busy || app.Find("id:toast-t2").Props.Busy {
+		t.Fatal("the save and the sync are still loading")
+	}
 	if got := app.Find("id:toast-t2").Props.Label; !strings.Contains(got, "Sync failed") {
 		t.Fatalf("sync toast %q", got)
 	}
