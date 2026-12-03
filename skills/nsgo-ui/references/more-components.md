@@ -143,6 +143,70 @@ func Order(cx *core.Scope) core.Node {
 }
 ```
 
+## Select and autocomplete
+
+`select` (import it as `selectctl`; `select` is a Go keyword) and `autocomplete` render `base.Select` and `base.Combobox` with the app placing their parts. `nsgoui.Select[T]` is a `selectctl.Root` drawn as `ui.Select`.
+
+- `selectctl.Root[K]` holds `[]K` (one key, or several with `Multiple`) chosen from `Items` (`selectctl.Option{Value, Label, Disabled, Group}`, or `ItemsFunc`). `Trigger` is the combobox button: Up, Down, Return and Space open the list, letters on the closed trigger choose by typeahead, and on desktops a press dragged onto an item and released there chooses it. The open list puts the chosen item over the trigger unless `NoItemAlign` (or `Multiple`, which keeps the list open and toggles). `Value` shows the chosen labels (`MaxLabels` then `+N`), `ValueIcon` is a decorative chevron, `Clear` empties it, `Label` names and focuses the trigger.
+- `Content` holds the popup's parts: `Input` (search), `List`, `Empty`, `Status`, `SelectAll`, `Separator`, `Arrow`. `List` is virtualized: its `Item` makes each row's `selectctl.Item` (read the row with `selectctl.ItemOf[K](cx)`; `ItemText` marks the search's matches, `ItemIcon`, `ItemIndicator` mounts while chosen) and its `Group` each header's `Group` with a `GroupLabel` (`selectctl.GroupOf(cx)`). Rows are made as they scroll in, so give each its `TestID` from the item.
+- Items may load later: `Loading` / `Error` drive `Status`, `OnLoadMore` runs near the end, and `ValueLabel` names a chosen key no item has yet. `Presentation: behavior.PresentAuto` shows a sheet on phones.
+- Changes say `itemPress`, `keyboard` (Return), `typeahead`, `clearPress`, `selectAll` or `imperative`. Agents read `value` (the key's name, or a list) and the items, and call `setValue`, `toggle`, `clear`, `selectAll`, `open`, `close` and `setOpen`.
+- `autocomplete.Root` holds the free text as its value; its `Items` (`autocomplete.Option{Value, Disabled, Group}`) are suggestions, filtered as `Filter` says (`FilterContains`, `FilterWordStart`, `FilterPrefix`, `FilterFuzzy`, `FilterNone` for a server's results) or by `Match`. A choice puts its text in the input. `InlineComplete` writes the rest of the first match after the typed text, selected: End or Right takes it, Backspace drops it. `SubmitOnSelect` submits a choice, Return with nothing highlighted submits the text (`OnSubmit` and the enclosing form), `OpenOnFocus` opens on focus, `EmptyItems` list while the input is empty. Its parts are `Label`, `Input`, `Trigger`, `Clear`, `Content` and the same popup parts as a select's.
+- Slots are `select-*` and `autocomplete-*` (`select-trigger`, `select-item`, `autocomplete-input`, ...); rows show `highlighted`, `selected`, `disabled`, the trigger `popup-open` and `placeholder`, the content `open`, `side`, `align`, `presentation=sheet` and the `anchor-*`, `available-*` and `transform-origin-*` variables.
+
+```go
+// Trip is a form with a select of one fruit, a select of several
+// toppings and an autocomplete of a city typed freely.
+func Trip(cx *core.Scope) core.Node {
+	row := func(cx *core.Scope) core.Node {
+		it := core.Untracked(cx, selectctl.ItemOf[string](cx))
+		return selectctl.Item{View: core.View{TestID: it.Value, Class: "data-highlighted:bg-blue-500", Children: []core.Node{
+			selectctl.ItemText{},
+			selectctl.ItemIndicator{View: core.View{Children: text("✓")}},
+		}}}
+	}
+	return form.Root{
+		Controller: tripForm,
+		OnSubmit:   func(v form.Values, _ *primitive.Details) { picked = v },
+		View: core.View{Label: "Trip", Children: []core.Node{
+			selectctl.Root[string]{Name: "fruit", Items: []selectctl.Option[string]{
+				{Value: "apple", Label: "Apple", Group: "Pome"}, {Value: "plum", Label: "Plum", Group: "Stone"},
+			}, View: core.View{Label: "Fruit", Children: []core.Node{
+				selectctl.Trigger{View: core.View{TestID: "fruit", Class: "data-placeholder:opacity-50", Children: []core.Node{
+					selectctl.Value{Placeholder: "Pick a fruit"},
+					selectctl.ValueIcon{View: core.View{Class: "data-popup-open:rotate-180", Children: text("▾")}},
+				}}},
+				selectctl.Content{View: core.View{TestID: "fruits", Children: []core.Node{
+					selectctl.Input{View: core.Input{Placeholder: "Search"}},
+					selectctl.List{Item: row},
+					selectctl.Empty{View: core.View{Children: text("No fruit")}},
+				}}},
+			}}},
+			selectctl.Root[string]{Name: "toppings", Multiple: true, Items: []selectctl.Option[string]{
+				{Value: "cheese", Label: "Cheese"}, {Value: "olives", Label: "Olives"}, {Value: "basil", Label: "Basil"},
+			}, View: core.View{Label: "Toppings", Children: []core.Node{
+				selectctl.Trigger{View: core.View{TestID: "toppings", Children: []core.Node{
+					selectctl.Value{Placeholder: "None", MaxLabels: 2},
+				}}},
+				selectctl.Content{View: core.View{Children: []core.Node{
+					selectctl.SelectAll{View: core.View{TestID: "all", Children: text("All")}},
+					selectctl.List{Item: row},
+				}}},
+			}}},
+			autocomplete.Root{Name: "city", InlineComplete: true, Items: []autocomplete.Option{
+				{Value: "Berlin"}, {Value: "Boston"}, {Value: "Lisbon"},
+			}, View: core.View{Label: "City", Children: []core.Node{
+				autocomplete.Input{View: core.Input{TestID: "city", Placeholder: "Type a city"}},
+				autocomplete.Content{View: core.View{Children: []core.Node{
+					autocomplete.List{},
+					autocomplete.Empty{View: core.View{Children: text("Any city")}},
+				}}},
+			}}},
+		}},
+	}
+}
+```
+
 ## Files
 
 `fileinput.Root` holds `[]fileinput.File` (a `core.File` with `RelativePath` for files read from a folder). A `Trigger` opens `Scope.PickFiles` (with `Directory`, `PickDirectories`; with `Capture`, the camera where `Env.CanTakePhoto`), a `Dropzone` takes files and folders dropped from another app and, with `Paste`, Mod+V, and the `List` is one Tab stop whose Delete and Backspace remove the focused file. Every file is checked against `Accept` (`"image/*"`, `"image/png"`, `".pdf"`), `MinSize`, `MaxSize`, `Validate` and `MaxFiles` (one without `Multiple`, where a new file replaces the old); `OnReject` gets the refused ones with `RejectFileType`, `RejectTooLarge`, `RejectTooSmall`, `RejectTooMany` or `Validate`'s own reason. Changes carry `ReasonPicker`, `ReasonDrop`, `behavior.ReasonPaste`, `behavior.ReasonKeyboard`, `ReasonRemovePress`, `behavior.ReasonReset` or `behavior.ReasonImperative`, and are announced politely:

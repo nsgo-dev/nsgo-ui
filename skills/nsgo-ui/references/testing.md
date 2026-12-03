@@ -47,6 +47,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternMenu` | `Trigger`, `Content`, `Items`, `Disabled` |
 | `PatternListbox` | `Selector` (the list), `Items`, `Disabled` |
 | `PatternCombobox` | `Trigger` (the input), `Content` (the popup), `Items`, `Disabled` |
+| `PatternSelect` | `Trigger` (a `select.Trigger` or `nsgoui.Select`), `Content` (the popup), `Items` (an enabled one last, which it chooses), `Disabled` |
 | `PatternToggleButton` | `Selector` |
 | `PatternToggleGroup`, `PatternSegmented` | `Selector` (the group), `Items`, `Disabled` |
 | `PatternProgress`, `PatternMeter` | `Selector` |
