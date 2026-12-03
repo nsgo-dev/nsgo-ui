@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlaygroundInviteForm(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mountConsole(t, inviteSection)
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{RequiredLabels: []string{"Invite member", "Member email", "Seats", "Member role"}})
 	status := func() string { return app.Find("id:invite-status").Text }
 
@@ -70,7 +70,7 @@ func TestPlaygroundInviteForm(t *testing.T) {
 }
 
 func TestPlaygroundInviteFormControl(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, inviteSection)
 	changes := contract.Changes(app, bridge)
 	contract.CheckPattern(t, app, contract.PatternFormControl, contract.PatternOptions{
 		Selector: "id:invite-email", Trigger: "id:invite-send", Text: "ada@example.com",

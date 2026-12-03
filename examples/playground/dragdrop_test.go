@@ -30,12 +30,7 @@ func childIDs(app *nsgotest.App, selector, prefix string) []string {
 }
 
 func TestPlaygroundDragAndDrop(t *testing.T) {
-	// The section lies below the other tests' window.
-	var bridge *agent.Bridge
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		bridge = agent.New(cx, agent.Options{})
-		return Root(cx)
-	}, contract.Desktop, nsgotest.Size(1180, 6000))
+	app, bridge := mount(t, alone(dragSection))
 	changes := contract.Changes(app, bridge)
 	priorities := func() []string { return childIDs(app, "label:Priorities", "priority-") }
 

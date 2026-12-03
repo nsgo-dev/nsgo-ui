@@ -11,7 +11,7 @@ import (
 )
 
 func TestPlaygroundTrees(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(treesSection))
 	text := func(id string) string { return app.Find("id:" + id).Text }
 
 	contract.CheckPattern(t, app, contract.PatternTree, contract.PatternOptions{

@@ -6,12 +6,11 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/contract"
 )
 
 func TestPlaygroundReleaseChangeModel(t *testing.T) {
-	app := nsgotest.Start(t, Root, desktopOpts...)
+	app, _ := mountConsole(t, releaseSection)
 	log := func() string { return app.Find("id:change-log").Text }
 	expectLog := func(want string) {
 		t.Helper()
@@ -103,6 +102,7 @@ func TestPlaygroundReleaseChangeModel(t *testing.T) {
 	if got := app.Find("id:agent-status").Text; got != "Publish release: running…" {
 		t.Fatalf("status = %q", got)
 	}
+	settleUntil(t, app, "the approved publish", func() bool { return app.Find("id:publish").Props.Busy })
 	app.Advance(1500 * time.Millisecond)
 	if got := app.Find("id:agent-status").Text; !strings.HasPrefix(got, "Publish release: ok") {
 		t.Fatalf("status = %q", got)

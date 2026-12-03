@@ -12,7 +12,7 @@ import (
 )
 
 func TestPlaygroundSheets(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(sheetsSection), safetySection)
 	state := func() string { return app.Find("id:sheets-state").Text }
 	contract.CheckPattern(t, app, contract.PatternAlertDialog, contract.PatternOptions{Trigger: "id:close-document", Content: "id:unsaved-dialog"})
 	app.Focus("id:close-document")
