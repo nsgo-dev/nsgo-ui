@@ -6,17 +6,12 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/contract"
 )
 
 func TestPlaygroundPlatformAndCanvas(t *testing.T) {
-	var bridge *agent.Bridge
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		bridge = agent.New(cx, agent.Options{})
-		return Root(cx)
-	}, contract.Desktop, nsgotest.Size(1180, 14000))
+	app, bridge := mount(t, alone(platformSection))
 	changes := contract.Changes(app, bridge)
 	act := func(ref, action string, args ...any) {
 		t.Helper()

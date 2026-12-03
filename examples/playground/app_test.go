@@ -33,7 +33,7 @@ func ids(names ...string) []string {
 }
 
 func TestPlaygroundComponentPatterns(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, billingPart, navigationSection, disclosureSection, selectionSection, overlaySection, safetySection, customSection)
 
 	cases := []struct {
 		pattern contract.Pattern
@@ -95,7 +95,7 @@ func TestPlaygroundComponentPatterns(t *testing.T) {
 }
 
 func TestPlaygroundV02Patterns(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, controlsSection, inputsSection, feedbackSection, commandSection)
 
 	app.Press("id:command-open")
 	cases := []struct {
@@ -148,17 +148,23 @@ func TestPlaygroundV02Patterns(t *testing.T) {
 	contract.CheckRTL(t, app, contract.PatternOptions{Content: "id:environment-panel"})
 	app.Key("escape")
 
-	// A toast is reachable over modals, so the region goes last.
-	app.Press("id:deploy")
-	toastID := app.Find("id:toasts").Children[0].Props.TestID
-	contract.CheckPattern(t, app, contract.PatternToastRegion, contract.PatternOptions{Selector: "id:toasts", Items: ids(toastID)})
 	if got := app.Find("id:code-state").Text; got != "Code verified" {
 		t.Errorf("code state = %q after filling the code", got)
 	}
 }
 
+// TestPlaygroundToastRegion mounts only the section with the Deploy
+// button: the check runs the clock for a minute, laying out every mounted
+// view each frame.
+func TestPlaygroundToastRegion(t *testing.T) {
+	app, _ := mount(t, feedbackSection)
+	app.Press("id:deploy")
+	toastID := app.Find("id:toasts").Children[0].Props.TestID
+	contract.CheckPattern(t, app, contract.PatternToastRegion, contract.PatternOptions{Selector: "id:toasts", Items: ids(toastID)})
+}
+
 func TestPlaygroundCustomBehaviors(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, customSection)
 
 	app.Focus("id:chip-accessible")
 	app.Key("enter")
@@ -245,7 +251,7 @@ func TestPlaygroundAgentReady(t *testing.T) {
 }
 
 func TestPlaygroundConsoleScenarios(t *testing.T) {
-	app := nsgotest.Start(t, Root, desktopOpts...)
+	app, _ := mountConsole(t, consoleParts...)
 	status := func() string { return app.Find("id:agent-status").Text }
 	result := func() string { return app.Find("id:agent-result").Text }
 	expectStatus := func(want string) {
@@ -456,7 +462,7 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 }
 
 func TestPlaygroundCommandHighlight(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, commandSection)
 	app.Press("id:command-open")
 	app.Type("id:command-input", "ENV")
 	label := app.Find("id:cmd-environment").Children[0]

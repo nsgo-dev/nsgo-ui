@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlaygroundFloating(t *testing.T) {
-	app, _ := start(t)
+	app, _ := mount(t, alone(floatingSection))
 	state := func() string { return app.Find("id:floating-state").Text }
 	// The pointer rests near the top of a view: Sheets' edge to pull a
 	// sheet in from lies along the window's bottom, where views come into

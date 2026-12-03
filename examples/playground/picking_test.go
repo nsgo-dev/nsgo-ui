@@ -11,7 +11,7 @@ import (
 )
 
 func TestPlaygroundPicking(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(pickingSection))
 	changes := contract.Changes(app, bridge)
 
 	// Size: the focus stays on the row while Right moves the selection.

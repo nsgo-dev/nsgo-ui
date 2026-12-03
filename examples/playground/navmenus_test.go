@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlaygroundNavMenus(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(navMenusSection))
 	status := func() string { return app.Find("id:navmenus-state").Text }
 
 	contract.CheckPattern(t, app, contract.PatternMenubar, contract.PatternOptions{

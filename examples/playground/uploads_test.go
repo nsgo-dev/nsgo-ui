@@ -24,7 +24,7 @@ func fileURL(p string) string {
 }
 
 func TestPlaygroundUploads(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, uploadsPart)
 	status := func() string { return app.Find("id:uploads-state").Text }
 	dir := t.TempDir()
 	for name, data := range map[string]string{

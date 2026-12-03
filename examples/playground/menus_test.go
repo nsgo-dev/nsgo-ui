@@ -12,7 +12,7 @@ import (
 )
 
 func TestPlaygroundMenus(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(menusSection))
 	state := func() string { return app.Find("id:menus-state").Text }
 	editItems := ids("edit-undo", "edit-share", "edit-wrap", "edit-small", "edit-medium", "edit-large", "edit-delete")
 

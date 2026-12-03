@@ -11,7 +11,7 @@ import (
 )
 
 func TestPlaygroundPalettes(t *testing.T) {
-	app, bridge := start(t)
+	app, bridge := mount(t, alone(palettesSection))
 	state := func() string { return app.Find("id:palettes-state").Text }
 	status := func() string {
 		var b strings.Builder
