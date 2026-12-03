@@ -62,7 +62,7 @@ Add `nsgotest.Size(w, h)` when the screen does not fit the test window, so every
 | `PatternToastRegion` | `Selector` (the `Toaster`'s view), `Items` (the shown toasts, oldest first), optional `Shortcut` |
 | `PatternCommand` | `Trigger` (the input), `Content` (the list), `Items`, `Disabled`; the palette must be shown |
 | `PatternTree` | `Selector` (the tree), `Items` (top-level items, the first a collapsed branch), `Disabled`, `Reorder` to drag with the keyboard, `Checkboxes` (visible items one below the other) that Space checks in a `Checkable` tree |
-| `PatternTreeGrid` | `Selector` (the `waterfall.Root`), `Items` (its top-level rows, the first a collapsed branch), `Disabled`; `CheckRTL` with one row's cells as `Items` once the focus is in them |
+| `PatternTreeGrid` | `Selector` (the `waterfall.Root`), `Items` (every top-level row in order, the first a collapsed branch), `Disabled`; `CheckRTL` with one row's cells as `Items` once the focus is in them |
 | `PatternNestedMenu` | `PatternMenu`'s options and `Parent`, the open overlay's content holding the menu; Escape must close the menu alone |
 | `PatternSubmenu` | `Trigger`, `Content`, `Items` (the menu's, the `SubTrigger` among them), `SubTrigger`, `SubContent`, `SubItems`; Right opens the submenu at its first item, Left and Escape close it alone |
 | `PatternMenuCheckItems` | `Trigger`, `Content`, `Checkboxes`, `Radios` (one group); presses and Enter toggle and choose while the menu stays open |
