@@ -3,6 +3,8 @@ package resizable
 import (
 	"math"
 	"slices"
+
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 // Unit is what a Size counts in.
@@ -45,6 +47,32 @@ func (s Size) percent(avail, fallback float64) float64 {
 		return clamp(s.Value/avail*100, 0, 100)
 	}
 	return clamp(s.Value, 0, 100)
+}
+
+// lower returns s as base.ResizablePanel's MinSize and MinPercent: no
+// minimum while it is unset or not above 0.
+func (s Size) lower() (core.Points, float32) {
+	switch {
+	case !s.set || s.Value <= 0:
+		return -1, 0
+	case s.Unit == UnitPoints:
+		return core.Points(s.Value), 0
+	}
+	return -1, float32(min(s.Value, 100))
+}
+
+// upper returns s as base.ResizablePanel's MaxSize and MaxPercent: no
+// maximum while it is unset or not below 100 percent.
+func (s Size) upper() (core.Points, float32) {
+	switch {
+	case !s.set:
+		return 0, 0
+	case s.Unit == UnitPoints:
+		return core.Points(max(s.Value, 0)), 0
+	case s.Value >= 100:
+		return 0, 0
+	}
+	return 0, float32(max(s.Value, 0))
 }
 
 // limits are a panel's constraints in percent.
