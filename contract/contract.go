@@ -274,6 +274,14 @@ const (
 	// RoleCell) and Left returns to the row, and Left on the row collapses
 	// it.
 	PatternTreeGrid
+	// PatternSelect verifies a select-only combobox: a named
+	// RoleCombobox trigger (Trigger) that starts closed and is a Tab stop;
+	// Down, Up, Return and Space each open its popup (Content) of
+	// RoleOption items (Items, Disabled marked disabled) and mark the
+	// trigger expanded; Escape closes it, keeping the focus on the
+	// trigger; pressing an enabled item selects it, closes the popup and
+	// gives the trigger the item's label as its value.
+	PatternSelect
 )
 
 // String returns the pattern's lower-case name.
