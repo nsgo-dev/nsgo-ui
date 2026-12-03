@@ -22,7 +22,7 @@ func TestFileInputSlotsAndStates(t *testing.T) {
 					fileinput.ItemRemove{View: probe.Bind(core.View{TestID: "rm-" + name, Label: "Remove " + name})},
 				}})}
 			}},
-		}}), DefaultValue: many()}
+		}}), DefaultValue: many(t)}
 	}, contract.Desktop)
 	app.Settle()
 

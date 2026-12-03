@@ -38,6 +38,14 @@
 // ReasonRemovePress, behavior.ReasonKeyboard, behavior.ReasonReset or
 // behavior.ReasonImperative.
 //
+// The checks trust the size and media type a file arrives with: the input
+// never opens or stats a picked, dropped or pasted file again, so a
+// core.File the platform reported (nsgo filling in what it can from the
+// disk) or one given to Controller.Add is checked as given. Only a file
+// with no media type, or "application/octet-stream", is typed by its
+// name's extension; a file read from a folder takes its size from the
+// folder's listing.
+//
 // The List is one Tab stop (behavior.Listbox): Up and Down (Left and Right
 // with Horizontal, mirrored in RTL), Home and End move between the files,
 // and Delete or Backspace removes the focused one, the focus going to the

@@ -38,7 +38,8 @@ func TestFormParticipation(t *testing.T) {
 			}},
 		}
 	}, contract.Desktop)
-	app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{file("cv.pdf", 10)} }
+	picked := file(t, "cv.pdf", 10)
+	app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{picked} }
 	if got := app.Find("id:trigger").Props.Label; got != "Resume" {
 		t.Fatalf("trigger label %q, want the field's", got)
 	}
