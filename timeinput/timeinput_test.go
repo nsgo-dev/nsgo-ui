@@ -23,9 +23,6 @@ func at(h, m, s int) timeinput.Value {
 func seg(name string) string { return "label:" + name }
 
 func field0(r timeinput.Root, probe *contract.DataProbe) timeinput.Root {
-	if r.Locale == "" {
-		r.Locale = "en-US"
-	}
 	if r.View.Label == "" {
 		r.View.Label = "Alarm"
 	}
@@ -37,16 +34,26 @@ func field0(r timeinput.Root, probe *contract.DataProbe) timeinput.Root {
 		box = probe.Bind(box)
 		segment = func(cx *core.Scope) core.Node {
 			st := timeinput.StateOf(cx)
-			return timeinput.Segment{View: probe.Bind(core.View{TestID: "seg-" + st().Kind.String()})}
+			return timeinput.Segment{View: probe.Bind(core.View{TestID: "seg-" + timeinput.SegmentTypeName(st().Kind)})}
 		}
 	}
 	r.View.Children = append([]core.Node{timeinput.Segments{View: box, Segment: segment}}, r.View.Children...)
 	return r
 }
 
+// env is a desktop in locale.
+func env(locale string) nsgotest.Option {
+	return nsgotest.Environment(core.Environment{Locale: locale, OS: core.OSMacOS, Idiom: core.IdiomDesktop})
+}
+
 func start(t *testing.T, r timeinput.Root) *nsgotest.App {
 	t.Helper()
-	return nsgotest.Start(t, func(*core.Scope) core.Node { return field0(r, nil) }, contract.Desktop)
+	return startIn(t, "en-US", r)
+}
+
+func startIn(t *testing.T, locale string, r timeinput.Root) *nsgotest.App {
+	t.Helper()
+	return nsgotest.Start(t, func(*core.Scope) core.Node { return field0(r, nil) }, env(locale))
 }
 
 func text(app *nsgotest.App, name string) string { return app.Find(seg(name)).Props.Value.Text }
@@ -74,12 +81,12 @@ func TestHourCyclesAndOrder(t *testing.T) {
 		{"ko", "", []string{"AM/PM", "Hour", "Minute"}, "01"},
 		{"zh-Hans", date.H12, []string{"AM/PM", "Hour", "Minute"}, "01"},
 	} {
-		app := start(t, timeinput.Root{Locale: tc.locale, HourCycle: tc.cycle, DefaultValue: at(13, 4, 0)})
+		app := startIn(t, tc.locale, timeinput.Root{HourCycle: tc.cycle, DefaultValue: at(13, 4, 0)})
 		if got := labels(app); !slices.Equal(got, tc.want) || text(app, "Hour") != tc.hour {
 			t.Errorf("%s %s: segments %v hour %q, want %v %q", tc.locale, tc.cycle, got, text(app, "Hour"), tc.want, tc.hour)
 		}
 	}
-	app := start(t, timeinput.Root{Locale: "zh-Hans", HourCycle: date.H12, DefaultValue: at(13, 4, 0)})
+	app := startIn(t, "zh-Hans", timeinput.Root{HourCycle: date.H12, DefaultValue: at(13, 4, 0)})
 	if text(app, "AM/PM") != "下午" {
 		t.Fatalf("the day period in Chinese: %q", text(app, "AM/PM"))
 	}
@@ -142,9 +149,9 @@ func TestSlotsStatesAndBounds(t *testing.T) {
 	var probe *contract.DataProbe
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		probe = contract.NewDataProbe(cx)
-		return field0(timeinput.Root{Locale: "en-US", HourCycle: date.H23, Min: at(9, 0, 0), Max: at(17, 0, 0),
+		return field0(timeinput.Root{HourCycle: date.H23, Min: at(9, 0, 0), Max: at(17, 0, 0),
 			DefaultValue: at(18, 30, 0)}, probe)
-	}, contract.Desktop)
+	}, env("en-US"))
 	app.Settle()
 	probe.CheckData(t, app, "id:root", []string{"slot=timeinput", "invalid", "filled"}, "disabled", "focused")
 	probe.CheckData(t, app, "id:segments", []string{"slot=timeinput-segments", "invalid"})
@@ -203,7 +210,7 @@ func TestFormAndField(t *testing.T) {
 			}}},
 			form.Submit{View: core.View{TestID: "submit", Children: []core.Node{core.Text{Content: "Submit"}}}},
 		}}}
-	}, contract.Desktop)
+	}, env("en-US"))
 	app.Press("id:submit")
 	if values != nil {
 		t.Fatalf("an empty required time submitted %v", values)
@@ -229,7 +236,7 @@ func TestAgentAndController(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return field0(timeinput.Root{HourCycle: date.H12, Controller: ctrl}, nil)
-	}, contract.Desktop)
+	}, env("en-US"))
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Alarm"},
 		Components: []contract.ComponentCheck{{

@@ -1,6 +1,6 @@
 // Package timeinput is a headless, unstyled time-of-day field edited a
 // segment at a time: the hour, the minute, the second and AM or PM, in the
-// locale's order and hour cycle.
+// app's locale's order and the clock's hour cycle.
 //
 //	timeinput.Root{View: core.View{Label: "Alarm", Children: []core.Node{
 //		timeinput.Segments{View: box, Segment: func(cx *core.Scope) core.Node {
@@ -8,16 +8,14 @@
 //		}},
 //	}}}
 //
-// It edits as dateinput does: each segment is a spin button and a Tab
-// stop; digits fill the focused segment and move on once no digit could
-// follow; Up and Down step it, wrapping (an empty one starts at its lowest
-// or highest value), Page Up and Page Down by 2 hours or 15 minutes or
-// seconds, Home and End to its bounds; Left and Right move between
-// segments, mirrored in RTL; Backspace and Delete empty it, Backspace on
-// an empty segment moving back; A and P set AM and PM; Mod+V pastes a
-// whole time (13:04, 1:04 pm, the locale's own, as value/date.ParseTime
-// reads it). Changes report the reasons dateinput's do; Details.Cancel
-// keeps the value and the segments show it again.
+// Root renders base.TimeField with Parts, Segments its
+// base.TimeFieldSegments and Segment its base.TimeFieldSegment, so the
+// segments, the keys and the spin buttons are base's, as dateinput's: Up
+// and Down step and wrap, Page Up and Page Down by 2 hours or 15 minutes
+// or seconds, Home and End to the bounds, Backspace empties then moves
+// back, A and P set AM and PM, Mod+V pastes a whole time (13:04, 1:04 pm,
+// the locale's own). Changes report the reasons dateinput's do;
+// Details.Cancel keeps the value and the segments show it again.
 //
 // The value is a Value, empty until every segment is filled. A time before
 // Min, after Max or Unavailable shows "invalid" and fails rangeUnderflow,
@@ -32,17 +30,13 @@
 // form.Root it submits HH:mm (HH:mm:ss at Second) under Name. The Root
 // registers a "timeinput" component with the active agent.Bridge exposing
 // "value" (HH:mm or HH:mm:ss, "" when empty) and "segments", with the
-// "setValue" (any text a paste reads) and "clear" actions.
-//
-// base.TimeField edits a time behind one hidden text field without a part
-// or a spin button per segment, Page keys, Backspace moving back, pasting
-// or bounds; until base has them, nsgo-ui keeps its own segments
-// (internal/segment).
+// "setValue" (any text Parse reads) and "clear" actions.
 package timeinput
 
 import (
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/internal/segment"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -61,14 +55,15 @@ const (
 	Second
 )
 
-func (g Granularity) segment() segment.Granularity {
+// precision is g as base.TimeField takes it.
+func (g Granularity) precision() base.TimePrecision {
 	switch g {
 	case Hour:
-		return segment.GranHour
+		return base.TimeHour
 	case Second:
-		return segment.GranSecond
+		return base.TimeSecond
 	}
-	return segment.GranMinute
+	return base.TimeMinute
 }
 
 // Value is a time of day, or none: the zero Value is empty.
@@ -118,18 +113,23 @@ type SegmentType = segment.Kind
 
 // The segment types.
 const (
-	SegmentLiteral   = segment.Literal
-	SegmentHour      = segment.Hour
-	SegmentMinute    = segment.Minute
-	SegmentSecond    = segment.Second
-	SegmentDayPeriod = segment.Period
+	SegmentLiteral   = base.SegmentLiteral
+	SegmentHour      = base.SegmentHour
+	SegmentMinute    = base.SegmentMinute
+	SegmentSecond    = base.SegmentSecond
+	SegmentDayPeriod = base.SegmentPeriod
 )
+
+// SegmentTypeName names t as a Segment's "type" data state does: "year",
+// "month", "day", "hour", "minute", "second", "dayPeriod" or "literal".
+func SegmentTypeName(t SegmentType) string { return segment.Name(t) }
 
 // SegmentState is what a segment shows: its type, its text (the
 // placeholder while empty), whether it is empty and focused.
 type SegmentState = segment.State
 
-// Root owns the value. Its View is the group holding the Segments;
+// Root owns the value. Its View is the group holding the Segments, a
+// base.TimeField;
 // View.Label names it (the enclosing field's label when empty) and
 // View.Disabled disables every segment.
 type Root struct {
@@ -146,12 +146,9 @@ type Root struct {
 	// Granularity is the finest segment shown: Minute (the default), Hour
 	// or Second.
 	Granularity Granularity
-	// HourCycle is the clock's, date.H12 or date.H23 and so on; the
-	// locale's (the user's own setting when Locale is empty) when empty.
+	// HourCycle is the clock's: a 12-hour one (date.H12, date.H11) or a
+	// 24-hour one (date.H23, date.H24); the user's own when empty.
 	HourCycle date.HourCycle
-	// Locale orders, writes and reads the segments, a BCP 47 tag;
-	// i18n.Language(cx) when empty.
-	Locale string
 	// Min and Max bound the value: one outside is invalid. An empty bound
 	// is open.
 	Min, Max Value
@@ -186,12 +183,9 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	if r.Value != nil {
 		value = func() Value { return norm(r.Value()) }
 	}
-	_, out := segment.New(cx, segment.Options[Value]{
+	return segment.Render(cx, segment.Field[Value]{
 		Kind:          "timeinput",
 		View:          r.View,
-		Locale:        r.Locale,
-		Granularity:   g.segment(),
-		HourCycle:     r.HourCycle,
 		Value:         value,
 		Default:       norm(r.DefaultValue),
 		OnValueChange: r.OnValueChange,
@@ -200,19 +194,8 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		Name:          r.Name,
 		ReadOnly:      r.ReadOnly,
 		Equal:         func(a, b Value) bool { return a == b },
-		ToValue: func(v Value) (segment.Value, bool) {
-			return segment.Value{Time: v.Time}, v.Set
-		},
-		FromValue: func(v segment.Value, set bool) Value {
-			if !set {
-				return Value{}
-			}
-			return norm(Of(v.Time))
-		},
+		Empty:         func(v Value) bool { return !v.Set },
 		Check: func(v Value) []primitive.ValidityKey {
-			if !v.Set {
-				return nil
-			}
 			var keys []primitive.ValidityKey
 			if r.Min.Set && seconds(v.Time) < seconds(norm(r.Min).Time) {
 				keys = append(keys, primitive.RangeUnderflow)
@@ -230,13 +213,55 @@ func (r Root) Render(cx *core.Scope) core.Node {
 			return norm(v), ok
 		},
 		String: func(v Value) string { return v.Format(g) },
+		Render: func(cx *core.Scope, v core.View, value func() Value, changed func(Value), disabled func() bool) core.View {
+			bound := func(b Value) base.TimeOfDay {
+				t := norm(b).Time
+				return base.TimeOfDay{Hour: t.Hour, Minute: t.Minute, Second: t.Second}
+			}
+			var unavailable func(base.TimeOfDay) bool
+			if r.Unavailable != nil {
+				unavailable = func(t base.TimeOfDay) bool {
+					return r.Unavailable(date.TimeOfDay{Hour: t.Hour, Minute: t.Minute, Second: t.Second})
+				}
+			}
+			var lo, hi base.TimeOfDay
+			if r.Min.Set {
+				lo = bound(r.Min)
+			}
+			if r.Max.Set {
+				hi = bound(r.Max)
+			}
+			return primitive.Adopt(cx, base.TimeField{
+				Ref: v.Ref, Hooks: primitive.Hooks(v),
+				Value: func() *base.TimeOfDay {
+					if v := value(); v.Set {
+						return &base.TimeOfDay{Hour: v.Time.Hour, Minute: v.Time.Minute, Second: v.Time.Second}
+					}
+					return nil
+				},
+				Min: lo, Max: hi, Unavailable: unavailable,
+				Precision: g.precision(),
+				HourCycle: segment.HourCycle(r.HourCycle),
+				Disabled:  disabled,
+				Label:     v.Label,
+				Parts:     true,
+				Children:  v.Children,
+				OnChange: func(t *base.TimeOfDay) {
+					if t == nil {
+						changed(Value{})
+						return
+					}
+					changed(norm(Of(date.TimeOfDay{Hour: t.Hour, Minute: t.Minute, Second: t.Second})))
+				},
+				Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+			}, v)
+		},
 	})
-	return out
 }
 
-// Segments is the box holding a Segment for each segment and literal, in
-// the locale's order. It shows data-slot "timeinput-segments" and the
-// Root's states.
+// Segments lays out base.TimeFieldSegments: a Segment for each segment and
+// literal, in the locale's order. It shows data-slot "timeinput-segments"
+// and the Root's states.
 type Segments struct {
 	View core.View
 	// Segment returns each segment's part, a Segment, in its scope, where
@@ -246,21 +271,18 @@ type Segments struct {
 
 // Render implements core.Node.
 func (s Segments) Render(cx *core.Scope) core.Node {
-	f := segment.Of(cx, "timeinput", "Segments")
-	return f.Segments(s.View, primitive.Slot("timeinput", "segments"), s.Segment,
-		func(*core.Scope) core.Node { return Segment{} })
+	return segment.Segments(cx, "timeinput", s.View, s.Segment, func(*core.Scope) core.Node { return Segment{} })
 }
 
-// Segment is one segment, a spin button, or the literal text between two,
-// hidden from assistive technology. With no children it shows its text.
+// Segment is one segment, a base.TimeFieldSegment: a spin button, or the
+// literal text between two, hidden from assistive technology. With no
+// children it shows its text.
 type Segment struct {
 	View core.View
 }
 
 // Render implements core.Node.
-func (s Segment) Render(cx *core.Scope) core.Node {
-	return segment.Of(cx, "timeinput", "Segment").Segment(cx, s.View, primitive.Slot("timeinput", "segment"))
-}
+func (s Segment) Render(cx *core.Scope) core.Node { return segment.Segment(cx, "timeinput", s.View) }
 
 // StateOf returns what the segment cx renders in shows; call it inside
 // Segments' Segment function.
