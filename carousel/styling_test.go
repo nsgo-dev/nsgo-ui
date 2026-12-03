@@ -24,9 +24,7 @@ func TestCarouselSlotsAndStates(t *testing.T) {
 		}
 		return carousel.Root{View: probe.Bind(core.View{TestID: "root", Label: "Featured", Style: core.Style{Width: core.Pt(300)}, Children: []core.Node{
 			carousel.Viewport{View: probe.Bind(core.View{TestID: "viewport", Style: core.Style{Width: core.Pt(300), Height: core.Pt(100)}, Children: []core.Node{
-				// base's scroll view takes no class function, so the probe
-				// cannot bind it: its slot shows through a fixed class.
-				carousel.Content{View: core.View{TestID: "content", Class: "[&[data-slot=carousel-content]]:opacity-5", Children: slides}},
+				carousel.Content{View: probe.Bind(core.View{TestID: "content", Children: slides})},
 			}})},
 			carousel.Previous{View: button("prev")},
 			carousel.Next{View: button("next")},
@@ -39,9 +37,7 @@ func TestCarouselSlotsAndStates(t *testing.T) {
 	horizontal := "orientation=horizontal"
 	probe.CheckData(t, app, "id:root", []string{"slot=carousel", horizontal, "can-next"}, "can-previous", "playing")
 	probe.CheckData(t, app, "id:viewport", []string{"slot=carousel-viewport", horizontal})
-	if o := app.FindMounted("id:content").Style.Opacity; o != 0.05 {
-		t.Errorf("id:content: data-slot=carousel-content is not shown (opacity %v)", o)
-	}
+	probe.CheckData(t, app, "id:content", []string{"slot=carousel-content", horizontal}, "dragging")
 	probe.CheckData(t, app, "id:slide-0", []string{"slot=carousel-item", horizontal, "active", "selected"}, "inert")
 	probe.CheckData(t, app, "id:slide-1", []string{"inert"}, "active", "selected")
 	probe.CheckData(t, app, "id:prev", []string{"slot=carousel-previous", horizontal, "disabled"})
