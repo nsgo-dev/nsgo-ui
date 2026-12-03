@@ -2,7 +2,7 @@
 
 ## 技术栈与交付形态
 
-- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式、日历部件、accordion / collapsible 的部件和按键，以及日期与时间字段、日期选择器的部件）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
+- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式、日历部件、accordion / collapsible 的部件和按键，日期与时间字段、日期选择器的部件，以及交互式表格（grid / treegrid）与 `Scope.Spare`）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
 - **交付方式**：标准 Go Module（`github.com/oneo-me/nsgo-ui`），通过 `go get` 引入；仓库内同时维护面向 AI Agent 的技能文档目录 `skills/nsgo-ui/`。
 - **依赖约束**：零额外第三方运行时依赖；所有自动化验证基于 `go tool nsgo check` 与 `go tool nsgo test ./...` 无头执行。
 
@@ -251,7 +251,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `separator` | 无 | — | 分隔角色与方向 | 无（太小，不值得进 `base`） | core（暂留）：只是一个带角色的视图 |
 | `navigationmenu` | 无 | — | 披露式导航、共享视口与动效 | 整个组件 | upstream |
 | `timeline` | 无 | — | 有序条目与标记 | 整个组件 | core（暂留）：纯布局与语义，没有行为可复用 |
-| `waterfall` | `Table`、`TableHeader`、`TableBody`、`TableRow`、`TableHead`、`TableCell` | 表格的结构与行、列头、单元格角色 | 树形的行与层级、选中与展开、treegrid 按键与单一停靠点（`behavior.GridFocus`）、行虚拟化（`behavior.Virtualizer`）、`Range` 缩放平移（`behavior.Viewport`）、时间轴与刻度、条形位置变量、`Format` / `GetBarLabel` | 交互式表格（`Table` 只有静态的 `table` 角色）、treegrid 与 rowheader 角色、行序号与行数的无障碍属性；`Tree` 是 tree 角色、焦点停在列表上，不能带单元格 | compose（`Table` 的部件）+ upstream |
+| `waterfall` | `Table`（`Mode: TableTreeGrid`）、`TableHeader`、`TableBody`、`TableRow`、`TableHead`、`TableRowHeader`、`TableCell` | treegrid 与 rowheader 角色、单一停靠点、方向键、Home / End、Mod+Home / End、展开折叠与回到父行、行的层级、选中、行序号与行数、虚拟化行的 reveal、备用单元 | 树形数据（`behavior.TreeCollection`）、带 `Reason` 的选中与展开、Page Up / Down 与 typeahead、行虚拟化（`behavior.Virtualizer`）、`Range` 缩放平移（`behavior.Viewport`）、时间轴与刻度、条形位置变量、`Format` / `GetBarLabel` | Page Up / Down、typeahead、按序号聚焦行或单元格的 API；部件不接收 `Label` | wrap（已迁移）+ upstream |
 | `field` | 无（`ui.FormRow` / `FormField` 只在 `ui`） | — | 标签、描述、错误、必填与无效状态 | 字段语义 | core（暂留）：是 nsgo-ui 的表单层 |
 | `form` | 无 | — | 提交、重置、校验 | — | core（暂留）：是 nsgo-ui 的表单层 |
 | `preferences` | 无 | — | 持久化偏好与配色方案 | — | core（暂留）：是 nsgo-ui 的状态层 |
@@ -262,7 +262,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 `dateinput`、`timeinput` 与 `datepicker` 的现状：nsgo-dev/nsgo#3018 给 `base` 补上了 Issue 要的能力，三个包都渲染 `base` 的组件及其部件。`dateinput.Root` / `timeinput.Root` 是 `base.DateField` / `base.TimeField`（`Parts: true`），`Segments` 是 `base.TimeFieldSegments`，`Segment` 是 `base.TimeFieldSegment`；分段、按键、spinbutton 与触屏输入都是 `base` 的。`base` 的 `OnChange` 不带原因，`internal/segment` 包装每段的 `OnKeyDown` 与无障碍动作，在 `base` 处理之前记下原因（数字、Backspace、A / P 为 `inputChange`，方向键、Page、Home / End 为 `stepKey`，Mod+V 为稍后到达的 `paste`，无障碍为 `incrementPress` / `decrementPress`），只读时丢掉会编辑的按键；被取消的变更让 `base` 重新显示当前值。段序与字样随应用的 locale，所以两个包没有 `Locale` 字段。`datepicker.Root` 是 `base.DatePicker`（`Parts: true`，值与打开状态受控），`Input`、`Trigger`、`Clear`、`Content`、`Preset` 依次是 `base` 的 `DatePickerInput`、`DatePickerTrigger`、`DatePickerClear`、`DatePickerContent`、`DatePickerPreset`；放进 `Content` 的 `calendar.Root` 渲染的 `base.Calendar` 不带 `Value`，由 `base` 让它选择选择器的值，区间开始经 `OnRangeStart` 报告；`internal/datelink` 只把选择器的值、边界与 Agent 的选择交给 calendar，并把 Escape 放弃区间开始（`base` 不报告）告诉选择器。`base` 的弹层是没有角色和名称的 `core.Overlay`，所以 `Content` 在其中放一个带 `RoleDialog`、slot 与状态的视图，打开时聚焦它；`Presentation`、`Placement`、`Align`、`Offset` 因此在 `Root` 上。`base` 的输入框不读无分隔符的纯数字，nsgo-ui 在交给它之前用 `value/date.ParseDate` 改写成 `DateFormat` 的文本。
 
-`waterfall` 的现状：`Root` 渲染 `base.Table`，因 `base.Table` 是静态表格而把角色改为 `RoleGrid`；`HeaderRow` 是 `base.TableHeader` 里的 `base.TableRow`，`ColumnHeader` 是 `base.TableHead`，行放在 `base.TableBody` 里的虚拟化列表中，`Row` 是 `base.TableRow`，`RowHeader` 与 `Cell` 是 `base.TableCell`；`base` 的表格部件不接收层级、展开、选中与焦点，由 `primitive.Adopt` 加在它们的视图上。`base.Tree` 是 tree 角色、光标式的列表，不能放单元格，所以树形数据用 `behavior.TreeCollection`。行与单元格是 `behavior.GridFocus` 的格子（第 0 列是行本身），`core.List` 会把移出的行留在备用单元里而不清理，所以格子以 `GridCell.Live` 声明自己是否仍在原位。没有 treegrid 与 rowheader 角色，也没有行序号与行数的无障碍属性，这些提给上游；`RowHeader` 暂用 `RoleCell`。
+`waterfall` 的现状：nsgo-dev/nsgo#3059 给 `base.Table` 加上了交互模式，`Root` 渲染 `base.Table{Mode: TableTreeGrid}`（`RowCount`、`RowLevel`、`RevealRow` 来自虚拟化的行），`HeaderRow` 是 `base.TableHeader` 里的 `base.TableRow`，`ColumnHeader` 是 `base.TableHead`，行放在 `base.TableBody` 里的虚拟化列表中，`Row` 是带 `Index`、`Level`、`SetPosition`、`Expanded`、`Selected`、`Disabled`、`OnPress` 的 `base.TableRow`，`RowHeader` 是 `base.TableRowHeader`，`Cell` 是 `base.TableCell`；单一停靠点、方向键、Home / End、Mod+Home / End、展开折叠与回到父行、treegrid 与 rowheader 角色、行序号与行数、移出列表的备用行都是 `base` 的。`base` 的按键展开折叠经 `OnExpandedChange` 以 `ReasonKeyboard` 报告，按压选中以 `ReasonItemPress` 报告（`primitive.TrackInput` 记下设备），Enter 与 Space 由部件的 `OnKeyDown` 先接住以 `ReasonKeyboard` 选中。`base.Table` 没有 Page Up / Down、typeahead，也不能按序号把焦点移到某行或某格，nsgo-ui 在部件的 `OnKeyDown` 里处理这些键，聚焦时让目标视图在焦点落下前暂时可聚焦，未渲染的行先滚到再聚焦；`base` 的表格部件不接收 `Label`，行名由 `primitive.Adopt` 加上。`base.Tree` 是 tree 角色、光标式的列表，不能放单元格，所以树形数据用 `behavior.TreeCollection`。`behavior.GridFocus` 同样借 `Scope.Spare` 忽略 `core.List` 备用单元里的格子。
 
 ### behavior 对照
 
