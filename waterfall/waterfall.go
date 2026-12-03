@@ -36,8 +36,9 @@
 // and Mark draws a line at a time of the app's, such as a page's load
 // event.
 //
-// The grid is one Tab stop. A row and each of its cells (RowHeader first,
-// then the Cells, Columns in all) take the focus: Up and Down move to the
+// The grid is base.Table as a tree grid (base.TableTreeGrid), one Tab
+// stop. A row and each of its cells (the RowHeader, then the Cells) take
+// the focus: Up and Down move to the
 // row or cell below and above, Page Up and Page Down by a page of rows,
 // and Mod+Home and Mod+End (Control, or Command on Apple platforms) to the
 // first and last row. On a row, Right expands a collapsed branch or else
@@ -81,6 +82,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -159,9 +161,6 @@ type Root[K comparable] struct {
 	List core.List
 	// EstimatedRowSize is a row's height before it is measured; 32 when 0.
 	EstimatedRowSize core.Points
-	// Columns is the cells in each row, the RowHeader and the Cells; 2
-	// when 0.
-	Columns int
 
 	// Value makes the selection controlled; OnValueChange must store
 	// accepted values. A single selection holds at most one key.
@@ -264,26 +263,41 @@ type state[K comparable] struct {
 	selected *primitive.State[[]K]
 	expanded *primitive.State[[]K]
 	rng      *primitive.State[Range]
-	grid     *behavior.GridFocus
 	virt     *behavior.Virtualizer
 	ta       *behavior.Typeahead
 	shared   *rootCtx
 	locale   string
+	// shown are the rendered rows by index; focus is where the focus is
+	// in the grid, last where it was.
+	shown   map[int]*rowCtx
+	focus   *core.Signal[*cellPos]
+	last    cellPos
+	pending *cellPos
+	// moving is a view the waterfall's own keys focus, a stop of the
+	// focus until it lands: base.Table moves the focus only by its keys.
+	moving *core.Signal[*core.Ref]
 }
+
+// cellPos is a row's index and a column in it: 0 for the row itself, then
+// its cells in order.
+type cellPos struct{ row, col int }
 
 // rootCtx is what the parts read of their Root, whatever its K.
 type rootCtx struct {
-	cols     int
-	grid     *behavior.GridFocus
 	rng      func() Range
 	setRange func(r Range, reason behavior.Reason, gesture bool) bool
 	commit   func(reason behavior.Reason)
 	extent   func() Range
 	minSpan  func() float64
 	format   func(v float64) string
-	keyDown  func(p behavior.GridPosition, ev core.KeyEvent) bool
+	keyDown  func(p cellPos, ev core.KeyEvent) bool
 	press    func(row int)
 	toggle   func(row int, reason behavior.Reason)
+	expand   func(row int, open bool)
+	focused  func(p cellPos, on bool)
+	placed   func(rc *rowCtx, col int, ref *core.Ref)
+	moving   *core.Signal[*core.Ref]
+	rowCount func() int
 	scope    *core.Scope
 }
 
@@ -309,11 +323,12 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
-		Role:      core.RoleGrid,
 		Disabled:  v.Disabled,
 		ReadOnly:  r.ReadOnly,
 	})
-	s := &state[K]{cx: cx, root: r, comp: comp, ta: behavior.NewTypeahead(cx, behavior.TypeaheadOptions{})}
+	s := &state[K]{cx: cx, root: r, comp: comp, ta: behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
+		shown: map[int]*rowCtx{}, focus: core.NewSignal[*cellPos](cx, nil), last: cellPos{row: -1},
+		moving: core.NewSignal[*core.Ref](cx, nil)}
 	s.locale = r.Locale
 	if s.locale == "" {
 		s.locale = core.Untracked(cx, func() string { return i18n.Language(cx) })
@@ -341,21 +356,6 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		return s.data.Get().coll.VisibleRows(func(k K) bool { return slices.Contains(open, k) })
 	}, slices.Equal[[]behavior.TreeRow[K]])
 
-	cols := r.Columns
-	if cols <= 0 {
-		cols = 2
-	}
-	s.grid = behavior.NewGridFocus(cx, behavior.GridOptions{
-		Manual:   true,
-		PageSize: s.pageSize,
-		Rows:     func() int { return len(s.rows.Get()) },
-		Cols:     func() int { return cols + 1 },
-		CellDisabled: func(p behavior.GridPosition) bool {
-			rows := s.rows.Get()
-			return p.Row < 0 || p.Row >= len(rows) || s.disabled(rows[p.Row].Key)
-		},
-		Reveal: func(p behavior.GridPosition) { s.virt.ScrollToIndex(p.Row, core.ScrollAlignNearest, false) },
-	})
 	estimate := r.EstimatedRowSize
 	if estimate <= 0 {
 		estimate = 32
@@ -368,7 +368,7 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		// The Tab stop's row stays while the focus is elsewhere; the
 		// focused row stays anyway, and a row the keys move to is revealed.
 		Keep: func() []int {
-			if s.grid.Focused() != nil {
+			if s.focus.Get() != nil {
 				return nil
 			}
 			return []int{s.stopRow()}
@@ -383,8 +383,6 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		},
 	})
 	s.shared = &rootCtx{
-		cols:     cols,
-		grid:     s.grid,
 		rng:      s.currentRange,
 		setRange: s.setRange,
 		commit:   func(reason behavior.Reason) { s.rng.Commit(reason) },
@@ -394,6 +392,11 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		keyDown:  s.keyDown,
 		press:    func(row int) { s.choose(row, behavior.ReasonItemPress) },
 		toggle:   func(row int, reason behavior.Reason) { s.toggleRow(row, reason) },
+		expand:   s.expandRow,
+		focused:  s.focused,
+		moving:   s.moving,
+		placed:   s.placed,
+		rowCount: func() int { return len(s.rows.Get()) },
 		scope:    cx,
 	}
 	rootKey.Provide(cx, s.shared)
@@ -401,20 +404,22 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 	s.register()
 
 	v = comp.Root(v)
-	v = primitive.Part{MultiSelectable: r.Multiple}.Bind(v)
-	list := r.List
-	body := base.TableBody{Children: []core.Node{s.virt.List(list)}}
+	body := base.TableBody{Children: []core.Node{s.virt.List(r.List)}}
 	v.Children = append(slices.Clone(v.Children), body)
-	out := primitive.Adopt(cx, base.Table(tableOf(v)), v)
-	// base.Table is a static table; the waterfall is an interactive one.
-	out.Role = core.RoleGrid
-	return out
-}
-
-// tableOf is the base.Table fields of v.
-func tableOf(v core.View) base.Table {
-	return base.Table{Ref: v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		Children: v.Children, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip}
+	return primitive.Adopt(cx, base.Table{
+		Mode:            base.TableTreeGrid,
+		MultiSelectable: r.Multiple,
+		RowCount:        s.shared.rowCount,
+		RowLevel: func(i int) int {
+			if rows := s.rows.Get(); i >= 0 && i < len(rows) {
+				return rows[i].Level
+			}
+			return 1
+		},
+		RevealRow: func(i int) { s.virt.ScrollToIndex(i, core.ScrollAlignNearest, false) },
+		Ref:       v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
+		Children: v.Children, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
+	}, v)
 }
 
 // partOf is the base.TablePart fields of v.
@@ -424,7 +429,7 @@ func partOf(v core.View) base.TablePart {
 }
 
 // rowKey is a row's identity in the list: a row moved to another index is
-// built again, as its cells' places in the grid are fixed as they bind.
+// built again, its index, level and item being fixed as it builds.
 type rowKey[K comparable] struct {
 	key   K
 	index int
@@ -507,19 +512,45 @@ func (s *state[K]) pageSize() int {
 	return max(last-first, 1)
 }
 
-// stopRow is the row holding the Tab stop: the active one, else the
-// first selected one that shows, else 0.
+// stopRow is the row holding the Tab stop while the focus is elsewhere:
+// the one it was last on, else the first selected one that shows, else 0.
 func (s *state[K]) stopRow() int {
-	if p, ok := s.grid.Active(); ok {
-		return p.Row
-	}
 	rows := s.rows.Get()
+	if s.last.row >= 0 && s.last.row < len(rows) {
+		return s.last.row
+	}
 	for i, row := range rows {
 		if s.isSelected(row.Key) {
 			return i
 		}
 	}
 	return 0
+}
+
+// focused records the focus coming to or leaving the cell at p.
+func (s *state[K]) focused(p cellPos, on bool) {
+	s.cx.Untrack(func() {
+		if on {
+			s.last = p
+			s.focus.Set(&p)
+			s.moving.Set(nil)
+		} else if f := s.focus.Get(); f != nil && *f == p {
+			s.focus.Set(nil)
+		}
+	})
+}
+
+// placed records the view of a row's column as it renders, which takes a
+// focus the keys asked for before it rendered.
+func (s *state[K]) placed(rc *rowCtx, col int, ref *core.Ref) {
+	for len(rc.refs) <= col {
+		rc.refs = append(rc.refs, nil)
+	}
+	rc.refs[col] = ref
+	if p := s.pending; p != nil && *p == (cellPos{rc.index, col}) {
+		s.pending = nil
+		s.cx.Post(func() { s.focusRef(ref) })
+	}
 }
 
 func (s *state[K]) rowIndex(k K) int {
@@ -597,6 +628,16 @@ func (s *state[K]) selectKey(k K, reason behavior.Reason) error {
 	return nil
 }
 
+// expandRow expands or collapses the row at i for the keys base.Table
+// handles.
+func (s *state[K]) expandRow(i int, open bool) {
+	rows := core.Untracked(s.cx, s.rows.Get)
+	if i < 0 || i >= len(rows) || !rows[i].Branch || core.Untracked(s.cx, func() bool { return s.disabled(rows[i].Key) }) {
+		return
+	}
+	s.setExpanded([]K{rows[i].Key}, open, behavior.ReasonKeyboard)
+}
+
 func (s *state[K]) toggleRow(i int, reason behavior.Reason) {
 	rows := core.Untracked(s.cx, s.rows.Get)
 	if i < 0 || i >= len(rows) || !rows[i].Branch || core.Untracked(s.cx, func() bool { return s.disabled(rows[i].Key) }) {
@@ -605,94 +646,68 @@ func (s *state[K]) toggleRow(i int, reason behavior.Reason) {
 	s.setExpanded([]K{rows[i].Key}, !rows[i].Expanded, reason)
 }
 
-// focusRow focuses the cell in column col of the row at i.
-func (s *state[K]) focusRow(i, col int) bool {
-	return s.grid.FocusCell(behavior.GridPosition{Row: i, Col: col}, false)
+// focusRow focuses the cell in column col of the row at i, the row's
+// last cell when it has fewer, scrolling to it first when it is not
+// rendered.
+func (s *state[K]) focusRow(i, col int) {
+	if rc := s.shown[i]; rc != nil && !rc.cx.Spare() {
+		col = min(col, len(rc.refs)-1)
+		if col >= 0 && rc.refs[col] != nil {
+			s.focusRef(rc.refs[col])
+			return
+		}
+	}
+	p := &cellPos{i, col}
+	s.pending = p
+	s.cx.AfterFunc(time.Second, func() {
+		if s.pending == p {
+			s.pending = nil
+		}
+	})
+	s.virt.ScrollToIndex(i, core.ScrollAlignNearest, false)
 }
 
-// edgeRow is the first or the last enabled row, -1 for none.
-func (s *state[K]) edgeRow(first bool) int {
+// focusRef focuses a row's or a cell's view, a stop of the focus until
+// the focus lands on it.
+func (s *state[K]) focusRef(ref *core.Ref) {
+	s.moving.Set(ref)
+	ref.Focus()
+}
+
+// page moves the focus a page of rows down (by 1) or up (-1), keeping its
+// column, to the nearest enabled row before the page's end.
+func (s *state[K]) page(p cellPos, by int) {
 	rows := core.Untracked(s.cx, s.rows.Get)
-	for k := range rows {
-		i := k
-		if !first {
-			i = len(rows) - 1 - k
-		}
+	if len(rows) == 0 {
+		return
+	}
+	target := min(max(p.row+by*core.Untracked(s.cx, s.pageSize), 0), len(rows)-1)
+	for i := target; i != p.row; i -= by {
 		if !core.Untracked(s.cx, func() bool { return s.disabled(rows[i].Key) }) {
-			return i
+			s.focusRow(i, p.col)
+			return
 		}
 	}
-	return -1
 }
 
-// keyDown handles the grid's keys on the focused cell at p (column 0 is
-// the row itself).
-func (s *state[K]) keyDown(p behavior.GridPosition, ev core.KeyEvent) bool {
+// keyDown handles the keys base.Table leaves to the waterfall on the
+// focused cell at p: Page Up and Page Down, Enter and Space, which select
+// the row, and typeahead.
+func (s *state[K]) keyDown(p cellPos, ev core.KeyEvent) bool {
 	m := ev.Modifiers
-	rows := core.Untracked(s.cx, s.rows.Get)
-	if p.Row >= len(rows) {
-		return false
-	}
-	row := rows[p.Row]
-	last := s.shared.cols
-	if (m.Control || m.Platform) && !m.Alt && !m.Shift {
-		switch ev.Key {
-		case "home", "end":
-			if i := s.edgeRow(ev.Key == "home"); i >= 0 {
-				s.focusRow(i, p.Col)
-			}
-			return true
-		}
-		return false
-	}
 	if m.Control || m.Platform || m.Alt {
 		return false
 	}
-	right, left := "right", "left"
-	if core.Untracked(s.cx, s.cx.Env().RTL) {
-		right, left = left, right
-	}
 	switch ev.Key {
-	case "up":
-		s.grid.Move(-1, 0)
-	case "down":
-		s.grid.Move(1, 0)
 	case "pageup":
-		s.grid.MovePage(-1)
+		s.page(p, -1)
 	case "pagedown":
-		s.grid.MovePage(1)
-	case "home", "end":
-		if p.Col == 0 {
-			if i := s.edgeRow(ev.Key == "home"); i >= 0 {
-				s.focusRow(i, 0)
-			}
-		} else if ev.Key == "home" {
-			s.focusRow(p.Row, 1)
-		} else {
-			s.focusRow(p.Row, last)
-		}
-	case right:
-		switch {
-		case p.Col == 0 && row.Branch && !row.Expanded:
-			s.setExpanded([]K{row.Key}, true, behavior.ReasonKeyboard)
-		case p.Col < last:
-			s.focusRow(p.Row, p.Col+1)
-		}
-	case left:
-		switch {
-		case p.Col > 0:
-			s.focusRow(p.Row, p.Col-1)
-		case row.Branch && row.Expanded:
-			s.setExpanded([]K{row.Key}, false, behavior.ReasonKeyboard)
-		case row.HasParent:
-			if i := s.rowIndex(row.Parent); i >= 0 {
-				s.focusRow(i, 0)
-			}
-		}
+		s.page(p, 1)
 	case "enter", "space":
-		if !m.Shift {
-			s.choose(p.Row, behavior.ReasonKeyboard)
+		if m.Shift {
+			return false
 		}
+		s.choose(p.row, behavior.ReasonKeyboard)
 	default:
 		return s.typeahead(p, ev)
 	}
@@ -701,7 +716,7 @@ func (s *state[K]) keyDown(p behavior.GridPosition, ev core.KeyEvent) bool {
 
 // typeahead focuses the next row whose label starts with what was typed,
 // in the same column.
-func (s *state[K]) typeahead(p behavior.GridPosition, ev core.KeyEvent) bool {
+func (s *state[K]) typeahead(p cellPos, ev core.KeyEvent) bool {
 	ch, ok := behavior.IsTypeaheadKey(ev)
 	if !ok {
 		return false
@@ -712,9 +727,9 @@ func (s *state[K]) typeahead(p behavior.GridPosition, ev core.KeyEvent) bool {
 			return text.Fold(core.Untracked(s.cx, func() string { return s.item(rows[i].Key).Label }))
 		},
 		func(i int) bool { return core.Untracked(s.cx, func() bool { return s.disabled(rows[i].Key) }) },
-		p.Row)
+		p.row)
 	if ok {
-		s.focusRow(i, p.Col)
+		s.focusRow(i, p.col)
 	}
 	return ok
 }

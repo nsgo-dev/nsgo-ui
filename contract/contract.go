@@ -262,14 +262,17 @@ const (
 	// Alt+Down in the input (Selector) opens it, and pressing a day (the
 	// first of Items) closes it, writing the date into the input.
 	PatternDatePickerDialog
-	// PatternTreeGrid verifies a tree grid: a named RoleGrid (Selector)
-	// whose top-level RoleRow rows (Items, at level 1, the first a
-	// collapsed branch) share a single Tab stop with their cells. Down and
+	// PatternTreeGrid verifies a tree grid: a named RoleTreeGrid
+	// (Selector) reporting its row count, whose top-level RoleRow rows
+	// (Items, every one in order, at level 1, each reporting its row index
+	// and its place among them, the first a collapsed branch) share a
+	// single Tab stop with their cells. Down and
 	// Up move between rows, Home and End and Mod+Home and Mod+End to the
 	// first and last; on the branch Right expands it keeping the focus,
 	// Down reaches its first child at level 2 and Left from it goes back,
-	// Right on the expanded row enters its first RoleCell and Left returns
-	// to the row, and Left on the row collapses it.
+	// Right on the expanded row enters its first cell (a RoleRowHeader or
+	// RoleCell) and Left returns to the row, and Left on the row collapses
+	// it.
 	PatternTreeGrid
 )
 
