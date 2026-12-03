@@ -25,8 +25,8 @@
 // otherwise; it is checked while they all are and indeterminate while only
 // some are. Disabled checkboxes keep their state and do not count.
 //
-// Root renders a base.Checkbox; its indicator box is left out, since the
-// Indicator part takes its place anywhere inside the Root. The parts show
+// Root renders a base.Checkbox without its indicator (NoIndicator), since
+// the Indicator part takes its place anywhere inside the Root. The parts show
 // the styling contract's states: their slot (checkbox, checkbox-indicator,
 // checkbox-group), "checked", "unchecked" or "indeterminate", "disabled",
 // "readonly", "required" and "invalid". Root registers a "checkbox"
@@ -209,9 +209,9 @@ func Base(cx *core.Scope, v core.View) core.Node {
 		},
 		Role:  v.Role,
 		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		IndicatorStyle: core.Style{Display: core.DisplayNone},
-		Children:       v.Children,
-		Label:          v.Label, LabelFunc: v.LabelFunc, Hint: v.Hint, HintFunc: v.HintFunc,
+		NoIndicator: true,
+		Children:    v.Children,
+		Label:       v.Label, LabelFunc: v.LabelFunc, Hint: v.Hint, HintFunc: v.HintFunc,
 		TestID: v.TestID, HitSlop: v.HitSlop, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}
 	return primitive.Adopt(cx, b, v)
