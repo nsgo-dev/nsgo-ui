@@ -57,6 +57,11 @@ type GridCell struct {
 	Current  func() bool
 	Disabled func() bool
 	Activate func()
+	// Live, when set, reports whether the cell still shows the cell at Row
+	// and Col: a virtualized list keeps a row it no longer shows mounted,
+	// waiting to show another, and the grid leaves its cells out until it
+	// is gone.
+	Live func() bool
 }
 
 type gridEntry struct {
@@ -65,8 +70,13 @@ type gridEntry struct {
 	current  func() bool
 	disabled func() bool
 	activate func()
+	live     func() bool
 	stop     *core.Signal[bool]
 }
+
+// isLive reports whether e is a cell of the grid, not a row's left in a
+// list's spare cell.
+func (e *gridEntry) isLive() bool { return e.live == nil || e.live() }
 
 // GridFocus maintains a single keyboard Tab stop across a 2D grid of cells,
 // supporting arrow keys (with RTL horizontal mirroring), Home/End per row,
@@ -134,7 +144,7 @@ func (g *GridFocus) sorted() {
 
 func (g *GridFocus) entryAt(p GridPosition) *gridEntry {
 	for _, e := range g.cells {
-		if e.pos == p {
+		if e.pos == p && core.Untracked(g.cx, e.isLive) {
 			return e
 		}
 	}
@@ -144,7 +154,7 @@ func (g *GridFocus) entryAt(p GridPosition) *gridEntry {
 func (g *GridFocus) stop() *gridEntry {
 	g.changed.Get()
 	g.sorted()
-	enabled := func(e *gridEntry) bool { return !e.disabled() }
+	enabled := func(e *gridEntry) bool { return e.isLive() && !e.disabled() }
 	if e := g.focus.Get(); e != nil && slices.Contains(g.cells, e) && enabled(e) {
 		return e
 	}
@@ -212,6 +222,7 @@ func (g *GridFocus) Bind(cx *core.Scope, v core.View, cell GridCell) core.View {
 		current:  current,
 		disabled: disabled,
 		activate: cell.Activate,
+		live:     cell.Live,
 		stop:     core.NewSignal(cx, false),
 	}
 	g.cells = append(g.cells, entry)
@@ -275,7 +286,9 @@ func (g *GridFocus) size() (rows, cols int) {
 		return core.Untracked(g.cx, g.opts.Rows), core.Untracked(g.cx, g.opts.Cols)
 	}
 	for _, e := range g.cells {
-		rows, cols = max(rows, e.pos.Row+1), max(cols, e.pos.Col+1)
+		if core.Untracked(g.cx, e.isLive) {
+			rows, cols = max(rows, e.pos.Row+1), max(cols, e.pos.Col+1)
+		}
 	}
 	return rows, cols
 }
