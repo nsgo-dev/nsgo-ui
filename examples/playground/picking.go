@@ -223,11 +223,9 @@ const cityPage = 8
 
 // searchCities stands for a server: the cities fuzzily matching query, a
 // page at a time, after a short delay.
-func searchCities(ctx context.Context, query string, page int) ([]combobox.Item[string], bool, error) {
-	select {
-	case <-time.After(150 * time.Millisecond):
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
+func searchCities(ctx context.Context, cx *core.Scope, query string, page int) ([]combobox.Item[string], bool, error) {
+	if err := serverDelay(ctx, cx, 150*time.Millisecond); err != nil {
+		return nil, false, err
 	}
 	var all []combobox.Item[string]
 	for _, r := range behavior.ListRows(cityItems(), query, behavior.FilterFuzzy, nil) {
@@ -255,8 +253,10 @@ func cityPicker(cx *core.Scope) core.Node {
 	t := newTheme(cx)
 	query := core.NewSignal(cx, "")
 	cities := behavior.NewAsyncOptions(cx, behavior.AsyncOptionsConfig[combobox.Item[string]]{
-		Query:     query.Get,
-		Load:      searchCities,
+		Query: query.Get,
+		Load: func(ctx context.Context, q string, page int) ([]combobox.Item[string], bool, error) {
+			return searchCities(ctx, cx, q, page)
+		},
 		MinLength: 1,
 	})
 	recent := []combobox.Item[string]{{Value: "lisbon", Label: "Lisbon"}, {Value: "tokyo", Label: "Tokyo"}}

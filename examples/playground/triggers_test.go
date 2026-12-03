@@ -28,11 +28,7 @@ func TestTriggersSection(t *testing.T) {
 
 	// # loads channels as the query changes.
 	app.Type("id:tm-input", "#de")
-	for i := 0; i < 200 && !app.Exists("id:tm-item-design"); i++ {
-		app.Advance(50 * time.Millisecond)
-		time.Sleep(5 * time.Millisecond)
-		app.Settle()
-	}
+	app.WaitUntil(5*time.Second, func() bool { return app.Exists("id:tm-item-design") })
 	if !app.Exists("id:tm-item-design") || !app.Exists("id:tm-item-dev") {
 		t.Fatalf("#de should load channels\n%s", app.Dump())
 	}
