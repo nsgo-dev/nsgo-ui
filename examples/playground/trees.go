@@ -140,10 +140,8 @@ func trees(cx *core.Scope) core.Node {
 		Items:       []behavior.TreeItem[string]{{Key: "/srv", Label: "srv"}, {Key: "/logs", Label: "logs"}, {Key: "/README", Label: "README"}},
 		HasChildren: func(key string) bool { return !strings.Contains(key, ".") && key != "/README" },
 		LoadChildren: func(key string, ctx context.Context) ([]behavior.TreeItem[string], error) {
-			select {
-			case <-time.After(treeLoadDelay):
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := serverDelay(ctx, cx, treeLoadDelay); err != nil {
+				return nil, err
 			}
 			if key == "/logs" && !failed.Swap(true) {
 				return nil, errors.New("connection reset")

@@ -31,12 +31,10 @@ func palettesSection(t theme) core.Node {
 const issueCount = 120
 
 // searchIssues finds the issues whose title holds query, a page of 20 at a
-// time; "offline" fails.
-func searchIssues(ctx context.Context, query string, page int) ([]command.Entry, bool, error) {
-	select {
-	case <-time.After(150 * time.Millisecond):
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
+// time after a short delay on cx's clock; "offline" fails.
+func searchIssues(ctx context.Context, cx *core.Scope, query string, page int) ([]command.Entry, bool, error) {
+	if err := serverDelay(ctx, cx, 150*time.Millisecond); err != nil {
+		return nil, false, err
 	}
 	if query == "offline" {
 		return nil, false, errors.New("Could not reach the server")
@@ -130,7 +128,9 @@ func palettes(cx *core.Scope) core.Node {
 	query := core.NewSignal(cx, "")
 	issues := behavior.NewAsyncOptions(cx, behavior.AsyncOptionsConfig[command.Entry]{
 		Query: query.Get,
-		Load:  searchIssues,
+		Load: func(ctx context.Context, q string, page int) ([]command.Entry, bool, error) {
+			return searchIssues(ctx, cx, q, page)
+		},
 	})
 	issuesPalette := command.Root{
 		ItemsFunc:     issues.Items,

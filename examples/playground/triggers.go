@@ -50,11 +50,9 @@ var channelNames = []string{"general", "random", "design", "dev", "dev-ops", "do
 
 // loadChannels finds the channels starting with the query after a short
 // delay, as a server would; "offline" fails.
-func loadChannels(ctx context.Context, q string, _ int) ([]triggermenu.Suggestion, bool, error) {
-	select {
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
-	case <-time.After(150 * time.Millisecond):
+func loadChannels(ctx context.Context, cx *core.Scope, q string) ([]triggermenu.Suggestion, bool, error) {
+	if err := serverDelay(ctx, cx, 150*time.Millisecond); err != nil {
+		return nil, false, err
 	}
 	if q == "offline" {
 		return nil, false, errors.New("Channels are offline")
@@ -110,7 +108,9 @@ func triggerMenus(cx *core.Scope) core.Node {
 	composer := triggermenu.Root{
 		Triggers: []triggermenu.Trigger{
 			{Char: "@", Items: teammates, Spaces: 1, MaxLength: 24},
-			{Char: "#", Load: loadChannels, Pattern: nil, Filter: behavior.FilterStartsWith},
+			{Char: "#", Load: func(ctx context.Context, q string, _ int) ([]triggermenu.Suggestion, bool, error) {
+				return loadChannels(ctx, cx, q)
+			}, Pattern: nil, Filter: behavior.FilterStartsWith},
 			{Char: "/", Boundary: triggermenu.BoundaryStart, Items: slashCommands, Filter: behavior.FilterStartsWith},
 		},
 		Value:         draft.Get,
