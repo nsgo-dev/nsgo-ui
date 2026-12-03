@@ -163,8 +163,14 @@ func TestWaterfallPatternRTLAndAgentReady(t *testing.T) {
 			Items:   []string{"doc", "font", "off", "img", "beacon"},
 		}},
 	})
-	if p := f.app.Find("id:wf").Props; p.Role != core.RoleGrid || p.Label != "Requests" {
-		t.Fatalf("root role %v label %q, want a grid named Requests", p.Role, p.Label)
+	if p := f.app.Find("id:wf").Props; p.Role != core.RoleTreeGrid || p.Label != "Requests" || p.Position.RowCount != 6 {
+		t.Fatalf("root role %v label %q rows %d, want a tree grid named Requests of 6 rows (the header's and 5)", p.Role, p.Label, p.Position.RowCount)
+	}
+	if p := f.app.Find("id:font-name").Props; p.Role != core.RoleRowHeader {
+		t.Fatalf("row header role %v", p.Role)
+	}
+	if at := f.app.Find("id:img").Props.Position; at.RowIndex != 5 || at.PosInSet != 4 || at.SetSize != 5 {
+		t.Fatalf("hero.png reports %+v, want row 5 (after the header), 4 of 5", at)
 	}
 	if p := f.app.Find("id:name-header").Props; p.Role != core.RoleColumnHeader {
 		t.Fatalf("column header role %v", p.Role)

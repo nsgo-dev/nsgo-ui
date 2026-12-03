@@ -21,7 +21,9 @@ const (
 // rowCtx is what the parts of a row read of it.
 type rowCtx struct {
 	root            *rootCtx
+	cx              *core.Scope
 	index, level    int
+	pos, size       int
 	branch          bool
 	label           string
 	start, duration float64
@@ -29,11 +31,19 @@ type rowCtx struct {
 	selected        func() bool
 	disabled        func() bool
 	barLabel        func() string
-	// live reports whether the row still shows at index: the list keeps
-	// a row it stopped showing mounted, waiting to show another.
-	live func() bool
-	// nextCol is the column the next Cell takes.
+	// refs are the views of the row (0) and its cells, in order, as they
+	// render.
+	refs []*core.Ref
+	// nextCol is the column the next cell takes.
 	nextCol int
+}
+
+// focusable makes v, a row's or a cell's view base.Table rendered, a stop
+// of the focus while the waterfall's own keys move the focus to it.
+func (rc *rowCtx) focusable(v core.View) core.View {
+	stop, ref, moving := v.Focusable, v.Ref, rc.root.moving
+	v.Focusable = func() bool { return moving.Get() == ref || stop != nil && stop() }
+	return v
 }
 
 var rowKeyCtx = core.NewKey[*rowCtx]("nsgo-ui/waterfall.Row", nil)
@@ -79,21 +89,22 @@ func (rc *rowCtx) states(outside bool) func() core.PartStates {
 	}
 }
 
-// cell binds v as the row's cell in column col: a grid cell taking the
-// waterfall's keys, whose press selects the row.
-func (rc *rowCtx) cell(cx *core.Scope, v core.View, col int) core.View {
-	pos := behavior.GridPosition{Row: rc.index, Col: col}
-	v = primitive.Part{
-		Scope:     cx,
-		OnKeyDown: func(ev core.KeyEvent) bool { return rc.root.keyDown(pos, ev) },
-		OnPress:   func(core.PressEvent) { rc.root.press(rc.index) },
-	}.Bind(v)
-	cell := behavior.GridCell{Row: rc.index, Col: col, Disabled: rc.disabled, Live: rc.live}
-	if col == 0 {
-		// The selected row takes the Tab stop until the focus comes in.
-		cell.Current = rc.selected
+// hooks binds v as the row's view (col 0) or the next cell's: the
+// waterfall's keys and where the focus is. It returns v and its column.
+func (rc *rowCtx) hooks(v core.View, cell bool) (core.View, int) {
+	col := 0
+	if cell {
+		rc.nextCol++
+		col = rc.nextCol
 	}
-	return rc.root.grid.Bind(cx, v, cell)
+	pos := cellPos{rc.index, col}
+	v.Ref = primitive.RefOr(v.Ref)
+	rc.root.placed(rc, col, v.Ref)
+	return primitive.Part{
+		OnKeyDown: func(ev core.KeyEvent) bool { return rc.root.keyDown(pos, ev) },
+		OnFocus:   func() { rc.root.focused(pos, true) },
+		OnBlur:    func() { rc.root.focused(pos, false) },
+	}.Bind(v), col
 }
 
 // row builds the visible row at i.
@@ -102,8 +113,11 @@ func (s *state[K]) row(cx *core.Scope, row behavior.TreeRow[K], i int) core.Node
 	key := row.Key
 	rc := &rowCtx{
 		root:     s.shared,
+		cx:       cx,
 		index:    i,
 		level:    row.Level,
+		pos:      row.Position,
+		size:     row.Size,
 		branch:   row.Branch,
 		label:    it.Label,
 		start:    it.Start,
@@ -112,12 +126,13 @@ func (s *state[K]) row(cx *core.Scope, row behavior.TreeRow[K], i int) core.Node
 		selected: func() bool { return s.isSelected(key) },
 		disabled: func() bool { return s.disabled(key) },
 		barLabel: func() string { return s.barLabel(it) },
-		live: func() bool {
-			rows := s.rows.Get()
-			return i < len(rows) && rows[i].Key == key
-		},
-		nextCol: 2,
 	}
+	s.shown[i] = rc
+	cx.Cleanup(func() {
+		if s.shown[i] == rc {
+			delete(s.shown, i)
+		}
+	})
 	rowKeyCtx.Provide(cx, rc)
 	primitive.ProvideVars(cx, primitive.Vars{"waterfall-level": func() float64 { return float64(row.Level) }})
 	if s.root.Row != nil {
@@ -133,9 +148,10 @@ func (s *state[K]) row(cx *core.Scope, row behavior.TreeRow[K], i int) core.Node
 	}}}
 }
 
-// Row is a row of the waterfall, built in Root.Row: a focusable RoleRow
-// named by its item's label, at its level, expanded or collapsed when it
-// is a branch and selected. It holds the RowHeader and the Cells.
+// Row is a row of the waterfall, built in Root.Row: a base.TableRow of
+// the tree grid, named by its item's label, at its level, expanded or
+// collapsed when it is a branch and selected. It holds the RowHeader and
+// the Cells.
 type Row struct {
 	View core.View
 }
@@ -147,26 +163,29 @@ func (r Row) Render(cx *core.Scope) core.Node {
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = rc.label
 	}
-	var expanded func() bool
-	if rc.branch {
-		expanded = rc.expanded
+	v = primitive.Part{Slot: primitive.Slot("waterfall", "row"), PartStates: rc.states(true)}.Bind(v)
+	v, _ = rc.hooks(v, false)
+	row := base.TableRow{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Index:       func() int { return rc.index },
+		Level:       func() int { return rc.level },
+		SetPosition: func() (int, int) { return rc.pos, rc.size },
+		Selected:    rc.selected,
+		Disabled:    rc.disabled,
+		OnPress:     func() { rc.root.press(rc.index) },
+		Class:       v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+		OnLayout: v.OnLayout, Tooltip: v.Tooltip,
 	}
-	v = primitive.Part{
-		Slot:          primitive.Slot("waterfall", "row"),
-		Selected:      rc.selected,
-		SelectionItem: func() bool { return true },
-		Expanded:      expanded,
-		Disabled:      rc.disabled,
-		PartStates:    rc.states(true),
-	}.Bind(v)
-	level := rc.level
-	v.AccessibilityLevel = func() int { return level }
-	v = rc.cell(cx, v, 0)
-	return primitive.Adopt(cx, base.TableRow(partOf(v)), v)
+	if rc.branch {
+		row.Expanded = rc.expanded
+		row.OnExpandedChange = func(open bool) { rc.root.expand(rc.index, open) }
+	}
+	// A press reports its device as the selection's source.
+	return rc.focusable(primitive.TrackInput(cx, primitive.Adopt(cx, row, v)))
 }
 
-// RowHeader is a row's first cell, naming it: its label, after an
-// Indicator.
+// RowHeader is a row's first cell, naming it (a RoleRowHeader): its
+// label, after an Indicator.
 type RowHeader struct {
 	View core.View
 }
@@ -175,8 +194,8 @@ type RowHeader struct {
 func (h RowHeader) Render(cx *core.Scope) core.Node {
 	rc := useRow(cx, "RowHeader")
 	v := primitive.Part{Slot: primitive.Slot("waterfall", "row-header"), PartStates: rc.states(false)}.Bind(h.View)
-	v = rc.cell(cx, v, 1)
-	return primitive.Adopt(cx, base.TableCell(partOf(v)), v)
+	v, _ = rc.hooks(v, true)
+	return rc.focusable(primitive.TrackInput(cx, primitive.Adopt(cx, base.TableRowHeader(partOf(v)), v)))
 }
 
 // Indicator shows whether a branch row is expanded, as a chevron; a press
@@ -210,11 +229,9 @@ type Cell struct {
 // Render implements core.Node.
 func (c Cell) Render(cx *core.Scope) core.Node {
 	rc := useRow(cx, "Cell")
-	col := rc.nextCol
-	rc.nextCol++
 	v := primitive.Part{Slot: primitive.Slot("waterfall", "cell"), PartStates: rc.states(true)}.Bind(c.View)
-	v = rc.cell(cx, v, col)
-	return primitive.Adopt(cx, base.TableCell(partOf(v)), v)
+	v, _ = rc.hooks(v, true)
+	return rc.focusable(primitive.TrackInput(cx, primitive.Adopt(cx, base.TableCell(partOf(v)), v)))
 }
 
 // Bar is the item's bar on the axis, which screen readers hear as
@@ -256,7 +273,13 @@ type HeaderRow struct {
 func (h HeaderRow) Render(cx *core.Scope) core.Node {
 	useRoot(cx, "HeaderRow")
 	v := primitive.Part{Slot: primitive.Slot("waterfall", "header-row")}.Bind(h.View)
-	return base.TableHeader{Children: []core.Node{primitive.Adopt(cx, base.TableRow(partOf(v)), v)}}
+	// The row renders inside the header, which counts it apart from the
+	// body's rows.
+	return base.TableHeader{Children: []core.Node{core.Func(func(cx *core.Scope) core.Node {
+		return primitive.Adopt(cx, base.TableRow{Ref: v.Ref, Hooks: primitive.Hooks(v),
+			Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+			OnLayout: v.OnLayout, Tooltip: v.Tooltip}, v)
+	})}}
 }
 
 // ColumnHeader names a column: the names', or the timeline's, which holds
