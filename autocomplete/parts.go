@@ -62,28 +62,12 @@ func (i Input) Render(cx *core.Scope) core.Node {
 	if v.Label != "" {
 		in.Label = v.Label
 	}
-	shown := in.Value
 	if change := in.OnChange; change != nil {
 		in.OnChange = func(s string) {
 			if r.readOnly() {
 				return
 			}
-			r.typed.Set(s)
-			opening := s != "" && !r.open.Peek() && r.cfg.InlineComplete
 			r.under(behavior.ReasonInputChange, func() { change(s) })
-			if opening {
-				// base highlights the first match as typing opens the list,
-				// not the one whose text starts with what was typed: once
-				// open, the edit again highlights that one.
-				cx.Post(func() {
-					if !cx.Disposed() && r.open.Peek() && r.typed.GetUntracked() == s && core.Untracked(cx, shown) == s {
-						r.under(behavior.ReasonInputChange, func() { change(s) })
-					}
-				})
-			}
-			if v := r.state.Peek(); v != s {
-				r.typed.Set(v)
-			}
 		}
 	}
 	// End or Right taking the completion is an edit of the text.
