@@ -48,12 +48,8 @@ func People(cx *core.Scope, people []listbox.Item[string]) core.Node {
 				Heading: func(cx *core.Scope, team string) core.Node {
 					return listbox.GroupLabel{View: core.View{Children: text(team)}}
 				},
-				Row: func(cx *core.Scope, it listbox.Item[string], row behavior.VirtualRow) core.Node {
-					id := it.Value
-					if row.Kept {
-						id += "-kept"
-					}
-					return listbox.Option[string]{Value: it.Value, View: core.View{TestID: id, Children: text(it.Label)}}
+				Row: func(cx *core.Scope, it listbox.Item[string], _ behavior.VirtualRow) core.Node {
+					return listbox.Option[string]{Value: it.Value, View: core.View{TestID: it.Value, Children: text(it.Label)}}
 				},
 			},
 		}},
@@ -76,8 +72,9 @@ func TestListboxSnippets(t *testing.T) {
 	app.Key("tab")
 	app.Key("end")
 	app.Settle()
-	if d := app.Find("id:p399").Props.Description; d != "400 of 400" {
-		t.Fatalf("description = %q", d)
+	// The option is the row base.List makes around the Option.
+	if p := app.Find("id:p399").Parent.Props.Position; p.PosInSet != 400 || p.SetSize != 400 {
+		t.Fatalf("position = %+v", p)
 	}
 }
 

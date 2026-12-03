@@ -145,12 +145,12 @@ func TestPageKeysDeselectableAndReadOnly(t *testing.T) {
 	app.Key("tab")
 	contract.CheckFocus(t, app, "id:t0")
 	app.Key("pagedown")
-	contract.CheckFocus(t, app, "id:t11") // ten options on, t3 skipped
+	contract.CheckFocus(t, app, "id:t10") // ten rows on, as base.ListNav pages
 	app.Key("pagedown")
 	app.Key("pagedown")
 	contract.CheckFocus(t, app, "id:t24")
 	app.Key("pageup")
-	contract.CheckFocus(t, app, "id:t14") // t3 skipped
+	contract.CheckFocus(t, app, "id:t14")
 	if !slices.Equal(value.Get(), []string{"t14"}) {
 		t.Fatalf("value = %v", value.Get())
 	}
@@ -216,21 +216,29 @@ func TestVirtualListPositionsAndLoadMore(t *testing.T) {
 			}},
 		}
 	}, contract.Desktop)
+	// The option is the row base.List makes around the Option's content.
+	row := func(id string) *nsgotest.View { return app.Find(id).Parent }
 	app.Key("tab")
-	contract.CheckFocus(t, app, "id:t0")
-	if d := app.Find("id:t0").Props.Description; d != "1 of 600" {
-		t.Fatalf("description = %q", d)
+	if !row("id:t0").Focused {
+		t.Fatalf("tab should focus the first option\n%s", app.Dump())
+	}
+	if p := row("id:t0").Props.Position; p.PosInSet != 1 || p.SetSize != 600 {
+		t.Fatalf("position = %+v", p)
 	}
 	app.Key("end")
 	app.Settle()
-	if !app.Exists("id:t599") || !app.Find("id:t599").Focused {
+	if !app.Exists("id:t599") || !row("id:t599").Focused {
 		t.Fatalf("end should reveal and focus the last option\n%s", app.Dump())
 	}
-	if d := app.Find("id:t599").Props.Description; d != "600 of 600" {
-		t.Fatalf("description = %q", d)
+	if p := row("id:t599").Props.Position; p.PosInSet != 600 || p.SetSize != 600 {
+		t.Fatalf("position = %+v", p)
 	}
 	if !slices.Equal(value, []string{"t599"}) || loaded == 0 {
 		t.Fatalf("value = %v loaded = %d", value, loaded)
+	}
+	app.Press("id:t598")
+	if !slices.Equal(value, []string{"t598"}) {
+		t.Fatalf("a press should select t598, value = %v", value)
 	}
 }
 
@@ -279,5 +287,65 @@ func TestAgentHorizontalReadyAndPattern(t *testing.T) {
 	app.Settle()
 	if !app.Find("id:opt-cherry").Props.Selected {
 		t.Fatal("agent selection not shown")
+	}
+}
+
+func TestVirtualListMultipleCancelAndSelectAll(t *testing.T) {
+	var (
+		value  *core.Signal[[]string]
+		cancel bool
+		reason behavior.Reason
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		value = core.NewSignalFunc(cx, []string{"c"}, slices.Equal[[]string])
+		return listbox.Root[string]{
+			Multiple: true,
+			Value:    value.Get,
+			OnValueChange: func(v []string, d *primitive.Details) {
+				reason = d.Reason
+				if cancel {
+					d.Cancel()
+					return
+				}
+				value.Set(v)
+			},
+			Items: []listbox.Item[string]{{Value: "a"}, {Value: "b"}, {Value: "c", Disabled: true}, {Value: "d"}},
+			View: core.View{Label: "Letters", Children: []core.Node{
+				listbox.VirtualList[string]{
+					View: core.List{TestID: "list", Style: core.Style{Height: core.Pt(200)}},
+					Row: func(cx *core.Scope, it listbox.Item[string], _ behavior.VirtualRow) core.Node {
+						return listbox.Option[string]{Value: it.Value, View: core.View{TestID: it.Value, Style: core.Style{Height: core.Pt(20)},
+							Children: []core.Node{core.Text{Content: it.Value}}}}
+					},
+				},
+			}},
+		}
+	}, contract.Desktop)
+	if !app.Find("id:list").Props.MultiSelectable {
+		t.Fatal("the list should be multi-selectable")
+	}
+	app.Press("id:a")
+	if !slices.Equal(value.Get(), []string{"c", "a"}) || reason != behavior.ReasonItemPress {
+		t.Fatalf("a press should add a: %v (%v)", value.Get(), reason)
+	}
+	app.Key("down") // the cursor moves apart from the selection
+	if !slices.Equal(value.Get(), []string{"c", "a"}) {
+		t.Fatalf("the arrows should not select: %v", value.Get())
+	}
+	cancel = true
+	app.Key("space")
+	if !slices.Equal(value.Get(), []string{"c", "a"}) || app.Find("id:b").Parent.Props.Selected {
+		t.Fatalf("a canceled change should keep the value: %v", value.Get())
+	}
+	cancel = false
+	app.Key("mod+a")
+	got := slices.Clone(value.Get())
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"a", "b", "c", "d"}) || reason != behavior.ReasonKeyboard {
+		t.Fatalf("mod+a should select every enabled option and keep c: %v (%v)", value.Get(), reason)
+	}
+	app.Key("mod+a")
+	if !slices.Equal(value.Get(), []string{"c"}) {
+		t.Fatalf("mod+a again should clear the enabled options and keep c: %v", value.Get())
 	}
 }

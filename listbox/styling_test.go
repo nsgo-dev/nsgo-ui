@@ -37,7 +37,7 @@ func TestListboxSlotsAndStates(t *testing.T) {
 					listbox.VirtualList[string]{
 						View: core.List{TestID: "scroller", Style: core.Style{Height: core.Pt(100)}},
 						Row: func(cx *core.Scope, it listbox.Item[string], _ behavior.VirtualRow) core.Node {
-							return listbox.Option[string]{Value: it.Value, View: core.View{TestID: "v-" + it.Value, Style: core.Style{Height: core.Pt(20)}}}
+							return listbox.Option[string]{Value: it.Value, View: probe.Bind(core.View{TestID: "v-" + it.Value, Style: core.Style{Height: core.Pt(20)}})}
 						},
 					},
 				}},
@@ -59,7 +59,11 @@ func TestListboxSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:b", []string{"highlighted", "selected"})
 	probe.CheckData(t, app, "id:b-mark", []string{"highlighted"})
 
-	if !app.Exists("id:scroller") || !app.Exists("id:v-x") || app.Find("id:scroller").Props.Role == core.RoleListbox {
-		t.Fatalf("the VirtualList renders its rows in a base.List, which holds no selection of its own\n%s", app.Dump())
+	if !app.Exists("id:scroller") || !app.Exists("id:v-x") || app.Find("id:scroller").Props.Role != core.RoleListbox {
+		t.Fatalf("the VirtualList renders its rows in a base.List, the listbox\n%s", app.Dump())
 	}
+	probe.CheckData(t, app, "id:v-x", []string{"slot=listbox-item"}, "selected")
+	app.Press("id:v-y")
+	probe.CheckData(t, app, "id:v-y", []string{"slot=listbox-item", "selected", "highlighted"})
+	probe.CheckData(t, app, "id:v-x", nil, "selected", "highlighted")
 }

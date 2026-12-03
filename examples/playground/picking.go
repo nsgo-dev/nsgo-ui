@@ -112,13 +112,9 @@ func memberList(cx *core.Scope) core.Node {
 							core.Text{Content: team, Style: t.caption()},
 						}}}
 					},
-					Row: func(cx *core.Scope, it listbox.Item[string], row behavior.VirtualRow) core.Node {
-						id := it.Value
-						if row.Kept {
-							id += "-kept"
-						}
+					Row: func(cx *core.Scope, it listbox.Item[string], _ behavior.VirtualRow) core.Node {
 						return listbox.Option[string]{Value: it.Value, View: core.View{
-							TestID: id, Style: t.row().Merge(core.Style{Height: core.Pt(30), Gap: 8}),
+							TestID: it.Value, Style: t.row().Merge(core.Style{Height: core.Pt(30), Gap: 8}),
 							Children: []core.Node{
 								listbox.ItemIndicator{KeepMounted: true, View: core.View{Style: core.Style{
 									Width: core.Pt(12), Height: core.Pt(12), CornerRadius: 3, BorderWidth: 1, BorderColor: t.Border(),

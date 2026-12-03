@@ -28,14 +28,19 @@ func TestPlaygroundPicking(t *testing.T) {
 	changes.Expect(t, contract.ChangeCheck{Label: "Size", Key: "value", Reason: "listNavigation", Source: "keyboard"})
 
 	// Members: End reaches the last of 400, mod+A selects every enabled one.
+	// Its options are the rows base.List makes around each Option.
 	app.Key("tab")
-	contract.CheckFocus(t, app, "id:m000")
-	if d := app.Find("id:m000").Props.Description; d != "1 of 400" {
-		t.Fatalf("description = %q", d)
+	if !app.Find("id:m000").Parent.Focused {
+		t.Fatalf("tab should focus m000\n%s", app.Dump())
+	}
+	if p := app.Find("id:m000").Parent.Props.Position; p.PosInSet != 1 || p.SetSize != 400 {
+		t.Fatalf("position = %+v", p)
 	}
 	app.Key("end")
 	app.Settle()
-	contract.CheckFocus(t, app, "id:m398") // m399 is disabled
+	if !app.Find("id:m398").Parent.Focused { // m399 is disabled
+		t.Fatalf("end should focus m398\n%s", app.Dump())
+	}
 	app.Key("mod+a")
 	if got := app.Find("id:member-count").Text; got != "384 selected" {
 		t.Fatalf("mod+a = %q", got)

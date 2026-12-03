@@ -29,7 +29,7 @@ func TestPlaygroundLists(t *testing.T) {
 	app.Key("pagedown")
 	app.Key("enter")
 	contract.CheckFocus(t, app, "id:task-search")
-	if got := app.Find("id:picked-task").Text; got != "Picked Design task 15" {
+	if got := app.Find("id:picked-task").Text; got != "Picked Design task 13" { // Page Down moves ten rows, as base.ListNav
 		t.Fatalf("picked %q", got)
 	}
 	if app.Exists("id:task-500") {
@@ -121,7 +121,7 @@ func TestPlaygroundLists(t *testing.T) {
 	}
 
 	changes.Expect(t,
-		contract.ChangeCheck{Label: "Task", Key: "value", After: "task-015", Reason: "select", Source: "keyboard"},
+		contract.ChangeCheck{Label: "Task", Key: "value", After: "task-013", Reason: "select", Source: "keyboard"},
 		contract.ChangeCheck{Label: "Task", Key: "value", After: "task-300", Reason: "imperative", Source: "agent"},
 		contract.ChangeCheck{Label: "Hour", Key: "value", After: "13", Reason: "stepKey", Source: "keyboard"},
 		contract.ChangeCheck{Label: "Minute", Key: "value", After: "15", Source: "agent"},

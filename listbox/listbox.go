@@ -25,15 +25,17 @@
 // Disabled options are skipped and cannot be selected; ReadOnly keeps them
 // reachable but unchanged.
 //
-// Options render as children, or from Items: a VirtualList renders the rows
-// near its viewport, the keys still reaching every option, and each
-// option reports its position and the set's size. Group and GroupLabel
-// group options; ItemIndicator and ItemIcon go inside an Option.
+// Options render as children, or from Items: a VirtualList renders them as
+// the rows of a base.List near its viewport, which is then the listbox,
+// the Root a group around it. base.List chooses its rows (base.Selection),
+// moves its cursor with the keys and typeahead and tells each option's
+// position and the set's size; the Root keeps the value, its Reason and
+// source, and cancelable changes. Group and GroupLabel group options;
+// ItemIndicator and ItemIcon go inside an Option.
 //
-// The VirtualList renders base.List, without its selection and keys,
-// which stay nsgo-ui's. Every part shows its slot ("listbox",
-// "listbox-item", "listbox-item-indicator", "listbox-item-icon",
-// "listbox-group", "listbox-group-label", "listbox-list"); the Root shows
+// Every part shows its slot ("listbox", "listbox-item",
+// "listbox-item-indicator", "listbox-item-icon", "listbox-group",
+// "listbox-group-label", "listbox-list"); the Root and the VirtualList show
 // "orientation", and an Option and the parts inside it "selected",
 // "disabled" and "highlighted".
 //
@@ -43,7 +45,7 @@
 package listbox
 
 import (
-	"fmt"
+	"cmp"
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -156,8 +158,11 @@ type state[K comparable] struct {
 	lb      *behavior.Listbox[K]
 	entries []*entry[K]
 	version *core.Signal[int]
-	// virt is the mounted VirtualList's virtualizer.
-	virt *core.Signal[*behavior.Virtualizer]
+	// virt is the mounted VirtualList's list of rows, sel its selection
+	// and listRef the listbox it renders.
+	virt    *core.Signal[*core.Ref]
+	sel     *base.Selection
+	listRef *core.Ref
 	// mods are the modifiers of the press picking an option.
 	mods core.Modifiers
 }
@@ -174,13 +179,20 @@ func use[K comparable](cx *core.Scope, part string) *state[K] {
 func (r Root[K]) Render(cx *core.Scope) core.Node {
 	v := r.View
 	v.Ref = primitive.RefOr(v.Ref)
+	// With Items the VirtualList is the listbox, and the Root a group
+	// around it.
+	data := r.Items != nil || r.ItemsFunc != nil
+	role := core.RoleListbox
+	if data {
+		role = core.RoleGroup
+	}
 	comp := primitive.New(cx, primitive.Spec{
 		Kind:      "listbox",
 		Slot:      primitive.Slot("listbox", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       v.Ref,
-		Role:      core.RoleListbox,
+		Role:      role,
 		Disabled:  v.Disabled,
 		ReadOnly:  r.ReadOnly,
 		Closed:    true,
@@ -192,7 +204,8 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		r:       r,
 		comp:    comp,
 		version: core.NewSignal(cx, 0),
-		virt:    core.NewSignalFunc[*behavior.Virtualizer](cx, nil, func(a, b *behavior.Virtualizer) bool { return a == b }),
+		virt:    core.NewSignalFunc[*core.Ref](cx, nil, func(a, b *core.Ref) bool { return a == b }),
+		listRef: new(core.Ref),
 		set: pick.New(cx, pick.Options[K]{
 			Kind:     "listbox",
 			Value:    r.Value,
@@ -236,14 +249,14 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 	s.followSelection()
 
 	v.Children = append(slices.Clip(v.Children), s.lb.Keys(), s.keys())
-	if r.VirtualFocus {
+	if r.VirtualFocus && !data {
 		v = s.lb.Host(cx, v)
 		v.Focusable = func() bool { return !comp.Disabled() }
 	}
 	orientation := []string{primitive.DataValue(primitive.DataOrientation, r.Orientation.String())}
 	return comp.Root(primitive.Part{
 		Scope:           cx,
-		MultiSelectable: r.Multiple,
+		MultiSelectable: r.Multiple && !data,
 		ReadOnly:        comp.ReadOnly,
 		PartStates:      func() core.PartStates { return core.PartStates{Data: orientation} },
 	}.Bind(v))
@@ -395,7 +408,7 @@ func (s *state[K]) pick(k K, reason behavior.Reason) {
 
 func (s *state[K]) reveal(index int) {
 	if v := s.virt.GetUntracked(); v != nil {
-		v.ScrollToIndex(index, core.ScrollAlignNearest, false)
+		v.ScrollToIndex(index, false)
 		return
 	}
 	rows := s.lb.Rows()
@@ -412,7 +425,9 @@ func (s *state[K]) reveal(index int) {
 
 func (s *state[K]) visible() (int, int) {
 	if v := s.virt.Get(); v != nil {
-		return v.Visible()
+		if first, last, ok := v.ListShownRows(); ok {
+			return first, last
+		}
 	}
 	return -1, -1
 }
@@ -528,26 +543,17 @@ func (s *state[K]) agentEntries() ([]agent.Item, []K) {
 	return items, keys
 }
 
-// position returns the 1-based place of option k among the options shown
-// and their number, or 0 and 0 when it does not show. Tracked.
-func (s *state[K]) position(k K) (int, int) {
-	opts := s.options()
-	i := slices.IndexFunc(opts, func(r behavior.ListRow[K]) bool { return r.Key == k })
-	if i < 0 {
-		return 0, 0
-	}
-	return i + 1, len(opts)
-}
-
 // Option is one selectable item of the Root it is inside. Its View defaults
 // to RoleOption; View.Label names it for typeahead and agents (the key's name
 // when empty) and View.Disabled keeps it from being focused by the arrow keys
 // and selected. It shows the "highlighted" data state while highlighted,
 // styled Focused too in virtual focus.
 //
-// Inside a VirtualList, which renders some options only, it tells
-// assistive technology its position and the set's size ("3 of 600") as its
-// description.
+// Inside a VirtualList's row it is the content of the option base.List
+// makes: the row is what assistive technology hears, takes the focus and
+// presses, and the Item's Label and Disabled name and disable it, while
+// the Option's View shows the option's states (its own role, label and
+// press handlers are not used).
 type Option[K comparable] struct {
 	View core.View
 	// Value is the option's key.
@@ -557,6 +563,9 @@ type Option[K comparable] struct {
 // Render implements core.Node.
 func (o Option[K]) Render(cx *core.Scope) core.Node {
 	s := use[K](cx, "Option")
+	if rowKey.Use(cx) {
+		return o.content(cx, s)
+	}
 	e := &entry[K]{
 		ref:      primitive.RefOr(o.View.Ref),
 		key:      o.Value,
@@ -594,16 +603,27 @@ func (o Option[K]) Render(cx *core.Scope) core.Node {
 		LabelFunc:     e.label,
 		Selected:      selected,
 		SelectionItem: func() bool { return true },
-		Description: func() string {
-			if s.virt.Get() == nil {
-				return ""
-			}
-			if i, n := s.position(o.Value); i > 0 {
-				return fmt.Sprintf("%d of %d", i, n)
-			}
-			return ""
-		},
 	}.Bind(v)
+}
+
+// content renders the Option as the content of a VirtualList's row, which
+// base.List makes the option: what assistive technology hears, presses
+// and the focus are the row's, and the content shows the option's states.
+func (o Option[K]) content(cx *core.Scope, s *state[K]) core.Node {
+	label := primitive.LabelOf(o.View, s.set.Format(o.Value))
+	pick.ProvideItem(cx, &pick.Item{
+		Selected: func() bool { return s.set.Has(o.Value) },
+		Highlighted: func() bool {
+			return s.sel != nil && s.sel.Cursor() == any(o.Value)
+		},
+		Disabled: func() bool { return s.disabled(o.Value) },
+		Label:    label,
+	})
+	item := pick.UseItem(cx, "listbox: Option")
+	v := o.View
+	v.Role, v.NoFocus = core.RoleNone, true
+	v.Label, v.LabelFunc, v.OnPress = "", nil, nil
+	return primitive.Part{Slot: primitive.Slot("listbox", "item"), PartStates: item.States}.Bind(v)
 }
 
 // ItemIndicator marks the selected state of the Option it is inside, as a
@@ -671,93 +691,251 @@ func (g GroupLabel) Render(cx *core.Scope) core.Node {
 	return v
 }
 
-// VirtualList renders the Root's Items as rows of a core.List near its
-// viewport (behavior.Virtualizer): an option the keys move to is scrolled
-// into view and focused as it renders, the Tab stop stays rendered while
-// scrolled away, and the list scrolled near its end runs the Root's
-// OnLoadMore. Row builds an option's row, usually an Option; Heading,
+// VirtualList renders the Root's Items as the rows of a base.List, which
+// builds only those near its viewport and is the listbox itself: its rows
+// are the options, which it chooses (base.Selection), moves its cursor
+// through with the keys and typeahead, and tells assistive technology
+// their position and the set's size ("3 of 600"); a group's heading and a
+// separator are rows it passes over. The row holding the keyboard focus
+// stays built however far the list scrolls, and the list scrolled near
+// its end, or the keys reaching its last option, run the Root's
+// OnLoadMore. Row builds the content of an option's row, usually an
+// Option, which then styles the row's content by its states; Heading,
 // when set, a group's.
+//
+// The Root's orientation, Loop, PageSize, Deselectable and
+// FocusableWhenDisabled apply. Without VirtualFocus the focus moves onto
+// the rows; with it the list keeps the focus and marks the cursor's row.
 type VirtualList[K comparable] struct {
+	// View is the list of rows: its Class, Style, StyleFunc, Ref, Gap,
+	// Header, Footer, Empty, LoadMoreThreshold, OnViewableItemsChange and
+	// ViewabilityConfig go to base.List, its TestID to the listbox around
+	// the rows, and the core.List fields base.List takes no field for to
+	// the core.List it makes.
 	View core.List
-	// Row builds the row of item; row.Kept reports a copy rendered outside
-	// the window so the keyboard reaches it, which needs a TestID of its
-	// own.
+	// Row builds the content of item's row. row.Kept is always false: the
+	// row holding the focus is the list's own row, kept built.
 	Row     func(cx *core.Scope, item Item[K], row behavior.VirtualRow) core.Node
 	Heading func(cx *core.Scope, group string) core.Node
 	// EstimatedSize is a row's expected size before it is measured; 40
-	// when 0. Overscan keeps that many rows around the Tab stop rendered.
+	// when 0.
 	EstimatedSize core.Points
-	Overscan      int
+	// Overscan is ignored: base.List builds the rows near its viewport and
+	// keeps the focused one.
+	//
+	// Deprecated: base.List decides which rows it builds.
+	Overscan int
+	// ItemClass and ItemStyle are every row's, around Row's content.
+	ItemClass string
+	ItemStyle core.Style
 }
+
+var rowKey = core.NewKey[bool]("nsgo-ui/listbox.row", false)
 
 // Render implements core.Node.
 func (l VirtualList[K]) Render(cx *core.Scope) core.Node {
 	s := use[K](cx, "VirtualList")
-	v := behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
-		Count:         func() int { return len(s.lb.Rows()) },
-		Key:           func(i int) any { return s.lb.Rows()[i].ID() },
-		EstimatedSize: l.EstimatedSize,
-		Overscan:      max(l.Overscan, 1),
-		Keep:          func() []int { return []int{s.lb.StopIndex()} },
-		OnEnd:         s.r.OnLoadMore,
-		Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
-			rows := core.Untracked(cx, s.lb.Rows)
-			i := core.Untracked(cx, row.Index)
-			if i < 0 || i >= len(rows) {
-				return nil
-			}
-			r := rows[i]
-			switch r.Kind {
-			case behavior.ListRowGroup:
-				if l.Heading != nil {
-					return l.Heading(cx, r.Label)
-				}
-				return nil
-			case behavior.ListRowSeparator:
-				return nil
-			}
-			items := core.Untracked(cx, s.items)
-			if l.Row == nil || r.Item >= len(items) {
-				return nil
-			}
-			return l.Row(cx, items[r.Item], row)
-		},
-	})
-	s.virt.Set(v)
+	sel := base.NewSelection(cx, s.r.Multiple)
+	s.sel = sel
+	ref := l.View.Ref
+	if ref == nil {
+		ref = new(core.Ref)
+	}
+	s.virt.Set(ref)
 	cx.Cleanup(func() {
-		if s.virt.GetUntracked() == v {
+		if s.virt.GetUntracked() == ref {
 			s.virt.Set(nil)
+			s.sel = nil
 		}
 	})
-	return renderList(cx, v.List(l.View))
+	rows := s.lb.Rows
+	cx.Effect(func() {
+		s.set.State.Get()
+		cx.Untrack(func() { s.holdValue(sel) })
+	})
+	key := func(i int) any {
+		rs := rows()
+		if i < 0 || i >= len(rs) {
+			return nil
+		}
+		if r := rs[i]; r.Kind == behavior.ListRowOption {
+			return r.Key
+		}
+		return rs[i].ID()
+	}
+	row := func(i int) (behavior.ListRow[K], bool) {
+		rs := rows()
+		if i < 0 || i >= len(rs) {
+			return behavior.ListRow[K]{}, false
+		}
+		return rs[i], true
+	}
+	content := func(cx *core.Scope, r core.ListRow) core.Node {
+		rowKey.Provide(cx, true)
+		// A cell shows other rows as the list scrolls: its content builds
+		// anew as the row it shows does.
+		id := core.NewMemoFunc(cx, func() any { return key(r.Index()) }, func(a, b any) bool { return a == b })
+		return core.Dynamic(func(cx *core.Scope) core.Node {
+			id.Get()
+			var out core.Node
+			cx.Untrack(func() {
+				lr, ok := row(r.Index())
+				if !ok {
+					return
+				}
+				switch lr.Kind {
+				case behavior.ListRowGroup:
+					if l.Heading != nil {
+						out = l.Heading(cx, lr.Label)
+					}
+					return
+				case behavior.ListRowSeparator:
+					return
+				}
+				items := s.items()
+				if l.Row == nil || lr.Item >= len(items) {
+					return
+				}
+				out = l.Row(cx, items[lr.Item], behavior.VirtualRow{Index: r.Index, Key: lr.ID()})
+			})
+			return out
+		})
+	}
+	vl := l.View
+	list := base.List{
+		ViewRef:   s.listRef,
+		Count:     func() int { return len(rows()) },
+		Key:       key,
+		Row:       content,
+		Selection: sel,
+		Label:     core.Untracked(cx, s.comp.Label),
+		RowLabel: func(i int) string {
+			if r, ok := row(i); ok {
+				return r.Label
+			}
+			return ""
+		},
+		Disabled: func(i int) bool {
+			r, ok := row(i)
+			return ok && r.Disabled || s.comp.Disabled()
+		},
+		RowKind: func(i int) base.ListRowKind {
+			r, _ := row(i)
+			switch r.Kind {
+			case behavior.ListRowGroup:
+				return base.ListRowGroup
+			case behavior.ListRowSeparator:
+				return base.ListRowSeparator
+			}
+			return base.ListRowOption
+		},
+		OnSelectionChange:     s.chosen,
+		OnCursorChange:        func(any, base.ListChange) {},
+		CursorApart:           s.r.Multiple,
+		Deselectable:          s.r.Deselectable,
+		FocusableWhenDisabled: s.r.FocusableWhenDisabled,
+		FocusRows:             !s.r.VirtualFocus,
+		Horizontal:            s.r.Orientation == Horizontal,
+		Loop:                  s.r.Loop,
+		PageSize:              cmp.Or(s.r.PageSize, 10),
+		EstimatedSize:         cmp.Or(l.EstimatedSize, 40),
+		Gap:                   vl.Gap,
+		Header:                vl.Header,
+		Footer:                vl.Footer,
+		Empty:                 vl.Empty,
+		OnLoadMore:            s.r.OnLoadMore,
+		LoadMoreThreshold:     vl.LoadMoreThreshold,
+		OnViewableItemsChange: vl.OnViewableItemsChange,
+		ViewabilityConfig:     vl.ViewabilityConfig,
+		Ref:                   ref,
+		TestID:                vl.TestID,
+		Style:                 core.Style{FlexShrink: core.Shrink(1)},
+		ListClass:             vl.Class,
+		ListStyle:             vl.Style,
+		ListStyleFunc:         vl.StyleFunc,
+		ItemClass:             l.ItemClass,
+		ItemStyle:             l.ItemStyle,
+		Hooks: base.Hooks{PartStates: primitive.MergeStates(primitive.SlotStates(primitive.Slot("listbox", "list")), func() core.PartStates {
+			return core.PartStates{Data: []string{primitive.DataValue(primitive.DataOrientation, s.r.Orientation.String())}}
+		})},
+	}
+	if s.r.OnLoadMore == nil && vl.OnLoadMore != nil {
+		list.OnLoadMore = vl.OnLoadMore
+	}
+	return adoptList(cx, list, vl, s.r.Multiple)
 }
 
-// renderList renders vl, the list the Virtualizer made, as a base.List
-// without a Selection, which holds no keys of its own: the listbox's keys,
-// selection and focus stay nsgo-ui's, whose options base.List cannot
-// disable, group or focus one by one. The fields of vl base.List takes no
-// field for (the viewable items, the load-more threshold, a horizontal
-// list) are adopted into the core.List it makes.
-func renderList(cx *core.Scope, vl core.List) core.Node {
-	out, ok := base.List{
-		Count: vl.Count, Key: vl.Key, Row: vl.Row, EstimatedSize: vl.EstimatedSize, Gap: vl.Gap,
-		Header: vl.Header, Footer: vl.Footer, Empty: vl.Empty, OnLoadMore: vl.OnLoadMore, Ref: vl.Ref,
-		ListClass: vl.Class, ListStyle: vl.Style, ListStyleFunc: vl.StyleFunc,
-		Style: core.Style{FlexShrink: core.Shrink(1)},
-		Hooks: base.Hooks{PartStates: primitive.SlotStates(primitive.Slot("listbox", "list"))},
-	}.Render(cx).(core.View)
+// adoptList renders list, giving the listbox it is what base.List sets no
+// field for (MultiSelectable) and the core.List it makes the fields of vl
+// base.List takes none for.
+func adoptList(cx *core.Scope, list base.List, vl core.List, multiple bool) core.Node {
+	out, ok := list.Render(cx).(core.View)
 	if !ok || len(out.Children) == 0 {
 		panic("listbox: base.List did not render a view around its list")
 	}
+	out.MultiSelectable = multiple
 	inner, ok := out.Children[0].(core.List)
 	if !ok {
 		panic("listbox: base.List did not render a core.List")
 	}
-	// The visible rows are what a point of shows, as the Virtualizer
-	// reads them, not only those all in view.
-	inner.ViewabilityConfig = vl.ViewabilityConfig
-	inner = primitive.AdoptList(inner, vl, "Count", "Key", "Row", "EstimatedSize", "Gap", "Header", "Footer",
-		"Empty", "OnLoadMore", "Ref", "Class", "Style", "StyleFunc")
+	inner = primitive.AdoptList(inner, vl, "Count", "Key", "Row", "EstimatedSize", "Gap", "Header", "Footer", "Empty",
+		"OnLoadMore", "LoadMoreThreshold", "OnViewableItemsChange", "ViewabilityConfig", "Horizontal", "Ref", "TestID",
+		"Class", "Style", "StyleFunc")
 	out.Children = append([]core.Node{inner}, out.Children[1:]...)
 	return out
+}
+
+// chosen requests the keys sel holds, as the person chose them in the
+// VirtualList, then has sel hold the value again: what a change the
+// Root's OnValueChange canceled, or a read-only or disabled Root, kept.
+func (s *state[K]) chosen(sel *base.Selection, c base.ListChange) {
+	var next []K
+	for _, k := range sel.Keys() {
+		if k, ok := k.(K); ok {
+			next = append(next, k)
+		}
+	}
+	reason := behavior.ReasonItemPress
+	switch c.Reason {
+	case base.ListChangeNavigate, base.ListChangeTypeahead:
+		reason = behavior.ReasonListNavigation
+	case base.ListChangeSelectAll:
+		reason = behavior.ReasonKeyboard
+		// Options nothing chooses keep their state.
+		enabled := s.enabledKeys()
+		for _, k := range s.set.State.Peek() {
+			if !slices.Contains(enabled, k) && !slices.Contains(next, k) {
+				next = append(next, k)
+			}
+		}
+	}
+	src := agent.SourceKeyboard
+	if c.Reason == base.ListChangePress {
+		src = primitive.SourceOf(s.cx, c.Press)
+	}
+	agent.WithSource(s.cx, src, func() { _ = s.set.Commit(next, reason) })
+	s.holdValue(sel)
+}
+
+// holdValue has sel hold the State's keys, keeping its cursor, and its
+// anchor while it holds them already.
+func (s *state[K]) holdValue(sel *base.Selection) {
+	want := s.set.State.Peek()
+	have := sel.Keys()
+	if len(have) == len(want) && !slices.ContainsFunc(want, func(k K) bool { return !slices.Contains(have, any(k)) }) {
+		return
+	}
+	cursor := sel.Cursor()
+	keys := make([]any, len(want))
+	for i, k := range want {
+		keys[i] = k
+	}
+	if len(keys) == 0 {
+		sel.Clear()
+	} else {
+		sel.Set(keys...)
+	}
+	if cursor != nil {
+		sel.SetCursor(cursor)
+	}
 }

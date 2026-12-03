@@ -586,7 +586,7 @@ func Sizes(cx *core.Scope) core.Node {
 }
 ```
 
-A long list gives its options as `Items` and renders them with a `VirtualList`: the keys still reach every option, the Tab stop stays rendered, and each option tells screen readers its place in the set. `Row` gets the row so a kept copy can take its own `TestID`, and `Heading` renders a group:
+A long list gives its options as `Items` and renders them with a `VirtualList`, NSGo's `base.List`: it is then the listbox (the `Root` a group around it), its rows are the options, which it selects, moves through with the keys and typeahead and tells screen readers their place in the set, and the focused row stays rendered however far it scrolls. `Row` builds a row's content, usually an `Option` that shows the option's states, and `Heading` renders a group:
 
 ```go
 // People renders a long multiple list near its viewport: each option says
@@ -602,12 +602,8 @@ func People(cx *core.Scope, people []listbox.Item[string]) core.Node {
 				Heading: func(cx *core.Scope, team string) core.Node {
 					return listbox.GroupLabel{View: core.View{Children: text(team)}}
 				},
-				Row: func(cx *core.Scope, it listbox.Item[string], row behavior.VirtualRow) core.Node {
-					id := it.Value
-					if row.Kept {
-						id += "-kept"
-					}
-					return listbox.Option[string]{Value: it.Value, View: core.View{TestID: id, Children: text(it.Label)}}
+				Row: func(cx *core.Scope, it listbox.Item[string], _ behavior.VirtualRow) core.Node {
+					return listbox.Option[string]{Value: it.Value, View: core.View{TestID: it.Value, Children: text(it.Label)}}
 				},
 			},
 		}},

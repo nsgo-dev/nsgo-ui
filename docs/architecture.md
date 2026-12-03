@@ -2,7 +2,7 @@
 
 ## 技术栈与交付形态
 
-- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式、日历部件、accordion / collapsible 的部件和按键，日期与时间字段、日期选择器的部件，交互式表格（grid / treegrid）与 `Scope.Spare`，以及 Select 与 Combobox 的部件和内联补全）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
+- **语言与平台**：Go（1.27+），基于 `github.com/nsgo-dev/nsgo` 公开 API（v0.4.0 之后的 main，含 base 的部件钩子、CLDR 数字格式、日历部件、accordion / collapsible 的部件和按键，日期与时间字段、日期选择器的部件，交互式表格（grid / treegrid）与 `Scope.Spare`，Select 与 Combobox 的部件和内联补全，以及 `base.List` 的选项、按键与 typeahead）（`base`、`core`、`ui`、`automation`、`nsgotest`）；组件以 `base` 为底，见“基于 base 构建”。
 - **交付方式**：标准 Go Module（`github.com/oneo-me/nsgo-ui`），通过 `go get` 引入；仓库内同时维护面向 AI Agent 的技能文档目录 `skills/nsgo-ui/`。
 - **依赖约束**：零额外第三方运行时依赖；所有自动化验证基于 `go tool nsgo check` 与 `go tool nsgo test ./...` 无头执行。
 
@@ -153,7 +153,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `dialog` | `Trigger`、`Close` 是 `base.Button` | `Backdrop`、`Content`（`internal/overlay`） | `base.Dialog` 关闭时卸载内容（Agent 的 `Reveals` 需要内容保持挂载），只能是 `core.Modal` 模态（没有仅困住焦点和非模态），弹出层不接受 `Ref`、可聚焦、`LabelledBy`，`OnCancel` 不带原因，没有可动态判断的 `Dismissible`，没有嵌套状态 |
 | `accordion` | `Root`、`Item`、`Header`、`Trigger`、`Content` 依次是 `base.Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel`；触发器之间的方向键、按压与“单开不可收起”（`NoCollapse`）用 `base` 的 | 打开状态与 Reason、逐项可取消的 `OnOpenChange`、面板尺寸动画与动作阶段（`behavior.Panel`，以 `Panel.EndingStyle` 作为 `base` 面板的 ending 部分，两边在同一次过渡结束时收起）、关闭时焦点回到触发器 | `base` 的方向键跳过禁用的触发器：`FocusableWhenDisabled` 时 nsgo-ui 不把禁用交给 `base`，由触发器的 `Part` 禁用它；`base` 面板的 `OnContentSize` 会给内容多包一层视图，所以面板尺寸仍由 `behavior.Panel` 测量 |
 | `collapsible` | `Root` 是 `base.Collapsible`，`Trigger` 是 `base.CollapsibleTrigger`，`Content` 是 `base.CollapsiblePanel` | 同 accordion：打开状态与 Reason、面板尺寸动画与动作阶段、关闭时焦点回到触发器 | 同 accordion 的 `FocusableWhenDisabled` 与面板尺寸 |
-| `listbox` | `VirtualList` 是 `base.List`（不带 `Selection`） | 选择、按键、焦点、`Option` | `base.List` 的行不能逐个禁用、分组或作为真实焦点，选择模型只有光标式（焦点停在列表上），没有方向、循环、取消选择、`PageSize`；它也不转发 `OnViewableItemsChange`、`ViewabilityConfig`、`LoadMoreThreshold`、`Horizontal`，由 `AdoptList` 补上 |
+| `listbox` | `VirtualList` 是带 `Selection` 的 `base.List`（`Disabled`、`RowKind`、`FocusRows`、`Horizontal`、`Loop`、`PageSize`、`Deselectable`、`CursorApart`、`FocusableWhenDisabled`），它就是 listbox，行就是选项；子节点模式的方向键与翻页由 `base.ListNav` 计算 | 值与 `Reason`、可取消的变更、`form`、Agent，子节点模式下的 `Option`（真实焦点、虚拟焦点宿主、typeahead） | `base.List` 只渲染 `Count` / `Row` 给出的行，不能把应用放在 `Root` 里的任意 `Option` 子节点当作选项，所以子节点模式仍由 `behavior.Listbox` 管理焦点与选择；`base.List` 不接受 `core.List` 的其余字段（如 `Inverted`、粘性标题），由 `AdoptList` 补上，也不设 `MultiSelectable`，由 nsgo-ui 加上 |
 
 公开 API 变化：三个原型的 Go API 没有破坏。行为上的变化是样式约定本身：上表的状态改名会影响按旧名写的类名（`data-starting:` 要改成 `data-starting-style:`，`data-activation-left:` 要改成 `[&[data-activation-direction=left]]:`），`ActivationDirection.Data()` 对 `ActivationNone` 也返回 `activation-direction=none`；`listbox.VirtualList` 在列表外多了一层 `base.List` 的视图。accordion 与 collapsible 的 Go API 也没有破坏：`accordion.Root` 的视图现在带 `RoleGroup`，各部件新增 `data-slot` 与 `open` / `closed`、`disabled` 状态；accordion 的每个触发器都是 Tab 停靠点（`base` 的做法，也是 WAI-ARIA accordion 模式的做法），方向键只在它们之间移动焦点。
 
@@ -216,7 +216,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `tooltip` | `Tooltip` | 悬停延迟、键盘焦点立即显示、Escape | 共享延迟组、点按打开、多 Trigger 共用、指针可移入 | 共享延迟组、指针移入内容 | wrap + upstream |
 | `hovercard` | `HoverCard` | 打开与关闭延迟、键盘焦点、触屏按压 | 多 Trigger 与 payload、Agent 描述 | 多 Trigger | wrap |
 | `toast` | `base/toast`（`Toast`、`Manager`） | 队列、优先级、按 id 合并、超时与按条暂停、多方向滑动 | 区域角色、异步动作、堆叠变量、可读的滑动位移 | 见上文 | wrap（已迁移：`Toast` 与按钮）+ upstream |
-| `listbox` | `List` / `Selection` | 虚拟化、光标式选择与按键、typeahead | 真实焦点、禁用与分组、方向、循环、取消选择、`form` | 见上表 | compose（原型：`List`）+ upstream |
+| `listbox` | `List` / `Selection`、`ListNav` | 虚拟化、选择与按键、typeahead、逐行禁用与分组、真实焦点、方向、循环、取消选择、`PageSize` | `form`、值的 `Reason` 与取消、子节点模式 | 无（nsgo-dev/nsgo#3092 已补上） | compose（`VirtualList` 已迁移） |
 | `combobox` | `Combobox` | 输入过滤、弹出列表、单选与多选 | 异步选项、自定义过滤、芯片、`form` | 项的部件化、异步加载状态 | wrap + upstream |
 | `select` | `Select`（`Parts`）及 `SelectTrigger`、`SelectValue`、`SelectClear`、`SelectContent`、`SelectSearch`、`SelectList`、`SelectOption`、`SelectGroupLabel`、`SelectSeparator`、`SelectEmpty`、`SelectStatus`、`SelectAll` | 弹层与 sheet、选中项对齐触发器、关闭时 typeahead、按下拖动松开选择、单选与多选、全选、搜索过滤与匹配范围、虚拟化的行、异步项的状态与 `OnLoadMore`、`ValueTitle`、定位结果 | 按 K 的项模型、`ReadOnly`、`MaxLabels`、`Label`、`ValueIcon`、`Arrow`、`Group` 与 `GroupLabel` 部件、`form`、Controller、Agent | 无 | wrap（已迁移；`nsgoui.Select` 建在其上） |
 | `autocomplete` | `Combobox`（`Autocomplete`、`Parts`）及 `ComboboxInput`、`ComboboxTrigger`、`ComboboxClear` 与上一行的弹层部件 | 自由文本、过滤方式与 `Match`、`InlineComplete`、`SubmitOnSelect`、`OpenOnFocus`、异步项、结果数量播报 | `EmptyItems`、`ReadOnly`、`Label`、`Arrow`、`form`、Controller、Agent | 无（打字打开列表与受控 `Query` 下的内联补全已由 nsgo-dev/nsgo#3066 修好） | wrap（已迁移） |
@@ -268,6 +268,8 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 `select` 与 `autocomplete` 的现状：nsgo-dev/nsgo#3043 给 `base.Select` 与 `base.Combobox` 加上了由应用放置的部件、多选、按下拖动松开、变更原因与设备、异步项和自动补全，两个包都渲染 `base` 的组件及其部件；弹层内的部件（`Content`、`List`、`Item`、`ItemText`、`ItemIcon`、`ItemIndicator`、`Group`、`GroupLabel`、`Separator`、`Empty`、`Status`、`Arrow`）由 `internal/popuplist` 共用，slot 按组件名输出。`selectctl.Root` 是 `base.Select`（`Parts: true`，值与打开状态受控），`Trigger`、`Value`、`Clear`、`Content`、`Input`、`List`、`Item`、`Group`、`Separator`、`Empty`、`Status`、`SelectAll` 依次是 `base` 的 `SelectTrigger`、`SelectValue`（`MaxLabels` 时为 nsgo-ui 自己的文本）、`SelectClear`、`SelectContent`、`SelectSearch`、`SelectList`、`SelectOption`、`SelectGroupLabel`、`SelectSeparator`、`SelectEmpty`、`SelectStatus`、`SelectAll`；`base` 的项以字符串为值，nsgo-ui 用 `Format` 给每个 K 取名再映射回来。`base` 报告的 `SelectChange` 映射成 `Reason`（行按压 `itemPress`、Return `keyboard`、关闭时的字母 `typeahead`、`clearPress`、`selectAll`），来源取自按压事件，按下触发器拖到行上松开记为鼠标。`autocomplete.Root` 是 `base.Combobox{Autocomplete: true, Parts: true}`，文本作为受控的 `Query` 交给 `base`；`base` 的 `OnQueryChange` 不带原因，`Input` 与 `Item` 包装各自的处理函数记下原因（输入与 End / Right 接受补全为 `inputChange`，按下一项为 `itemPress`），其余的非空文本是 Return 选中（`select`），空文本是 `Clear`。`Content` 的 slot 与状态在放进 `base.SelectContent` 的视图上，`side`、`align` 与 `anchor-*`、`available-*`、`transform-origin-*` 来自 `OnPosition`，`Arrow` 按定位结果对准触发器中心。
 
+`listbox` 的现状：nsgo-dev/nsgo#3092 给 `base.List` 加上了逐行禁用、分组与分隔行、真实焦点、方向、循环、取消选择、页大小、多选时光标与选择分开和变更原因，并导出了 `base.ListNav` 与 `base.Typeahead`。`VirtualList` 渲染带 `Selection` 的 `base.List`：它就是 listbox（有 `Items` 时 `Root` 是包在外面的 group），行是选项，选择、方向键、Shift 范围、Mod+A、typeahead、选项序号与焦点行保持挂载都是 `base` 的；没有 `VirtualFocus` 时焦点落在行上（`FocusRows`），有时焦点留在列表上。`base` 报告的 `ListChange` 映射成 `Reason`（按压与 Space / Enter 为 `itemPress`，方向键与 typeahead 为 `listNavigation`，Mod+A 为 `keyboard`），来源取自按压事件；值存在 `primitive.State` 里，变更被取消、只读或禁用时 `Selection` 回到当前值。行里的 `Option` 只是行的内容，显示选项的状态。子节点模式（`Root` 里直接放 `Option`）仍由 `behavior.Listbox` 管理；它与 combobox、command、triggermenu 共用的方向键与翻页改用 `base.ListNav` 计算，翻页按行数（含分组标题与禁用行）而不再按可到达的选项数。
+
 `nsgoui.Select[T]` 是 `selectctl.Root`，经 `As` 把配置好状态的 `base.Select` 交给 `ui.Select` 渲染出的 `base.Select`（保留 `ui` 的外观、行与 `Presentation`）。Go API 没有破坏；行为上的变化是：关闭的选择框上输入字母按 typeahead 选中，桌面上按下触发器拖到某项再松开即选中；变更的 `Reason` 是 `itemPress`、`keyboard`、`typeahead` 或 `clearPress`（原来都是 `itemPress`），`Source` 是实际设备；Agent 多了 `toggle`、`open`、`close`、`setOpen` 动作与 `open`、`multiple` 状态，`clear` 总是存在，没有 `OnClear` 时报告已取消；Agent 的 `value` 只在值是某个选项时给出名字（原为任意值的 `fmt.Sprint`），应用不保存的受控变更不再发出 Agent 变更事件；在 `form` 里提交的是 `fmt.Sprint` 写出的值（原为 T 本身）。
 
 ### behavior 对照
@@ -279,12 +281,12 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `roving.go`（`RovingFocus`） | `base/roving.go` 的 `rovingGroup`（Tabs、RadioGroup、Toolbar、ToggleGroup 共用） | upstream：导出，并支持轴向、手动激活、禁用项可聚焦与激活原因 |
 | `number.go`、`repeat.go` | `base/numeric.go`（Slider、NumberInput 共用的步进、解析与按住连发） | upstream：导出 |
 | `popup.go`、`dismiss.go`、`presence.go` | `base/popup.go` 的 `popup`、`popupMotion`、`focusBack` | upstream：导出开关状态、关闭原因与嵌套关闭栈 |
-| `listbox.go`、`typeahead.go` | `base/list.go` 的 `listKeys`、`typedPrefix`；`base/menukeys.go` | upstream：导出列表与菜单按键、typeahead |
+| `listbox.go`、`typeahead.go` | `base.ListNav`、`base.Typeahead`（已导出）；`base/menukeys.go` | wrap：`behavior.Listbox` 的方向键与翻页用 `base.ListNav`；upstream：导出菜单按键 |
 | `selection.go` | `base.Selection`（已导出） | wrap：nsgo-ui 的选择存进 `base.Selection`，保留受控、Reason 与 `form` |
 | `dragdrop.go`、`drag.go`、`dragpreview.go`、`transfer.go` | `base/dragdrop`（已导出） | wrap |
 | `hoverintent.go` | `Tooltip`、`HoverCard` 的延迟（未导出） | upstream：导出 |
 | `resize.go` | `base.ResizeHandle`（已导出） | wrap |
-| `virtualizer.go` | `base.List`、`core.List` | compose（listbox 原型已用 `base.List`）+ upstream：保持焦点行挂载、转发可见行 |
+| `virtualizer.go` | `base.List`、`core.List` | compose：listbox 的 `VirtualList` 已改用 `base.List`（`core.List` 保持焦点行挂载）；combobox、command 仍用它 |
 | `treedata.go`、`treereorder.go` | `base.Tree` 内部的扁平化 | upstream |
 | `pagerange.go` | `base.Pagination` 内部 | upstream |
 | `panel.go`、`disclosure.go` | `Collapsible`、`Accordion` 的 `Reveal` 动画 | upstream：导出面板尺寸 |

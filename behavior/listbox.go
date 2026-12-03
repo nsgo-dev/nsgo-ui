@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/value/text"
 )
@@ -497,87 +498,103 @@ func (l *Listbox[K]) ClearHighlight(reason Reason) {
 	l.set(zero, false, reason)
 }
 
+// nav is base.ListNav over rows, the options the keys move through.
+func (l *Listbox[K]) nav(rows []ListRow[K]) base.ListNav {
+	return base.ListNav{
+		Count:                 func() int { return len(rows) },
+		Disabled:              func(i int) bool { return rows[i].Disabled },
+		FocusableWhenDisabled: l.opts.FocusableWhenDisabled,
+		Kind: func(i int) base.ListRowKind {
+			switch rows[i].Kind {
+			case ListRowGroup:
+				return base.ListRowGroup
+			case ListRowSeparator:
+				return base.ListRowSeparator
+			}
+			return base.ListRowOption
+		},
+		Loop:     l.opts.Loop,
+		PageSize: l.opts.PageSize,
+	}
+}
+
+// highlightedRow returns the highlighted option's index in rows, -1 for none.
+func (l *Listbox[K]) highlightedRow(rows []ListRow[K]) int {
+	cur := l.current()
+	if !cur.ok {
+		return -1
+	}
+	return slices.IndexFunc(rows, func(r ListRow[K]) bool { return r.Kind == ListRowOption && r.Key == cur.key })
+}
+
 // Move highlights the option step says: the previous or next (wrapping
 // with Loop), the first or the last, and in real focus focuses it. It
 // reports whether the highlight moved.
 func (l *Listbox[K]) Move(step RovingStep) bool {
-	nav := l.navigable(l.rows.GetUntracked())
-	if len(nav) == 0 {
-		return false
-	}
-	cur := l.current()
-	from := -1
-	if cur.ok {
-		from = slices.IndexFunc(nav, func(r ListRow[K]) bool { return r.Key == cur.key })
-	}
-	to := 0
+	rows := l.rows.GetUntracked()
+	nav := l.nav(rows)
+	from := l.highlightedRow(rows)
+	to := -1
 	switch step {
 	case StepFirst:
-		to = 0
+		to = nav.First()
 	case StepLast:
-		to = len(nav) - 1
+		to = nav.Last()
 	case StepNext:
-		switch {
-		case from < 0:
-			to = 0
-		case from+1 < len(nav):
-			to = from + 1
-		case l.opts.Loop:
-			to = 0
-		default:
-			to = from
-		}
+		to = nav.Step(from, 1)
 	case StepPrevious:
-		switch {
-		case from < 0:
-			to = len(nav) - 1
-		case from > 0:
-			to = from - 1
-		case l.opts.Loop:
-			to = len(nav) - 1
-		default:
-			to = from
+		if from < 0 {
+			to = nav.Last()
+		} else {
+			to = nav.Step(from, -1)
 		}
 	}
-	return l.moveTo(nav, to)
+	return l.moveTo(rows, nav, to)
 }
 
 // MovePage highlights the option PageSize options down (pages > 0) or
 // up, stopping at the ends.
 func (l *Listbox[K]) MovePage(pages int) bool {
-	nav := l.navigable(l.rows.GetUntracked())
-	if len(nav) == 0 || pages == 0 {
+	if pages == 0 {
 		return false
 	}
-	cur := l.current()
-	from := -1
-	if cur.ok {
-		from = slices.IndexFunc(nav, func(r ListRow[K]) bool { return r.Key == cur.key })
-	}
+	rows := l.rows.GetUntracked()
+	nav := l.nav(rows)
+	from := l.highlightedRow(rows)
 	if from < 0 {
-		from = 0
+		from = nav.First()
 		if pages < 0 {
-			from = len(nav) - 1
+			from = nav.Last()
 		}
 	}
-	return l.moveTo(nav, min(max(from+pages*l.opts.PageSize, 0), len(nav)-1))
+	dir := 1
+	if pages < 0 {
+		dir, pages = -1, -pages
+	}
+	to := from
+	for range pages {
+		to = nav.Page(to, dir)
+	}
+	return l.moveTo(rows, nav, to)
 }
 
-// moveTo highlights nav[to] from the keys, reveals and focuses it.
-func (l *Listbox[K]) moveTo(nav []ListRow[K], to int) bool {
-	key := nav[to].Key
-	_, index, _ := l.row(key)
+// moveTo highlights row to from the keys, reveals and focuses it.
+func (l *Listbox[K]) moveTo(rows []ListRow[K], nav base.ListNav, to int) bool {
+	if to < 0 || to >= len(rows) {
+		return false
+	}
+	key := rows[to].Key
 	focused := core.Untracked(l.cx, l.focus.Get)
 	moved := l.set(key, true, ReasonListNavigation)
 	if !moved && (l.virtual() || focused.ok && focused.key == key) {
 		return false
 	}
-	l.reveal(key, index)
+	l.reveal(key, to)
 	if !l.virtual() {
 		l.focusOption(key)
 	}
-	if to == len(nav)-1 && l.opts.OnEnd != nil {
-		if n := len(l.rows.GetUntracked()); n != l.endAt {
+	if to == nav.Last() && l.opts.OnEnd != nil {
+		if n := len(rows); n != l.endAt {
 			l.endAt = n
 			l.opts.OnEnd()
 		}
@@ -892,7 +909,9 @@ func (l *Listbox[K]) Typeahead(ev core.KeyEvent) bool {
 	i, found := l.ta.Match(ch, len(nav), func(i int) string { return nav[i].Label },
 		func(i int) bool { return nav[i].Disabled }, current)
 	if found {
-		l.moveTo(nav, i)
+		rows := l.rows.GetUntracked()
+		_, to, _ := l.row(nav[i].Key)
+		l.moveTo(rows, l.nav(rows), to)
 	}
 	return found
 }
