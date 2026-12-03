@@ -12,16 +12,23 @@ func checkTreeGrid(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	t.Helper()
 	const p = PatternTreeGrid
 	require(t, p, "Selector", opts.Selector)
-	checkRoles(t, app, p, []string{opts.Selector}, core.RoleGrid)
+	checkRoles(t, app, p, []string{opts.Selector}, core.RoleTreeGrid)
 	if strings.TrimSpace(app.Find(opts.Selector).Props.Label) == "" {
 		t.Errorf("CheckPattern(%s): %q has no name", p, opts.Selector)
 	}
 	checkRoles(t, app, p, opts.Items, core.RoleRow)
 	enabled := opts.enabled()
 	needEnabled(t, p, enabled)
-	for _, sel := range opts.Items {
-		if l := app.Find(sel).Props.Level; l != 1 {
-			t.Errorf("CheckPattern(%s): the top-level row %q has level %d, want 1", p, sel, l)
+	if n := app.Find(opts.Selector).Props.Position.RowCount; n < len(opts.Items) {
+		t.Errorf("CheckPattern(%s): %q reports %d rows, want %d or more", p, opts.Selector, n, len(opts.Items))
+	}
+	for i, sel := range opts.Items {
+		props := app.Find(sel).Props
+		if props.Level != 1 {
+			t.Errorf("CheckPattern(%s): the top-level row %q has level %d, want 1", p, sel, props.Level)
+		}
+		if at := props.Position; at.RowIndex < 1 || at.PosInSet != i+1 || at.SetSize != len(opts.Items) {
+			t.Errorf("CheckPattern(%s): %q reports row %d, %d of %d; want a row index and %d of %d", p, sel, at.RowIndex, at.PosInSet, at.SetSize, i+1, len(opts.Items))
 		}
 	}
 	start := checkTabStops(t, app, p, opts.Items, enabled)
@@ -49,7 +56,7 @@ func checkTreeGrid(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 	app.Key("left")
 	expectFocus(t, app, p, branch, "left from its child")
 	app.Key("right")
-	if f := focusedIn(app.Find(branch)); f == nil || f.Props.Role != core.RoleCell {
+	if f := focusedIn(app.Find(branch)); f == nil || f.Props.Role != core.RoleCell && f.Props.Role != core.RoleRowHeader {
 		t.Errorf("CheckPattern(%s): Right on the expanded %q did not focus its first cell", p, branch)
 	}
 	if !app.Find(branch).Props.Expanded {
