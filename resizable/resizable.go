@@ -146,10 +146,6 @@ type rootCtx struct {
 	// keyReason is the reason of the key a handle is handling, for the
 	// change base asks about.
 	keyReason behavior.Reason
-	// asked says base asked about a change since it was last cleared.
-	asked bool
-	// step and large are the Root's Step and LargeStep.
-	step, large core.Points
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/resizable.Root", nil)
@@ -216,6 +212,16 @@ func (r *rootCtx) indexOf(e *entry) int {
 		}
 	}
 	return -1
+}
+
+// handleAt is the handle after the h'th panel, nil for none.
+func (r *rootCtx) handleAt(h int) *entry {
+	for _, e := range r.entries {
+		if e.kind == kindHandle && core.Untracked(r.cx, func() int { return r.indexOf(e) }) == h {
+			return e
+		}
+	}
+	return nil
 }
 
 // avail is the room the panels share, in points. Tracked.
@@ -472,16 +478,6 @@ func (r *rootCtx) moveHandle(h int, delta float64, m mode, reason behavior.Reaso
 	return r.apply(resize(lay, core.Untracked(r.cx, r.lims), h, delta, m), reason)
 }
 
-// bounds returns the smallest and the largest size the panel before
-// handle h can take. Tracked.
-func (r *rootCtx) bounds(h int) (lo, hi float64) {
-	lay, lims := r.layout(), r.lims()
-	if h < 0 || h >= len(lay)-1 {
-		return 0, 100
-	}
-	return resize(lay, lims, h, -200, modeBound)[h], resize(lay, lims, h, 200, modeBound)[h]
-}
-
 // setSize moves the boundary beside panel c so it is target percent.
 func (r *rootCtx) setSize(c int, target float64, m mode, reason behavior.Reason) bool {
 	lay := r.peek()
@@ -562,21 +558,13 @@ func (r *rootCtx) along(b core.Bounds) float64 {
 // screen reader's step or Escape putting a drag back, and asks the app
 // about it; base makes it only when the layout took it.
 func (r *rootCtx) resizing(ch base.ResizeChange) bool {
-	r.asked = true
 	lims := core.Untracked(r.cx, r.lims)
-	var total core.Points
-	for _, size := range ch.Sizes {
-		total += size
-	}
-	if total <= 0 || len(ch.Sizes) != len(lims) {
+	if len(ch.Percents) == 0 || len(ch.Percents) != len(lims) {
 		return true
 	}
-	// Shares of what the panels take together: base's Percents are of
-	// the group's content box less its handles, the gaps between its
-	// children left in.
 	next := make([]float64, len(lims))
-	for i, size := range ch.Sizes {
-		next[i] = float64(size / total * 100)
+	for i, v := range ch.Percents {
+		next[i] = float64(v)
 		if i < len(ch.Collapsed) && ch.Collapsed[i] && lims[i].collapsible {
 			next[i] = lims[i].collapsed
 		}
@@ -617,8 +605,6 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		dragging:    core.NewSignal[*entry](cx, nil),
 		defaults:    g.DefaultLayout,
 		autoSave:    g.AutoSaveID,
-		step:        g.Step,
-		large:       g.LargeStep,
 		restore:     map[string]float64{},
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
@@ -704,9 +690,26 @@ func (g Root) Render(cx *core.Scope) core.Node {
 		Style:       v.Style,
 		StyleFunc:   v.StyleFunc,
 		HandleLabel: "Resize",
-		TestID:      v.TestID,
-		OnLayout:    v.OnLayout,
-		Tooltip:     v.Tooltip,
+		// A handle's value is the size of the panel before it in percent.
+		HandleValuePercent: true,
+		HandleValueText: func(hv base.ResizeHandleValue) string {
+			return number.FormatNumber(math.Round(float64(hv.Percent)), "", number.FormatOptions{}) + "%"
+		},
+		// A step at a collapsible panel's minimum collapses it.
+		StepCollapses: true,
+		OnDragStart: func(h int) {
+			if e := r.handleAt(h); e != nil && !core.Untracked(cx, r.disabled) {
+				r.dragging.Set(e)
+				r.state.Begin()
+			}
+		},
+		OnDragEnd: func(int) {
+			r.dragging.Set(nil)
+			r.state.Commit(behavior.ReasonDrag)
+		},
+		TestID:   v.TestID,
+		OnLayout: v.OnLayout,
+		Tooltip:  v.Tooltip,
 	}, v)
 	return primitive.Part{PartStates: func() core.PartStates { return core.PartStates{Data: r.data()} }}.Bind(group)
 }
@@ -998,74 +1001,22 @@ func (hd Handle) Render(cx *core.Scope) core.Node {
 		if !ok {
 			return band
 		}
-		return r.handle(cx, e, hd, band, h)
+		return r.handle(cx, e, hd, band)
 	}
 	return show
 }
 
-// handle returns band, the view base made for the Handle hd of entry e
-// before panel h, with what base takes no field for: following a drag for
-// its data state and a single commit, collapsing a panel with a further
-// step at its minimum, its value's range and text, the View's label
-// function, hint and description.
-func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View, h func() int) core.View {
+// handle returns band, the view base made for the Handle hd of entry e,
+// with what base.ResizableHandle takes no field for: the room it takes
+// for the layout, the View's label function, hint and description, and
+// the device its keys and presses come from.
+func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) core.View {
 	v := hd.View
 	if v.LabelFunc != nil || len(v.LabelledBy) > 0 {
 		band.Label, band.LabelFunc, band.LabelledBy = "", v.LabelFunc, v.LabelledBy
 	}
 	band.Hint, band.HintFunc = v.Hint, v.HintFunc
 	band.AccessibilityDescription, band.AccessibilityDescriptionFunc = v.AccessibilityDescription, v.AccessibilityDescriptionFunc
-	// base's HandleValuePercent ranges over the panel's own limits; the
-	// pattern wants the sizes the layout lets it reach, the other panels'
-	// limits included.
-	band.AccessibilityValue = func() core.AccessibilityValue {
-		i, lay := h(), r.layout()
-		if i < 0 || i >= len(lay)-1 {
-			return core.AccessibilityValue{}
-		}
-		lo, hi := r.bounds(i)
-		return core.AccessibilityValue{
-			Min:  float32(lo),
-			Max:  float32(hi),
-			Now:  float32(lay[i]),
-			Text: number.FormatNumber(math.Round(lay[i]), "", number.FormatOptions{}) + "%",
-		}
-	}
-	if pan := band.OnPan; pan != nil {
-		band.OnPan = func(ev core.PanEvent) {
-			switch ev.Phase {
-			case core.GestureBegan:
-				if !core.Untracked(cx, band.Disabled) {
-					r.dragging.Set(e)
-					r.state.Begin()
-				}
-				pan(ev)
-			case core.GestureEnded, core.GestureCancelled:
-				pan(ev)
-				if r.dragging.GetUntracked() == e {
-					r.dragging.Set(nil)
-				}
-				r.state.Commit(behavior.ReasonDrag)
-			default:
-				pan(ev)
-			}
-		}
-	}
-	if key := band.OnKeyDown; key != nil {
-		band.OnKeyDown = func(ev core.KeyEvent) bool {
-			r.asked = false
-			defer func() { r.keyReason = 0 }()
-			if !key(ev) {
-				return false
-			}
-			if d, ok := r.stepOf(ev); ok && !r.asked {
-				// base stops a step at a panel's minimum; the next one
-				// collapses it, as before.
-				r.moveHandle(core.Untracked(cx, h), d, modeStep, behavior.ReasonStepKey)
-			}
-			return true
-		}
-	}
 	if hd.TakesRoom {
 		onLayout := band.OnLayout
 		band.OnLayout = func(b core.Bounds) {
@@ -1076,51 +1027,6 @@ func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View, h 
 		}
 	}
 	return primitive.TrackInput(cx, band)
-}
-
-func (r *rootCtx) collapsibleBeside(h int) bool {
-	lims := core.Untracked(r.cx, r.lims)
-	return h >= 0 && h+1 < len(lims) && (lims[h].collapsible || lims[h+1].collapsible)
-}
-
-// stepOf returns how far, in percent, an arrow, Page Up or Page Down key
-// moves a handle, as base steps it.
-func (r *rootCtx) stepOf(ev core.KeyEvent) (float64, bool) {
-	avail := core.Untracked(r.cx, r.avail)
-	m := ev.Modifiers
-	if avail <= 0 || m.Control || m.Alt || m.Platform {
-		return 0, false
-	}
-	step, large := r.step, r.large
-	if step <= 0 {
-		step = 10
-	}
-	if large <= 0 {
-		large = 4 * step
-	}
-	if m.Shift {
-		step = large
-	}
-	back, on := "left", "right"
-	if r.orientation == primitive.Vertical {
-		back, on = "up", "down"
-	} else if r.cx.Env().RTL() {
-		back, on = on, back
-	}
-	var d core.Points
-	switch ev.Key {
-	case back:
-		d = -step
-	case on:
-		d = step
-	case "pageup":
-		d = large
-	case "pagedown":
-		d = -large
-	default:
-		return 0, false
-	}
-	return float64(d) / avail * 100, true
 }
 
 // Controller is the API of a group for code outside it. Its calls go
