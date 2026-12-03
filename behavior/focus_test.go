@@ -629,3 +629,32 @@ func TestAnnouncePoliteAndAssertive(t *testing.T) {
 		t.Fatalf("assertive then polite = %v", got)
 	}
 }
+
+func TestGridFocusLeavesOutCellsThatAreNotLive(t *testing.T) {
+	var stale *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		stale = core.NewSignal(cx, false)
+		grid := behavior.NewGridFocus(cx, behavior.GridOptions{})
+		cell := func(id string, row int, live func() bool) core.Node {
+			return grid.Bind(cx, core.View{Role: core.RoleCell, TestID: id, Focusable: func() bool { return true },
+				Children: []core.Node{core.Text{Content: id}}}, behavior.GridCell{Row: row, Live: live})
+		}
+		// A row a list left mounted binds row 1 too until it is gone.
+		return core.View{Role: core.RoleGrid, Children: []core.Node{
+			cell("a", 0, nil),
+			cell("old", 1, func() bool { return !stale.Get() }),
+			cell("b", 1, func() bool { return stale.Get() }),
+			cell("c", 2, nil),
+			grid.Keys(),
+		}}
+	}, desktopEnv)
+	app.Post(func() { stale.Set(true) })
+	app.Settle()
+	app.Focus("id:a")
+	app.Key("down")
+	contract.CheckFocus(t, app, "id:b")
+	app.Key("down")
+	contract.CheckFocus(t, app, "id:c")
+	app.Key("up")
+	contract.CheckFocus(t, app, "id:b")
+}
