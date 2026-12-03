@@ -297,6 +297,47 @@ func PhotoCropper(cx *core.Scope, photo image.Image, saved *[]byte) core.Node {
 }
 ```
 
+## Waterfall
+
+`waterfall.Root[K]` draws requests or a trace's spans on a shared time axis as a tree grid. `Items` (tracked) are `waterfall.Item{Key, Label, Start, Duration, Disabled, Children}` in the axis's unit (milliseconds for the default `Format`); `Row` builds each visible row from `RowData` (`Item`, `Index`, `Count()`, `Level`, `Position` / `Size`, `Branch`, `Expanded()`, `Selected()`) as a `Row` holding a `RowHeader` (with an `Indicator` that a press expands) and `Cell`s (`Columns` in all, 2 by default) — without `Row` it shows the label and a `Bar`. The rows are virtualized in `List` (size it). Put a `HeaderRow` of `ColumnHeader`s in `View.Children`; the timeline's header holds the `Axis`, which renders a `Tick` per round time (`Count`, `Tick` factory with `TickData{Value, Label}`) and pans and zooms the `Range` with the wheel (Control/Command to zoom), a pinch and a drag. `Mark{At}` is a line at a time of yours. State: the selection (`Value` / `DefaultValue` / `OnValueChange` / `OnValueCommit`, `Multiple`, `ReadOnly`), the expanded rows (`Expanded` / `DefaultExpanded` / `OnExpandedChange`) and the `Range` (`Range` / `DefaultRange` / `OnRangeChange` / `OnRangeCommit`; the zero Range shows the items' extent, `MinSpan` limits zooming in). Keys: one Tab stop; Up/Down, Page Up/Down, Mod+Home/End between rows; on a row Right expands or enters its first cell and Left collapses or goes to the parent, Home/End go to the first and last row; on a cell Right/Left move between cells and Home/End to the row's edges; typing jumps by label; Enter, Space or a press selects. `Format(v, locale)` (default `waterfall.FormatMilliseconds`) and `Locale` write times; `GetBarLabel(item, start, duration)` is what screen readers hear on a `Bar` ("Start 120 ms, duration 30 ms"). States: `[&[data-level=2]]:`, `[&[data-branch]]:`, `data-expanded:`, `data-selected:`, `data-disabled:`, `[&[data-outside]]:` (a bar or mark outside the Range); variables `waterfall-level` (in a row), `waterfall-start` / `waterfall-size` (in a `Bar`), `waterfall-tick`, `waterfall-mark`, all percentages of the Range but the level. The `Controller` expands and collapses (`Expand`, `Collapse`, `ExpandAll`, `CollapseAll`, `Reveal`), reads `RowCount` / `RowIndex`, and moves the Range (`SetRange`, `Zoom`, `ZoomBy(factor, at)`, `PanBy`, `Fit`); agents have the same as actions. Check it with `contract.PatternTreeGrid`:
+
+```go
+// Requests shows a trace's spans on a shared time axis: a name column and
+// a timeline whose bars sit where their start and duration put them.
+func Requests(spans []waterfall.Item[string], ctl *waterfall.Controller[string]) core.Node {
+	bar := core.Func(func(cx *core.Scope) core.Node {
+		start, size := primitive.Var(cx, "waterfall-start"), primitive.Var(cx, "waterfall-size")
+		return core.View{Class: "absolute inset-y-1 rounded bg-blue-500", StyleFunc: func() core.Style {
+			return core.Style{Left: core.Pct(float32(start())), Width: core.Pct(float32(size()))}
+		}}
+	})
+	return waterfall.Root[string]{
+		Controller: ctl,
+		Items:      func() []waterfall.Item[string] { return spans },
+		List:       core.List{Style: core.Style{Height: core.Pt(240)}},
+		View: core.View{Label: "Trace", Children: []core.Node{
+			waterfall.HeaderRow{View: core.View{Children: []core.Node{
+				waterfall.ColumnHeader{View: core.View{Class: "w-40", Children: text("Span")}},
+				waterfall.ColumnHeader{View: core.View{Class: "w-96", Children: []core.Node{
+					waterfall.Axis{View: core.View{Class: "relative h-5 overflow-hidden"}},
+				}}},
+			}}},
+		}},
+		Row: func(row waterfall.RowData[string]) core.Node {
+			return waterfall.Row{View: core.View{TestID: row.Item.Key, Class: "data-selected:bg-blue-50", Children: []core.Node{
+				waterfall.RowHeader{View: core.View{Class: "w-40 flex-row gap-1", Children: []core.Node{
+					waterfall.Indicator{View: core.View{Class: "w-3 [&[data-branch]]:after:content-['▸'] data-expanded:rotate-90"}},
+					core.Text{Content: row.Item.Label},
+				}}},
+				waterfall.Cell{View: core.View{Class: "relative w-96 h-6 overflow-hidden", Children: []core.Node{
+					waterfall.Bar{View: core.View{Class: "absolute inset-0 data-outside:hidden", Children: []core.Node{bar}}},
+				}}},
+			}}}
+		},
+	}
+}
+```
+
 ## Forms
 
 `form.Root` submits the controls inside it: `form.Submit`, Enter in a single-line input, `Controller.Submit()` or the agent action `submit` validates every control first. Constraints live on the `field.Root`; `Validate` sees every value, and `Errors` adds a server's messages by name. `Values` hold the controls' own Go types, one entry per value, without disabled controls. `field.FieldSet` disables or names a group of fields:
