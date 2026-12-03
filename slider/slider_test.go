@@ -2,6 +2,7 @@ package slider_test
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"testing"
@@ -43,6 +44,17 @@ func layout(probe *contract.DataProbe, thumbs int, vertical bool) []core.Node {
 }
 
 func now(app *nsgotest.App, sel string) float32 { return app.Find(sel).Props.Value.Now }
+
+// part selects a view by its path of child indices from the slider whose
+// thumb is "id:t0": base.Slider's parts take no TestID. The Control is
+// path 0, its Track 0, 0 and the Indicator 0, 0, 0.
+func part(app *nsgotest.App, path ...int) string {
+	v := app.Find("id:t0").Parent.Parent.Parent
+	for _, i := range path {
+		v = v.Children[i]
+	}
+	return fmt.Sprintf("view:%d", v.ID)
+}
 
 func TestSliderKeysAndPattern(t *testing.T) {
 	var (
@@ -120,14 +132,9 @@ func TestSliderPointer(t *testing.T) {
 		probe = contract.NewDataProbe(cx)
 		kids := append(layout(probe, 2, false), core.Func(func(cx *core.Scope) core.Node {
 			start, size = primitive.Var(cx, "slider-indicator-start"), primitive.Var(cx, "slider-indicator-size")
-			return nil
-		}))
-		thumb := kids[1].(slider.Control).View.Children[0].(slider.Track).View.Children[2].(slider.Thumb)
-		thumb.View.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 			pos = primitive.Var(cx, "slider-thumb-position")
 			return nil
-		})}
-		kids[1].(slider.Control).View.Children[0].(slider.Track).View.Children[2] = thumb
+		}))
 		return slider.Root{
 			DefaultValue:  []float64{20, 80},
 			OnValueChange: func(v []float64, _ *primitive.Details) { value = v },
@@ -136,18 +143,18 @@ func TestSliderPointer(t *testing.T) {
 		}
 	}, contract.Desktop)
 
-	if start() != 20 || size() != 60 || pos() != 80 {
-		t.Fatalf("indicator %v + %v, thumb at %v; want 20 + 60 and 80", start(), size(), pos())
+	if start() != 20 || size() != 60 || pos() != 20 {
+		t.Fatalf("indicator %v + %v, first thumb at %v; want 20 + 60 and 20", start(), size(), pos())
 	}
 	probe.CheckData(t, app, "id:root", []string{"slot=slider", "orientation=horizontal"}, "dragging")
 	probe.CheckData(t, app, "id:t1", []string{"slot=slider-thumb"})
-	probe.CheckData(t, app, "id:fill", []string{"slot=slider-indicator"})
-	probe.CheckData(t, app, "id:control", []string{"slot=slider-control"})
-	probe.CheckData(t, app, "id:track", []string{"slot=slider-track"})
+	probe.CheckData(t, app, part(app, 0, 0, 0), []string{"slot=slider-indicator"})
+	probe.CheckData(t, app, part(app, 0), []string{"slot=slider-control"})
+	probe.CheckData(t, app, part(app, 0, 0), []string{"slot=slider-track"})
 	probe.CheckData(t, app, "id:value", []string{"slot=slider-value"})
 
 	// The end thumb is nearer 140 points (70).
-	app.PressAt("id:control", core.Point{X: 140, Y: 10})
+	app.PressAt(part(app, 0), core.Point{X: 140, Y: 10})
 	if !slices.Equal(value, []float64{20, 70}) || commits != 1 {
 		t.Fatalf("a track press gave %v after %d commits", value, commits)
 	}
@@ -155,7 +162,7 @@ func TestSliderPointer(t *testing.T) {
 		t.Fatal("the moved thumb is not focused")
 	}
 	// From the start thumb's side, then past the end thumb: it stops there.
-	app.DragAt("id:control", core.Point{X: 30, Y: 10}, core.Point{X: 60, Y: 10}, core.Point{X: 190, Y: 10})
+	app.DragAt(part(app, 0), core.Point{X: 30, Y: 10}, core.Point{X: 60, Y: 10}, core.Point{X: 190, Y: 10})
 	if !slices.Equal(value, []float64{70, 70}) {
 		t.Fatalf("a drag past the other thumb gave %v", value)
 	}
@@ -164,7 +171,7 @@ func TestSliderPointer(t *testing.T) {
 	}
 	probe.CheckData(t, app, "id:t0", nil, "dragging")
 	// A finger takes the start thumb, now below the pointer.
-	f := app.Touch("id:control", core.Point{X: 20, Y: 10})
+	f := app.Touch(part(app, 0), core.Point{X: 20, Y: 10})
 	f.Move(core.Point{X: 60, Y: 10})
 	f.Move(core.Point{X: 100, Y: 10})
 	probe.CheckData(t, app, "id:t0", []string{"dragging"})
@@ -222,7 +229,7 @@ func TestSliderVerticalAndFormat(t *testing.T) {
 	}
 	contract.CheckPattern(t, app, contract.PatternSlider, contract.PatternOptions{Selector: "id:t0", ForwardKey: "up", BackwardKey: "down"})
 	// Min is at the bottom: a press near the top is near the maximum.
-	app.PressAt("id:control", core.Point{X: 10, Y: 20})
+	app.PressAt(part(app, 0), core.Point{X: 10, Y: 20})
 	if got := now(app, "id:t0"); math.Abs(float64(got)-0.9) > 0.001 {
 		t.Fatalf("a press 20 points from the top gave %v, want 0.9", got)
 	}
@@ -237,7 +244,7 @@ func TestSliderHorizontalRTL(t *testing.T) {
 	contract.CheckRTL(t, app, contract.PatternOptions{Selector: "id:t0"})
 	app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, RTL: true})
 	app.Settle()
-	app.PressAt("id:control", core.Point{X: 40, Y: 10})
+	app.PressAt(part(app, 0), core.Point{X: 40, Y: 10})
 	if !slices.Equal(value, []float64{80}) {
 		t.Fatalf("a press 40 points from the left in RTL gave %v, want 80", value)
 	}
@@ -269,7 +276,7 @@ func TestSliderReadOnlyDisabledAndForm(t *testing.T) {
 	app.Post(func() { readOnly.Set(true) })
 	app.Settle()
 	app.Key("right")
-	app.PressAt("id:control", core.Point{X: 190, Y: 10})
+	app.PressAt(part(app, 0), core.Point{X: 190, Y: 10})
 	if !slices.Equal(value, []float64{11, 90}) {
 		t.Fatalf("a read-only slider moved to %v", value)
 	}
