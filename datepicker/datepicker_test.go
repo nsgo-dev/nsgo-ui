@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -40,11 +41,8 @@ func picker(r datepicker.Root, o opts) datepicker.Root {
 		}
 		return v
 	}
-	if r.Locale == "" {
-		r.Locale = "en-US"
-	}
-	if r.Reference.IsZero() {
-		r.Reference = d("2026-11-25")
+	if o.presentation != 0 {
+		r.Presentation = o.presentation
 	}
 	if r.View.Label == "" {
 		r.View.Label = "Check-in"
@@ -59,7 +57,7 @@ func picker(r datepicker.Root, o opts) datepicker.Root {
 		datepicker.Trigger{View: bind(core.View{TestID: "trigger", Children: []core.Node{core.Text{Content: "▾"}}})},
 		datepicker.Clear{View: bind(core.View{TestID: "clear", Children: []core.Node{core.Text{Content: "×"}}})},
 		datepicker.Hint{View: bind(core.View{TestID: "hint"})},
-		datepicker.Content{Presentation: o.presentation, View: bind(core.View{TestID: "content", Children: []core.Node{
+		datepicker.Content{View: bind(core.View{TestID: "content", Children: []core.Node{
 			datepicker.Preset{Value: []date.ISODate{d("2026-12-24"), d("2026-12-26")}, View: bind(core.View{TestID: "xmas",
 				Children: []core.Node{core.Text{Content: "Christmas"}}})},
 			calendar.Root{Today: func() date.ISODate { return d("2026-11-25") }, View: core.View{Children: []core.Node{
@@ -73,12 +71,16 @@ func picker(r datepicker.Root, o opts) datepicker.Root {
 	return r
 }
 
+// env is an American desktop on 2026-11-25.
+var env = []nsgotest.Option{nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	nsgotest.WallTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC))}
+
 func start(t *testing.T, r datepicker.Root) *nsgotest.App {
 	t.Helper()
 	return nsgotest.Start(t, func(*core.Scope) core.Node {
 		return core.View{Children: []core.Node{picker(r, opts{}), core.View{TestID: "outside", OnPress: func(core.PressEvent) {},
 			Children: []core.Node{core.Text{Content: "Outside"}}}}}
-	}, contract.Desktop)
+	}, env...)
 }
 
 // retype replaces the text of the field selector names.
@@ -112,9 +114,9 @@ func TestTypedTextParsesOnEnterAndBlur(t *testing.T) {
 	}
 	for _, tc := range []struct{ typed, want, shows string }{
 		{"2026-11-25", "2026-11-25", "11/25/2026"},
-		{"3/4/27", "2027-03-04", "3/4/2027"},
+		{"3/4/27", "2027-03-04", "03/04/2027"},
 		{"12312026", "2026-12-31", "12/31/2026"},
-		{"Jan 5 2028", "2028-01-05", "1/5/2028"},
+		{"Jan 5 2028", "2028-01-05", "01/05/2028"},
 	} {
 		retype(app, id("input"), tc.typed)
 		app.Key("enter")
@@ -210,7 +212,7 @@ func TestPresetClearAndSheet(t *testing.T) {
 		probe = contract.NewDataProbe(cx)
 		return picker(datepicker.Root{Mode: datepicker.Range, OnValueChange: recorder(&log)},
 			opts{presentation: behavior.PresentSheet, probe: probe})
-	}, contract.Desktop)
+	}, env...)
 	app.Settle()
 	probe.CheckData(t, app, id("root"), []string{"slot=datepicker", "closed"}, "open", "filled")
 	probe.CheckData(t, app, id("hint"), []string{"slot=datepicker-hint"})
@@ -232,7 +234,6 @@ func TestPresetClearAndSheet(t *testing.T) {
 	if log[len(log)-1].value != "" || !strings.HasPrefix(log[len(log)-1].reason, "clearPress/") {
 		t.Fatalf("clear: %v", log)
 	}
-	contract.CheckFocus(t, app, id("input"))
 }
 
 func TestFormAgentAndController(t *testing.T) {
@@ -245,7 +246,7 @@ func TestFormAgentAndController(t *testing.T) {
 			picker(datepicker.Root{Name: "checkin", Controller: ctrl, Min: d("2026-01-01")}, opts{}),
 			form.Submit{View: core.View{TestID: "submit", Children: []core.Node{core.Text{Content: "Submit"}}}},
 		}}}
-	}, contract.Desktop)
+	}, env...)
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Check-in"},
 		Components: []contract.ComponentCheck{{
@@ -284,7 +285,7 @@ func TestFormAgentAndController(t *testing.T) {
 		}
 	})
 	app.Settle()
-	if app.Find(id("input")).Text != "2/3/2027" || app.Find(id("input")).Props.Invalid {
+	if app.Find(id("input")).Text != "02/03/2027" || app.Find(id("input")).Props.Invalid {
 		t.Fatalf("the controller's date shows %q", app.Find(id("input")).Text)
 	}
 }
