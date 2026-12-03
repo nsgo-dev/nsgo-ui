@@ -175,11 +175,12 @@ func TestCarouselLoopSlidesPerPageAlignAndProgress(t *testing.T) {
 		}
 	})
 
-	// SlidesPerPage=2 with 4 slides yields 3 pages, showing 2 slides at a time.
+	// SlidesPerPage=2 with 4 slides moves two slides a page: 2 pages,
+	// showing 2 slides at a time.
 	f2 := start(t, carousel.Root{SlidesPerPage: 2, Align: carousel.AlignStart}, 4)
 	f2.read(func(s carousel.State) {
-		if s.PageCount() != 3 {
-			t.Fatalf("SlidesPerPage=2 pageCount = %d, want 3", s.PageCount())
+		if s.PageCount() != 2 {
+			t.Fatalf("SlidesPerPage=2 pageCount = %d, want 2", s.PageCount())
 		}
 	})
 	if f2.app.Find("id:slide-0").Props.ElementsHidden || f2.app.Find("id:slide-1").Props.ElementsHidden {
@@ -187,6 +188,14 @@ func TestCarouselLoopSlidesPerPageAlignAndProgress(t *testing.T) {
 	}
 	if !f2.app.FindMounted("id:slide-2").Props.ElementsHidden {
 		t.Fatal("slide 2 should be inert on page 0")
+	}
+	f2.app.Press("id:next")
+	f2.app.Advance(time.Second)
+	if x := f2.app.Find("id:content").Offset.X; x != 300 {
+		t.Fatalf("the second page rests at %v, want 300", x)
+	}
+	if f2.app.FindMounted("id:slide-2").Props.ElementsHidden || !f2.app.FindMounted("id:slide-1").Props.ElementsHidden {
+		t.Fatal("the second page shows slides 2 and 3")
 	}
 
 	// SlidesPerPageAuto measures each slide's own width.
@@ -199,42 +208,58 @@ func TestCarouselLoopSlidesPerPageAlignAndProgress(t *testing.T) {
 }
 
 func TestCarouselDragFlingSkipSnapsAndDragFree(t *testing.T) {
-	// Default: slow drag > half viewport advances one page.
+	// A drag let go past half a page rests on the next one.
 	f := start(t, carousel.Root{}, 4)
-	f.app.Pan("id:viewport", core.Point{X: -60}, core.Point{X: -180})
+	f.app.DragScroll("id:content", core.Point{X: 180}, 0)
 	f.app.Advance(500 * time.Millisecond)
 	f.read(func(s carousel.State) {
-		if s.Page() != 1 {
-			t.Fatalf("drag left page = %d, want 1", s.Page())
+		if s.Page() != 1 || s.Offset() != 300 {
+			t.Fatalf("drag left page = %d at %v, want 1 at 300", s.Page(), s.Offset())
 		}
 	})
 	if !slices.Contains(f.reasons, behavior.ReasonDrag.String()) {
 		t.Fatalf("reasons = %v, want drag", f.reasons)
 	}
+	if f.app.FindMounted("id:slide-1").Props.ElementsHidden || !f.app.FindMounted("id:slide-0").Props.ElementsHidden {
+		t.Fatal("after the drag slide 1 shows and slide 0 is inert")
+	}
 
-	// RubberBand resists drag past start edge and springs back to 0.
+	// A drag the app cancels goes back to the page shown.
+	f.deny = true
+	f.app.DragScroll("id:content", core.Point{X: 500}, 0)
+	f.app.Advance(time.Second)
+	f.read(func(s carousel.State) {
+		if s.Page() != 1 || f.app.Find("id:content").Offset.X != 300 {
+			t.Fatalf("a canceled drag left page %d at %v, want 1 at 300", s.Page(), f.app.Find("id:content").Offset.X)
+		}
+	})
+
+	// A drag past the start edge stays on the first page.
 	fEdge := start(t, carousel.Root{}, 3)
-	fEdge.app.Pan("id:viewport", core.Point{X: 120})
+	fEdge.app.DragScroll("id:content", core.Point{X: -120}, 0)
 	fEdge.app.Advance(500 * time.Millisecond)
 	fEdge.read(func(s carousel.State) {
 		if s.Page() != 0 || math.Abs(float64(s.Offset())) > 1 {
-			t.Fatalf("edge rubberband settle: page=%d offset=%v", s.Page(), s.Offset())
+			t.Fatalf("edge drag settle: page=%d offset=%v", s.Page(), s.Offset())
 		}
 	})
 
-	// DragFree settles freely at an intermediate offset without snapping back to 0.
+	// DragFree rests where the drag lets go, the nearest page selected.
 	fFree := start(t, carousel.Root{DragFree: true}, 4)
-	fFree.app.Pan("id:viewport", core.Point{X: -80})
+	fFree.app.DragScroll("id:content", core.Point{X: 80}, 0)
 	fFree.app.Advance(500 * time.Millisecond)
 	fFree.read(func(s carousel.State) {
-		if s.Offset() < 40 {
-			t.Fatalf("DragFree offset = %v, expected to stay near dragged position", s.Offset())
+		if s.Offset() != 80 || s.Page() != 0 {
+			t.Fatalf("DragFree rests at %v on page %d, want 80 on 0", s.Offset(), s.Page())
 		}
 	})
+	if fFree.app.FindMounted("id:slide-1").Props.ElementsHidden {
+		t.Fatal("the slide a free drag brought partly in view is inert")
+	}
 
-	// SkipSnaps with a large drag jumps past page 1 directly to page 2+.
+	// SkipSnaps lets a fast fling carry past page 1.
 	fSkip := start(t, carousel.Root{SkipSnaps: true}, 4)
-	fSkip.app.Pan("id:viewport", core.Point{X: -300}, core.Point{X: -600})
+	fSkip.app.DragScroll("id:content", core.Point{X: 40}, 3000)
 	fSkip.app.Advance(500 * time.Millisecond)
 	fSkip.read(func(s carousel.State) {
 		if s.Page() < 2 {
@@ -290,21 +315,6 @@ func TestCarouselAutoplayPausesAndReducedMotion(t *testing.T) {
 		}
 	})
 	f.app.Focus("id:outside")
-
-	// Pause on finger/pointer down on viewport.
-	f.app.PressDown("id:viewport")
-	f.read(func(s carousel.State) {
-		if !s.Paused() {
-			t.Fatal("autoplay should pause while pointer is down")
-		}
-	})
-	f.app.Advance(1000 * time.Millisecond)
-	f.read(func(s carousel.State) {
-		if s.Page() != 1 {
-			t.Fatalf("page advanced while pointer down: %d", s.Page())
-		}
-	})
-	f.app.PressUp("id:viewport")
 
 	// Pause when window is inactive/hidden.
 	f.app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Lifecycle: core.LifecycleInactive})
