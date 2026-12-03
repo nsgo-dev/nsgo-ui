@@ -57,11 +57,6 @@ type GridCell struct {
 	Current  func() bool
 	Disabled func() bool
 	Activate func()
-	// Live, when set, reports whether the cell still shows the cell at Row
-	// and Col: a virtualized list keeps a row it no longer shows mounted,
-	// waiting to show another, and the grid leaves its cells out until it
-	// is gone.
-	Live func() bool
 }
 
 type gridEntry struct {
@@ -70,13 +65,15 @@ type gridEntry struct {
 	current  func() bool
 	disabled func() bool
 	activate func()
-	live     func() bool
-	stop     *core.Signal[bool]
+	// cx is the scope binding the cell: a core.List's spare cell keeps it
+	// while it shows no row.
+	cx   *core.Scope
+	stop *core.Signal[bool]
 }
 
-// isLive reports whether e is a cell of the grid, not a row's left in a
-// list's spare cell.
-func (e *gridEntry) isLive() bool { return e.live == nil || e.live() }
+// isLive reports whether e is a cell of the grid, not one of a row a
+// core.List keeps in a spare cell (core.Scope.Spare). Tracked.
+func (e *gridEntry) isLive() bool { return !e.cx.Spare() }
 
 // GridFocus maintains a single keyboard Tab stop across a 2D grid of cells,
 // supporting arrow keys (with RTL horizontal mirroring), Home/End per row,
@@ -201,6 +198,8 @@ func (g *GridFocus) Active() (GridPosition, bool) {
 
 // Bind enrolls v as a grid cell at (cell.Row, cell.Col) for cx's lifetime.
 // A press on the cell focuses it and reports OnMove for ReasonItemPress.
+// A cell whose row a core.List keeps in a spare cell is left out until it
+// shows a row again.
 func (g *GridFocus) Bind(cx *core.Scope, v core.View, cell GridCell) core.View {
 	if v.Ref == nil {
 		v.Ref = new(core.Ref)
@@ -222,7 +221,7 @@ func (g *GridFocus) Bind(cx *core.Scope, v core.View, cell GridCell) core.View {
 		current:  current,
 		disabled: disabled,
 		activate: cell.Activate,
-		live:     cell.Live,
+		cx:       cx,
 		stop:     core.NewSignal(cx, false),
 	}
 	g.cells = append(g.cells, entry)

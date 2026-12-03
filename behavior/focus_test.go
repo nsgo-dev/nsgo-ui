@@ -630,31 +630,33 @@ func TestAnnouncePoliteAndAssertive(t *testing.T) {
 	}
 }
 
-func TestGridFocusLeavesOutCellsThatAreNotLive(t *testing.T) {
-	var stale *core.Signal[bool]
+func TestGridFocusLeavesOutCellsOfSpareRows(t *testing.T) {
+	var count *core.Signal[int]
+	var grid *behavior.GridFocus
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		stale = core.NewSignal(cx, false)
-		grid := behavior.NewGridFocus(cx, behavior.GridOptions{})
-		cell := func(id string, row int, live func() bool) core.Node {
-			return grid.Bind(cx, core.View{Role: core.RoleCell, TestID: id, Focusable: func() bool { return true },
-				Children: []core.Node{core.Text{Content: id}}}, behavior.GridCell{Row: row, Live: live})
-		}
-		// A row a list left mounted binds row 1 too until it is gone.
+		count = core.NewSignal(cx, 3)
+		grid = behavior.NewGridFocus(cx, behavior.GridOptions{})
+		// The list keeps the row it drops in a spare cell, its cell still
+		// bound to the grid.
 		return core.View{Role: core.RoleGrid, Children: []core.Node{
-			cell("a", 0, nil),
-			cell("old", 1, func() bool { return !stale.Get() }),
-			cell("b", 1, func() bool { return stale.Get() }),
-			cell("c", 2, nil),
+			core.List{Count: count.Get, Key: func(i int) any { return i }, Style: core.Style{Height: core.Pt(300)},
+				Row: func(cx *core.Scope, row core.ListRow) core.Node {
+					i := core.Untracked(cx, row.Index)
+					id := "r" + itoa(i)
+					return grid.Bind(cx, core.View{Role: core.RoleCell, TestID: id, Focusable: func() bool { return true },
+						Style: core.Style{Height: core.Pt(30)}, Children: []core.Node{core.Text{Content: id}}}, behavior.GridCell{Row: i})
+				}},
 			grid.Keys(),
 		}}
 	}, desktopEnv)
-	app.Post(func() { stale.Set(true) })
+	app.Focus("id:r0")
+	app.Post(func() { count.Set(2) })
 	app.Settle()
-	app.Focus("id:a")
 	app.Key("down")
-	contract.CheckFocus(t, app, "id:b")
-	app.Key("down")
-	contract.CheckFocus(t, app, "id:c")
-	app.Key("up")
-	contract.CheckFocus(t, app, "id:b")
+	contract.CheckFocus(t, app, "id:r1")
+	app.Key("mod+end")
+	contract.CheckFocus(t, app, "id:r1")
+	if p, _ := grid.Active(); p.Row != 1 {
+		t.Fatalf("the grid moved to the spare row %d", p.Row)
+	}
 }
