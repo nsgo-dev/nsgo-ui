@@ -22,8 +22,8 @@
 // the panels without one sharing what is left. OnLayoutChange can cancel
 // each change and OnLayoutCommit reports the layout once an interaction
 // ends: a drag as it lets go, every key at once. A panel's MinSize,
-// MaxSize and DefaultSize are in Percent or in Points of the group, its
-// CollapsedSize in Points.
+// MaxSize, DefaultSize and CollapsedSize are in Percent or in Points of
+// the group.
 //
 // A Handle is base's band, an adjustable control (core.RoleAdjustable, as
 // NSGo has no separator role) with a line in its middle that the Handle's
@@ -572,7 +572,8 @@ func (r *rootCtx) resizing(ch base.ResizeChange) bool {
 		return true
 	}
 	// Shares of what the panels take together: base's Percents are of
-	// the group's length less its handles, its padding left in.
+	// the group's content box less its handles, the gaps between its
+	// children left in.
 	next := make([]float64, len(lims))
 	for i, size := range ch.Sizes {
 		next[i] = float64(size / total * 100)
@@ -676,6 +677,13 @@ func (g Root) Render(cx *core.Scope) core.Node {
 	v = r.comp.Root(v)
 	onLayout := v.OnLayout
 	v.OnLayout = func(b core.Bounds) {
+		// The panels share what is inside the group's padding and border,
+		// as base measures it.
+		cx.Untrack(func() {
+			if box, ok := v.Ref.ContentBox(); ok {
+				b = box
+			}
+		})
 		r.groupSize.Set(r.along(b))
 		if onLayout != nil {
 			onLayout(b)
@@ -832,9 +840,8 @@ type Panel struct {
 	// MinSize and MaxSize bound the panel's size; 0 and 100 percent when
 	// unset.
 	MinSize, MaxSize Size
-	// Collapsible lets the panel collapse to CollapsedSize below its
-	// MinSize: Points, or 0 when unset. base lays a collapsed panel out in
-	// points only, so a CollapsedSize in Percent collapses it to 0.
+	// Collapsible lets the panel collapse to CollapsedSize (0 when unset)
+	// below its MinSize.
 	Collapsible   bool
 	CollapsedSize Size
 	// OnCollapsedChange runs after the panel collapsed or expanded.
@@ -902,8 +909,12 @@ func (p Panel) Render(cx *core.Scope) core.Node {
 	}
 	bp.MinSize, bp.MinPercent = p.MinSize.lower()
 	bp.MaxSize, bp.MaxPercent = p.MaxSize.upper()
-	if p.CollapsedSize.IsSet() && p.CollapsedSize.Unit == UnitPoints {
-		bp.CollapsedSize = core.Points(max(p.CollapsedSize.Value, 0))
+	if s := p.CollapsedSize; s.IsSet() && s.Value > 0 {
+		if s.Unit == UnitPoints {
+			bp.CollapsedSize = core.Points(s.Value)
+		} else {
+			bp.CollapsedPercent = float32(min(s.Value, 100))
+		}
 	}
 	return primitive.Part{
 		Slot: primitive.Slot("resizable", "panel"),
@@ -942,11 +953,37 @@ func (hd Handle) Render(cx *core.Scope) core.Node {
 	if label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		label = "Resize"
 	}
+	h := func() int { return r.indexOf(e) }
+	disabled := func() bool { return r.disabled() || v.Disabled != nil && v.Disabled() }
+	hooks := primitive.Hooks(v)
+	own := hooks.OnKeyDown
+	// Runs before base's keys: the reason of the change base asks about.
+	hooks.OnKeyDown = func(ev core.KeyEvent) bool {
+		r.keyReason = behavior.ReasonStepKey
+		if ev.Key == "enter" {
+			r.keyReason = behavior.ReasonKeyboard
+		}
+		return own != nil && own(ev)
+	}
+	hooks.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("resizable", "handle")), primitive.MergeStates(func() core.PartStates {
+		data := []string{r.orientationData()}
+		if r.dragging.Get() == e {
+			data = append(data, primitive.DataDragging)
+		}
+		if disabled() {
+			data = append(data, primitive.DataDisabled)
+		}
+		return core.PartStates{Data: data}
+	}, hooks.PartStates))
 	node := base.ResizableHandle{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		Ref: v.Ref, Hooks: hooks,
 		TakesRoom: hd.TakesRoom, Thickness: hd.Thickness,
 		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
 		Label: label, Children: v.Children, TestID: v.TestID,
+		Disabled: disabled,
+		OnDoublePress: func() {
+			r.toggle(core.Untracked(cx, h), behavior.ReasonTriggerPress)
+		},
 	}.Render(cx)
 	show, ok := node.(core.Show)
 	if !ok || show.Then == nil {
@@ -961,27 +998,26 @@ func (hd Handle) Render(cx *core.Scope) core.Node {
 		if !ok {
 			return band
 		}
-		return r.handle(cx, e, hd, band)
+		return r.handle(cx, e, hd, band, h)
 	}
 	return show
 }
 
-// handle returns band, the view base made for the Handle hd of entry e,
-// with its value in percent, its double press, its disabled state, its
-// reasons and its data states.
-func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) core.View {
+// handle returns band, the view base made for the Handle hd of entry e
+// before panel h, with what base takes no field for: following a drag for
+// its data state and a single commit, collapsing a panel with a further
+// step at its minimum, its value's range and text, the View's label
+// function, hint and description.
+func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View, h func() int) core.View {
 	v := hd.View
-	h := func() int { return r.indexOf(e) }
-	disabled := func() bool { return r.disabled() || v.Disabled != nil && v.Disabled() }
 	if v.LabelFunc != nil || len(v.LabelledBy) > 0 {
 		band.Label, band.LabelFunc, band.LabelledBy = "", v.LabelFunc, v.LabelledBy
 	}
 	band.Hint, band.HintFunc = v.Hint, v.HintFunc
 	band.AccessibilityDescription, band.AccessibilityDescriptionFunc = v.AccessibilityDescription, v.AccessibilityDescriptionFunc
-	band.Disabled = disabled
-	if band.Focusable != nil {
-		band.Focusable = func() bool { return !disabled() }
-	}
+	// base's HandleValuePercent ranges over the panel's own limits; the
+	// pattern wants the sizes the layout lets it reach, the other panels'
+	// limits included.
 	band.AccessibilityValue = func() core.AccessibilityValue {
 		i, lay := h(), r.layout()
 		if i < 0 || i >= len(lay)-1 {
@@ -999,7 +1035,7 @@ func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) co
 		band.OnPan = func(ev core.PanEvent) {
 			switch ev.Phase {
 			case core.GestureBegan:
-				if !core.Untracked(cx, disabled) {
+				if !core.Untracked(cx, band.Disabled) {
 					r.dragging.Set(e)
 					r.state.Begin()
 				}
@@ -1015,36 +1051,17 @@ func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) co
 			}
 		}
 	}
-	press := band.OnPress
-	band.OnPress = func(ev core.PressEvent) {
-		if press != nil {
-			press(ev)
-		}
-		if ev.Clicks >= 2 && !core.Untracked(cx, disabled) {
-			r.toggle(core.Untracked(cx, h), behavior.ReasonTriggerPress)
-		}
-	}
 	if key := band.OnKeyDown; key != nil {
 		band.OnKeyDown = func(ev core.KeyEvent) bool {
-			if core.Untracked(cx, disabled) {
-				return false
-			}
-			i := core.Untracked(cx, h)
-			if ev.Key == "enter" && ev.Modifiers == (core.Modifiers{}) {
-				// The size a panel had as it collapsed is nsgo-ui's, which
-				// base does not see once the layout collapsed it.
-				return r.toggle(i, behavior.ReasonKeyboard) || r.collapsibleBeside(i)
-			}
-			r.keyReason = behavior.ReasonStepKey
-			defer func() { r.keyReason = 0 }()
 			r.asked = false
+			defer func() { r.keyReason = 0 }()
 			if !key(ev) {
 				return false
 			}
 			if d, ok := r.stepOf(ev); ok && !r.asked {
 				// base stops a step at a panel's minimum; the next one
 				// collapses it, as before.
-				r.moveHandle(i, d, modeStep, behavior.ReasonStepKey)
+				r.moveHandle(core.Untracked(cx, h), d, modeStep, behavior.ReasonStepKey)
 			}
 			return true
 		}
@@ -1058,16 +1075,6 @@ func (r *rootCtx) handle(cx *core.Scope, e *entry, hd Handle, band core.View) co
 			}
 		}
 	}
-	band.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("resizable", "handle")), primitive.MergeStates(func() core.PartStates {
-		data := []string{r.orientationData()}
-		if r.dragging.Get() == e {
-			data = append(data, primitive.DataDragging)
-		}
-		if disabled() {
-			data = append(data, primitive.DataDisabled)
-		}
-		return core.PartStates{Data: data}
-	}, band.PartStates))
 	return primitive.TrackInput(cx, band)
 }
 
