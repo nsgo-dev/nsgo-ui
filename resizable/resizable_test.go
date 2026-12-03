@@ -2,6 +2,7 @@ package resizable_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"testing"
@@ -30,9 +31,9 @@ type fixture struct {
 	shown   *core.Signal[bool]
 }
 
-// start mounts a 410-point group: a collapsible "files" panel (20% to
-// 50%, collapsing to 0), a 10-point handle, and a "code" panel of at
-// least 100 points (25%).
+// start mounts a 400-point group: a collapsible "files" panel (20% to
+// 50%, collapsing to 0), a handle, and a "code" panel of at least 100
+// points (25%).
 func start(t *testing.T, root resizable.Root, opts ...nsgotest.Option) *fixture {
 	f := &fixture{ctl: resizable.NewController()}
 	f.app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -44,11 +45,9 @@ func start(t *testing.T, root resizable.Root, opts ...nsgotest.Option) *fixture 
 			f.commits = append(f.commits, commit{l, d.Reason, d.Source})
 		}
 		long := root.Orientation == primitive.Vertical
-		size := core.Style{Width: core.Pt(410), Height: core.Pt(100)}
-		handle := core.Style{Width: core.Pt(10)}
+		size := core.Style{Width: core.Pt(400), Height: core.Pt(100)}
 		if long {
-			size = core.Style{Width: core.Pt(100), Height: core.Pt(410)}
-			handle = core.Style{Height: core.Pt(10)}
+			size = core.Style{Width: core.Pt(100), Height: core.Pt(400)}
 		}
 		v := root.View
 		v.TestID, v.Label, v.Style = "group", "Editor", size
@@ -56,7 +55,7 @@ func start(t *testing.T, root resizable.Root, opts ...nsgotest.Option) *fixture 
 			resizable.Panel{ID: "files", DefaultSize: resizable.Percent(30),
 				MinSize: resizable.Percent(20), MaxSize: resizable.Percent(50), Collapsible: true,
 				View: core.View{TestID: "files", Label: "Files"}},
-			resizable.Handle{View: core.View{TestID: "handle", Style: handle}},
+			resizable.Handle{View: core.View{TestID: "handle"}},
 			resizable.Panel{ID: "code", MinSize: resizable.Points(100), View: core.View{TestID: "code", Label: "Code"}},
 		}
 		root.View = v
@@ -130,7 +129,8 @@ func TestResizableVerticalPattern(t *testing.T) {
 }
 
 func TestResizableKeyboard(t *testing.T) {
-	f := start(t, resizable.Root{})
+	// A 20-point step is 5% of the 400-point group.
+	f := start(t, resizable.Root{Step: 20})
 	app := f.app
 	app.Focus("handle")
 	app.Key("right")
@@ -181,7 +181,7 @@ func TestResizablePointerDragAndEscape(t *testing.T) {
 	}
 
 	// Escape puts the layout back mid drag, committing nothing.
-	finger := app.Touch("handle", core.Point{X: 5, Y: 50})
+	finger := app.Touch("handle", core.Point{X: 1, Y: 50})
 	for _, x := range []core.Points{-10, -20, -30} {
 		finger.Move(core.Point{X: x, Y: 50}) // past the slop, reported a frame later
 	}
@@ -231,9 +231,10 @@ func TestResizableControlledLayout(t *testing.T) {
 				}
 				layout.Set(l)
 			},
-			View: core.View{Style: core.Style{Width: core.Pt(210), Height: core.Pt(50)}, Children: []core.Node{
+			// A 10-point step is 5% of the 200-point group.
+			View: core.View{Style: core.Style{Width: core.Pt(200), Height: core.Pt(50)}, Children: []core.Node{
 				resizable.Panel{View: core.View{TestID: "a"}},
-				resizable.Handle{View: core.View{TestID: "h", Style: core.Style{Width: core.Pt(10)}}},
+				resizable.Handle{View: core.View{TestID: "h"}},
 				resizable.Panel{View: core.View{TestID: "b"}},
 			}},
 		}
@@ -257,7 +258,7 @@ func TestResizableControlledLayout(t *testing.T) {
 }
 
 func TestResizableAutoSave(t *testing.T) {
-	f := start(t, resizable.Root{AutoSaveID: "editor"})
+	f := start(t, resizable.Root{AutoSaveID: "editor", Step: 20})
 	app := f.app
 	app.Focus("handle")
 	app.Key("right")
@@ -267,8 +268,49 @@ func TestResizableAutoSave(t *testing.T) {
 	app.Post(func() { f.shown.Set(true) })
 	app.Settle()
 	f.want(t, "mounting again", 35, 65)
-	if raw, ok := app.Storage().GetItem("nsgo-ui/resizable/editor"); !ok || raw == "" {
+	if raw, ok := app.Storage().GetItem("nsgo.resizable.editor"); !ok || raw != `{"sizes":[35,65],"collapsed":[false,false]}` {
 		t.Fatalf("stored %q %v", raw, ok)
+	}
+}
+
+// TestResizableAutoSaveMigratesTheEarlierLayout restores a layout an
+// earlier nsgo-ui saved under AutoSaveID, and keeps it as base does from
+// then on.
+func TestResizableAutoSaveMigratesTheEarlierLayout(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		layout    []float64
+		want      []float64
+		collapsed bool
+	}{
+		{"sized", []float64{42, 58}, []float64{42, 58}, false},
+		{"collapsed", []float64{0, 100}, []float64{0, 100}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// What the group kept before, through a primitive.Preference
+			// of the layout's JSON: a JSON string of it.
+			layout, _ := json.Marshal(map[string]any{"ids": []string{"files", "code"}, "layout": tc.layout})
+			saved, _ := json.Marshal(string(layout))
+			storage := map[string]string{"nsgo-ui/resizable/editor": string(saved)}
+			f := start(t, resizable.Root{AutoSaveID: "editor"}, nsgotest.Storage(storage))
+			f.want(t, "mounting over the earlier layout", tc.want...)
+			store := f.app.Storage()
+			if _, ok := store.GetItem("nsgo-ui/resizable/editor"); ok {
+				t.Error("the earlier layout is still kept after it was written again")
+			}
+			raw, ok := store.GetItem("nsgo.resizable.editor")
+			want := fmt.Sprintf(`{"sizes":[%v,%v],"collapsed":[%v,false]}`, tc.want[0], tc.want[1], tc.collapsed)
+			if !ok || raw != want {
+				t.Fatalf("stored %q %v, want %s", raw, ok, want)
+			}
+
+			// Mounted again, the group restores the layout it now keeps.
+			f.app.Post(func() { f.shown.Set(false) })
+			f.app.Settle()
+			f.app.Post(func() { f.shown.Set(true) })
+			f.app.Settle()
+			f.want(t, "mounting again", tc.want...)
+		})
 	}
 }
 
@@ -361,7 +403,7 @@ func TestResizableDisabled(t *testing.T) {
 }
 
 func TestResizableFirstChangeReportsTheLayoutBefore(t *testing.T) {
-	f := start(t, resizable.Root{AutoSaveID: "first"})
+	f := start(t, resizable.Root{AutoSaveID: "first", Step: 20})
 	log := contract.Changes(f.app, f.bridge)
 	f.app.Focus("handle")
 	f.app.Key("right")
