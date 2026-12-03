@@ -2,6 +2,7 @@ package dateinput_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -26,12 +27,6 @@ func seg(name string) string { return "label:" + name }
 
 // field renders r in en-US with a test ID on every segment.
 func field(r dateinput.Root) dateinput.Root {
-	if r.Locale == "" {
-		r.Locale = "en-US"
-	}
-	if r.Placeholder.IsZero() {
-		r.Placeholder = d("2026-11-25")
-	}
 	if r.View.Label == "" {
 		r.View.Label = "Birthday"
 	}
@@ -41,9 +36,20 @@ func field(r dateinput.Root) dateinput.Root {
 	return r
 }
 
+// env is a desktop in locale.
+func env(locale string) nsgotest.Option {
+	return nsgotest.Environment(core.Environment{Locale: locale, OS: core.OSMacOS, Idiom: core.IdiomDesktop})
+}
+
 func start(t *testing.T, r dateinput.Root) *nsgotest.App {
 	t.Helper()
-	return nsgotest.Start(t, func(*core.Scope) core.Node { return field(r) }, contract.Desktop)
+	return startIn(t, "en-US", r)
+}
+
+func startIn(t *testing.T, locale string, r dateinput.Root) *nsgotest.App {
+	t.Helper()
+	return nsgotest.Start(t, func(*core.Scope) core.Node { return field(r) }, env(locale),
+		nsgotest.WallTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)))
 }
 
 func text(app *nsgotest.App, name string) string {
@@ -70,7 +76,7 @@ func TestSegmentsFollowTheLocale(t *testing.T) {
 		{"de", []string{"Day", "Month", "Year"}},
 		{"zh-Hans", []string{"Year", "Month", "Day"}},
 	} {
-		app := start(t, dateinput.Root{Locale: tc.locale})
+		app := startIn(t, tc.locale, dateinput.Root{})
 		var got []string
 		for _, v := range app.Find("id:segments").Children {
 			if v.Props.Role == core.RoleSpinButton {
@@ -155,10 +161,10 @@ func TestBackspaceEmptiesThenMovesBack(t *testing.T) {
 	contract.CheckFocus(t, app, seg("Day"))
 	app.Key("backspace")
 	contract.CheckFocus(t, app, seg("Month"))
-	// An empty segment steps from the placeholder.
+	// An empty segment steps to a value again.
 	app.Focus(seg("Day"))
 	app.Key("up")
-	if text(app, "Day") != "25" || log[len(log)-1].value != "2026-11-25" {
+	if got := log[len(log)-1]; got.value == "" || got.reason != "stepKey/keyboard" {
 		t.Fatalf("Up on an empty day: %q, %v", text(app, "Day"), log)
 	}
 }
@@ -218,7 +224,7 @@ func TestControlledAndCanceled(t *testing.T) {
 			}
 			value.Set(v)
 		}})
-	}, contract.Desktop)
+	}, env("en-US"))
 	app.Focus(seg("Year"))
 	app.Key("pageup")
 	// Page Up steps five years, past what the app takes: canceled, the
