@@ -241,17 +241,22 @@ func TestInsertFuncOnSelectCancelAndItemHook(t *testing.T) {
 }
 
 func TestAsyncLoadAndResolve(t *testing.T) {
-	var (
-		loads   []string
-		resolve func(string, error)
-	)
+	var resolve func(string, error)
+	// release holds the load of "r" until the test has seen it running.
+	release := make(chan struct{})
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return triggermenu.Root{
 			Debounce: -1,
 			Triggers: []triggermenu.Trigger{{
 				Char: "#",
 				Load: func(ctx context.Context, q string, page int) ([]triggermenu.Suggestion, bool, error) {
-					loads = append(loads, q)
+					if q == "r" {
+						select {
+						case <-release:
+						case <-ctx.Done():
+							return nil, false, ctx.Err()
+						}
+					}
 					if q == "zz" {
 						return nil, false, errors.New("offline")
 					}
@@ -279,17 +284,36 @@ func TestAsyncLoadAndResolve(t *testing.T) {
 			}},
 		}
 	}, contract.Desktop)
-	app.Type("id:input", "#r")
-	waitFor(t, app, func() bool { return app.Exists("id:item-random") })
-	if app.Exists("id:item-general") {
-		t.Fatal("loaded suggestions show as loaded")
+	// Each character starts a load on a goroutine of its own, and a load
+	// replaced by the next character may still finish first; the items of
+	// the last finished load stay while the next loads. Typing the trigger
+	// alone and waiting for its load makes that order the same every run.
+	app.Type("id:input", "#")
+	waitLoaded(t, app)
+	if !app.Exists("id:item-general") || !app.Exists("id:item-random") {
+		t.Fatalf("empty query loads every channel\n%s", app.Dump())
+	}
+	app.Type("id:input", "r")
+	if hintText(app, "id:status") != "Loading" || !app.Exists("id:item-general") {
+		t.Fatalf("the last items stay while the next load runs\n%s", app.Dump())
+	}
+	close(release)
+	waitLoaded(t, app)
+	if !app.Exists("id:item-random") || app.Exists("id:item-general") {
+		t.Fatalf("loaded suggestions show as loaded\n%s", app.Dump())
 	}
 	app.Clear("id:input")
 	app.Type("id:input", "#zz")
-	waitFor(t, app, func() bool { return strings.Contains(hintText(app, "id:status"), "offline") })
+	waitLoaded(t, app)
+	if !strings.Contains(hintText(app, "id:status"), "offline") {
+		t.Fatalf("status: %q", hintText(app, "id:status"))
+	}
 	app.Clear("id:input")
 	app.Type("id:input", "#g")
-	waitFor(t, app, func() bool { return app.Exists("id:item-general") })
+	waitLoaded(t, app)
+	if !app.Exists("id:item-general") || app.Exists("id:item-random") {
+		t.Fatalf("loaded suggestions show as loaded\n%s", app.Dump())
+	}
 	app.Key("enter")
 	if text(app) != "#general " || resolve == nil {
 		t.Fatalf("resolve: %q", text(app))
@@ -301,17 +325,11 @@ func TestAsyncLoadAndResolve(t *testing.T) {
 	}
 }
 
-func waitFor(t *testing.T, app *nsgotest.App, ok func() bool) {
+// waitLoaded waits for the load of the query typed last to finish: the
+// loader runs on a goroutine of its own, so this waits on real time.
+func waitLoaded(t *testing.T, app *nsgotest.App) {
 	t.Helper()
-	for range 100 {
-		app.Settle()
-		if ok() {
-			return
-		}
-		app.Advance(10 * time.Millisecond)
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("condition never held\n%s", app.Dump())
+	app.WaitUntil(5*time.Second, func() bool { return hintText(app, "id:status") != "Loading" })
 }
 
 func TestTokenInputHostPendingTokenAndUndo(t *testing.T) {
