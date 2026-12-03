@@ -43,8 +43,8 @@ func carouselDemo(cx *core.Scope, t theme) core.Node {
 		title, body string
 		bg          core.Color
 	}{
-		{"Gestures", "VelocityTracker, ProjectDistance, SolveSpring and RubberBand.", core.RGBA(0x3b82f6, 0.16)},
-		{"Autoplay", "Pauses on hover, focus, pointer down, hidden window and reduced motion.", core.RGBA(0x10b981, 0.16)},
+		{"Gestures", "A native snapping scroll view: swipes, flings and the wheel follow the platform.", core.RGBA(0x3b82f6, 0.16)},
+		{"Autoplay", "Pauses on hover, focus, a drag, hidden window and reduced motion.", core.RGBA(0x10b981, 0.16)},
 		{"Accessible", "Slides read N of M and off-screen slides are inert.", core.RGBA(0xf59e0b, 0.16)},
 	}
 	slides := make([]core.Node, len(slidesData))
@@ -82,15 +82,11 @@ func carouselDemo(cx *core.Scope, t theme) core.Node {
 			Label:  "Highlights",
 			Style:  core.Style{Gap: 8},
 			Children: []core.Node{
-				carousel.Viewport{
-					View: core.View{
-						TestID: "carousel-viewport",
-						Style:  core.Style{Width: core.Pct(100), Height: core.Pt(96), CornerRadius: 8},
-						Children: []core.Node{
-							carousel.Content{View: core.View{Children: slides}},
-						},
-					},
-				},
+				carousel.Content{View: core.View{
+					TestID:   "carousel-viewport",
+					Style:    core.Style{Width: core.Pct(100), Height: core.Pt(96), CornerRadius: 8},
+					Children: slides,
+				}},
 				hstack(8,
 					carousel.Previous{View: core.View{TestID: "carousel-prev", Style: t.control(), Children: text("Prev")}},
 					carousel.Next{View: core.View{TestID: "carousel-next", Style: t.control(), Children: text("Next")}},

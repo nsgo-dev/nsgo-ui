@@ -1,48 +1,52 @@
 // Package carousel is a headless, unstyled carousel component: a Root
-// holding page and autoplay state, a Viewport clipping and handling drag and
-// fling gestures, a Content track translating along the axis, Item slides,
-// Previous and Next buttons, an IndicatorGroup tablist of Indicator tabs,
-// and a PlayToggle button.
+// holding page and autoplay state, a Content scrolling the slides, Item
+// slides, Previous and Next buttons, an IndicatorGroup tablist of
+// Indicator tabs, and a PlayToggle button.
 //
 //	carousel.Root{View: core.View{Label: "Featured"}, Autoplay: true, Loop: true,
 //		Children: []core.Node{
-//			carousel.Viewport{View: core.View{Class: "w-full h-48"}, Children: []core.Node{
-//				carousel.Content{View: core.View{Children: slides}},
-//			}},
+//			carousel.Content{View: core.View{Class: "w-full h-48", Children: slides}},
 //			carousel.Previous{View: core.View{Label: "Previous"}},
 //			carousel.Next{View: core.View{Label: "Next"}},
 //			carousel.PlayToggle{View: core.View{}},
 //			carousel.IndicatorGroup{View: core.View{Label: "Slides"}, Children: indicators},
 //		}}
 //
-// SlidesPerPage controls how many slides fit in the viewport (1 when 0, or
-// SlidesPerPageAuto to measure each slide's own size). Align places the
-// active slide at the start, center or end of the viewport. Loop wraps past
-// the first and last pages; SkipSnaps lets a fast fling skip intermediate
-// snap points; DragFree coasts freely with inertia without snapping.
+// The Root is a base.Carousel and the Content its base.CarouselContent: a
+// native scroll view along the axis that snaps to the pages, so a swipe,
+// a fling, the wheel and the touchpad follow the platform. A Viewport
+// around the Content is optional: it sizes and clips it, the Content
+// filling it.
 //
-// Autoplay advances on AutoplayInterval (4s by default) and automatically
-// pauses while the pointer hovers the Root, keyboard focus is inside it, a
-// finger or pointer is down on the viewport, or the window is hidden or
-// inactive. Autoplay never runs when the system requests reduced motion.
+// SlidesPerPage moves that many slides a page (1 when 0), each sized to
+// that share of the Content unless its style sizes it, or with
+// SlidesPerPageAuto as many as fit the Content by their own sizes. Align
+// rests a page at the start, center or end of the Content. Loop goes
+// around the ends; SkipSnaps lets a fling carry past several pages;
+// DragFree lets a drag and its momentum rest anywhere, the page nearest
+// selected.
+//
+// Autoplay advances on AutoplayInterval (4s by default) and pauses while
+// the pointer hovers the Root, keyboard focus is inside it, the user drags
+// the Content, or the window is hidden or inactive. Autoplay never runs
+// when the system requests reduced motion, and stops at the last page
+// unless the carousel loops.
 //
 // Every Item is a RoleGroup labelled "N of M"; off-screen slides are inert
 // (AccessibilityElementsHidden and PointerEventsNone). StateOf exposes
 // reactive Progress, Page, PageCount, Offset, Playing, Paused and Dragging
 // signals.
 //
-// Every Item renders base.CarouselItem and every button base.Button, which
-// give them their roles, labels and hooks; the Root, Viewport and Content
-// keep nsgo-ui's track and gestures: base.Carousel reports a change with
-// neither its reason nor a way to cancel it while it is made, gives no
-// offset or progress, cannot measure each slide for its pages, and its
-// autoplay is not a state the app controls. Every part shows its slot ("carousel", "carousel-viewport",
-// "carousel-content", "carousel-item", "carousel-previous",
-// "carousel-next", "carousel-indicator-group", "carousel-indicator",
-// "carousel-play-toggle") and the "orientation" data state; the Root shows
-// "dragging", "playing", "paused", "can-previous" and "can-next", an Item
-// "active" or "inert" and "selected", buttons "disabled", an Indicator
-// "selected" and the PlayToggle "playing" and "paused".
+// Every Item renders base.CarouselItem and every button base.Button. Every
+// part shows its slot ("carousel", "carousel-viewport", "carousel-content",
+// "carousel-item", "carousel-previous", "carousel-next",
+// "carousel-indicator-group", "carousel-indicator", "carousel-play-toggle")
+// and the "orientation" data state; the Root shows "dragging", "playing",
+// "paused", "can-previous" and "can-next", an Item "active" or "inert" and
+// "selected", buttons "disabled", an Indicator "selected" and the
+// PlayToggle "playing" and "paused". base's scroll view takes no class
+// function, so the Content's View.ClassFunc is not used: style its states
+// with its Class.
 //
 // Root registers a "carousel" component with the active agent.Bridge,
 // exposing "page", "pageCount", "slideCount", "progress", "playing",
@@ -66,13 +70,17 @@ import (
 // ReasonAutoplay is a page change triggered by the autoplay timer.
 var ReasonAutoplay = behavior.NewReason("autoplay")
 
-// SlidesPerPageAuto measures each slide's own size to determine pages and
-// snap positions.
+// SlidesPerPageAuto makes each page as many slides as fit the Content by
+// their own sizes.
 const SlidesPerPageAuto = -1
 
 const defaultAutoplayInterval = 4 * time.Second
 
-// Align positions the active slide within the Viewport.
+// epsilon is how far apart two offsets may be and still be one snap
+// point, as base.Carousel's.
+const epsilon = 0.5
+
+// Align positions the active slide within the Content.
 type Align uint8
 
 const (
@@ -93,8 +101,8 @@ func (a Align) String() string {
 	}
 }
 
-// Root owns the carousel's page state, autoplay lifecycle, gesture physics
-// and accessibility contracts.
+// Root owns the carousel's page state, autoplay lifecycle and
+// accessibility contracts.
 type Root struct {
 	View core.View
 	// Orientation is the slide axis; primitive.Horizontal by default.
@@ -104,24 +112,25 @@ type Root struct {
 	// DefaultPage is the initial 0-based page when Page is nil.
 	DefaultPage int
 	// OnPageChange runs before the page changes; Details.Cancel keeps the
-	// current page.
+	// current page, a drag's Content going back to it.
 	OnPageChange func(page int, details *primitive.Details)
 	// OnPageCommit runs after a page change is applied.
 	OnPageCommit func(page int, details *primitive.Details)
-	// Align places the active slide at the start, center or end of the
-	// viewport.
+	// Align places the active page at the start, center or end of the
+	// Content. Read as the Root is made.
 	Align Align
-	// SlidesPerPage is how many slides show per page: 1 when 0, or
-	// SlidesPerPageAuto (-1) to use each slide's measured size.
+	// SlidesPerPage is how many slides a page moves: 1 when 0, or
+	// SlidesPerPageAuto (-1) for as many as fit. Read as the Root is made.
 	SlidesPerPage int
-	// Loop wraps past the first and last pages.
+	// Loop wraps past the first and last pages. Read as the Root is made.
 	Loop bool
-	// SkipSnaps allows a fast fling to skip intermediate snap points.
+	// SkipSnaps allows a fast fling to skip intermediate pages. Read as
+	// the Root is made.
 	SkipSnaps bool
-	// DragFree lets the viewport coast freely with inertia instead of
-	// snapping to a page boundary.
+	// DragFree lets a drag rest anywhere instead of on a page. Read as the
+	// Root is made.
 	DragFree bool
-	// Autoplay enables automatic page advancement on AutoplayInterval.
+	// Autoplay starts playing: advancing a page every AutoplayInterval.
 	Autoplay bool
 	// AutoplayInterval is the delay between automatic advances; 4s when 0.
 	AutoplayInterval time.Duration
@@ -145,27 +154,53 @@ type State interface {
 	SlideCount() int
 	// Progress returns the continuous scroll progress from 0 to 1.
 	Progress() float64
-	// Offset returns the current track offset in points along the main axis.
+	// Offset returns how far the Content has scrolled from the first
+	// page's rest, in points along the main axis.
 	Offset() core.Points
 	CanPrevious() bool
 	CanNext() bool
 	// Playing reports whether autoplay is enabled by the user or config.
 	Playing() bool
 	// Paused reports whether autoplay is currently paused (hover, focus,
-	// touch/pointer down, hidden/inactive window, or reduced motion).
+	// a drag, hidden/inactive window, or reduced motion).
 	Paused() bool
 	// Autoplaying reports whether the autoplay timer is actively running.
 	Autoplaying() bool
 	Dragging() bool
+	// Settling reports whether the Content is still moving to the page
+	// shown after the user let it go.
 	Settling() bool
 }
 
 type slideRecord struct {
 	ref    *core.Ref
 	label  func() string
-	origin core.Points
-	length core.Points
+	origin float64
+	length float64
 	sized  bool
+}
+
+// scrolled is what the Content's scroll view last reported.
+type scrolled struct {
+	content, viewport, offset float64
+	known                     bool
+}
+
+// track mirrors base.Carousel's: where the pages rest. base keeps it to
+// itself, and nsgo-ui's pages are its distinct snap points.
+type track struct {
+	ready bool
+	// snaps are each slide's snap offset; origin what the scroll offset
+	// adds to them; period a seamless loop's, 0 otherwise.
+	snaps          []float64
+	origin, period float64
+	// pages are each page's first slide; firstAt each slide's page's.
+	pages, firstAt []int
+}
+
+func tracksEqual(a, b track) bool {
+	return a.ready == b.ready && a.origin == b.origin && a.period == b.period &&
+		slices.Equal(a.snaps, b.snaps) && slices.Equal(a.pages, b.pages) && slices.Equal(a.firstAt, b.firstAt)
 }
 
 type rootCtx struct {
@@ -175,25 +210,27 @@ type rootCtx struct {
 	page      *primitive.State[int]
 	playing   *primitive.State[bool]
 	roving    *behavior.RovingFocus
+	state     *base.CarouselState
 	rootRef   *core.Ref
 	slides    []*slideRecord
 	changed   *core.Signal[int]
 	layoutSeq *core.Signal[int]
 	vpSize    *core.Signal[core.Size]
-	ctSize    *core.Signal[core.Size]
-	offset    *core.Signal[core.Points]
-	dragging  *core.Signal[bool]
-	settling  *core.Signal[bool]
+	scroll    *core.Signal[scrolled]
+	track     *core.Memo[track]
 	hovering  *core.Signal[bool]
 	focused   *core.Signal[bool]
-	pressed   *core.Signal[bool]
-	stopAnim  func()
-	// dragActive suppresses syncing offset back to snap while dragging or
-	// free-coasting.
-	dragFreeAt bool
+	// reason is what moves the carousel through its State, for the change
+	// base asks about; 0 for base's own.
+	reason behavior.Reason
+	// moved says the last change base asked about went through.
+	moved bool
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/carousel.Root", nil)
+
+// viewportKey marks a Content inside a Viewport, which it fills.
+var viewportKey = core.NewKey[bool]("nsgo-ui/carousel.Viewport", false)
 
 func useRoot(cx *core.Scope, part string) *rootCtx {
 	r := rootKey.Use(cx)
@@ -251,14 +288,12 @@ func (r *rootCtx) axisLen(sz core.Size) core.Points {
 	return sz.Height
 }
 
+// perPage is how many slides a page moves, 0 for as many as fit.
 func (r *rootCtx) perPage() int {
 	if r.opts.SlidesPerPage == SlidesPerPageAuto {
 		return 0
 	}
-	if r.opts.SlidesPerPage <= 0 {
-		return 1
-	}
-	return r.opts.SlidesPerPage
+	return max(r.opts.SlidesPerPage, 1)
 }
 
 func (r *rootCtx) sortedSlides() []*slideRecord {
@@ -294,101 +329,128 @@ func (r *rootCtx) slideIndex(ref *core.Ref) (int, int) {
 	return -1, len(slides)
 }
 
-// totalLen returns the total content length along the main axis, using the
-// largest of measured Content size, measured slide extents, and fixed slide
-// sizes so a viewport-constrained Content still computes accurate snaps.
-func (r *rootCtx) totalLen(slides []*slideRecord, vp core.Points) core.Points {
+// makeTrack is where base.Carousel rests each slide, from the slides'
+// layout and the Content's, as its own track does. Tracked.
+func (r *rootCtx) makeTrack() track {
 	r.layoutSeq.Get()
-	total := r.axisLen(r.ctSize.Get())
-	for _, s := range slides {
-		if s.sized {
-			if end := s.origin + s.length; end > total {
-				total = end
-			}
-		}
-	}
-	if per := r.perPage(); per > 0 && vp > 0 {
-		if est := vp / core.Points(per) * core.Points(len(slides)); est > total {
-			total = est
-		}
-	}
-	return total
-}
-
-// snaps returns the track offset for each page. Tracked.
-func (r *rootCtx) snaps() []core.Points {
 	slides := r.sortedSlides()
 	n := len(slides)
-	if n == 0 {
-		return nil
-	}
-	vp := r.axisLen(r.vpSize.Get())
-	ct := r.totalLen(slides, vp)
-	maxOff := max(ct-vp, 0)
-
-	if per := r.perPage(); per > 0 {
-		pages := max(n-per+1, 1)
-		out := make([]core.Points, pages)
-		if vp <= 0 {
-			return out
-		}
-		slideLen := vp / core.Points(per)
-		for i := range pages {
-			start := core.Points(i) * slideLen
-			if i < n && slides[i].sized {
-				start = slides[i].origin
-			}
-			out[i] = r.alignOffset(start, slideLen, vp, maxOff)
-		}
-		return out
-	}
-
-	// SlidesPerPageAuto: build snaps from measured slide origins.
-	if vp <= 0 {
-		return make([]core.Points, n)
-	}
-	var out []core.Points
+	m := r.scroll.Get()
+	var t track
+	frames := make([][2]float64, 0, n)
 	for _, s := range slides {
-		if !s.sized {
-			out = append(out, 0)
-			continue
+		if s.sized {
+			frames = append(frames, [2]float64{s.origin, s.length})
 		}
-		off := r.alignOffset(s.origin, s.length, vp, maxOff)
-		if len(out) > 0 && math.Abs(float64(off-out[len(out)-1])) < 0.5 {
-			continue
+	}
+	if n == 0 || len(frames) != n || !m.known {
+		// Until it is laid out, base steps a slide at a time; the pages
+		// group SlidesPerPage of them as they will once it is.
+		per := max(r.perPage(), 1)
+		t.firstAt = make([]int, n)
+		for i := range n {
+			t.firstAt[i] = i - i%per
+			if i%per == 0 {
+				t.pages = append(t.pages, i)
+			}
 		}
-		out = append(out, off)
+		return t
 	}
-	if len(out) == 0 {
-		return []core.Points{0}
+	slices.SortStableFunc(frames, func(a, b [2]float64) int {
+		switch {
+		case a[0] < b[0]:
+			return -1
+		case a[0] > b[0]:
+			return 1
+		}
+		return 0
+	})
+	first := frames[0][0]
+	last := frames[n-1]
+	gap := 0.0
+	if n > 1 {
+		gap = math.Max(frames[1][0]-first-frames[0][1], 0)
 	}
-	return out
+	period := last[0] + last[1] - first + gap
+	widest := 0.0
+	for _, f := range frames {
+		widest = math.Max(widest, f[1])
+	}
+	seamless := r.opts.Loop && n > 1 && period+epsilon >= m.viewport+widest
+	// pad is the Content's padding before the slides: a seamless loop
+	// lays a period less the gap, and the gap, out before them.
+	pad := first
+	if seamless {
+		pad = first - period
+	}
+	pageFirst, pageEnd := r.groups(frames, m.viewport-2*pad)
+	t.ready = true
+	for i := range frames {
+		from, to := frames[pageFirst[i]], frames[pageEnd[i]-1]
+		length := to[0] + to[1] - from[0]
+		s := from[0] - first
+		switch r.opts.Align {
+		case AlignCenter:
+			s -= (m.viewport - 2*pad - length) / 2
+		case AlignEnd:
+			s -= m.viewport - 2*pad - length
+		}
+		if !seamless {
+			s = math.Min(math.Max(s, 0), math.Max(m.content-m.viewport, 0))
+		}
+		t.snaps = append(t.snaps, s)
+	}
+	if seamless {
+		t.period, t.origin = period, first-pad
+	}
+	t.firstAt = make([]int, n)
+	for i, s := range t.snaps {
+		t.firstAt[i] = slices.IndexFunc(t.snaps, func(o float64) bool { return math.Abs(o-s) <= epsilon })
+		if t.firstAt[i] == i {
+			t.pages = append(t.pages, i)
+		}
+	}
+	return t
 }
 
-func (r *rootCtx) alignOffset(origin, length, vp, maxOff core.Points) core.Points {
-	var off core.Points
-	switch r.opts.Align {
-	case AlignCenter:
-		off = origin - (vp-length)/2
-	case AlignEnd:
-		off = origin - (vp - length)
-	default:
-		off = origin
+// groups groups frames into pages as base.Carousel does: SlidesPerPage at
+// a time, or as many as fit room. first is each slide's page's first, end
+// past its last.
+func (r *rootCtx) groups(frames [][2]float64, room float64) (first, end []int) {
+	first, end = make([]int, len(frames)), make([]int, len(frames))
+	per := r.perPage()
+	for i := 0; i < len(frames); {
+		j := min(i+max(per, 1), len(frames))
+		if per == 0 {
+			j = i + 1
+			for j < len(frames) && frames[j][0]+frames[j][1]-frames[i][0] <= room+epsilon {
+				j++
+			}
+		}
+		for k := i; k < j; k++ {
+			first[k], end[k] = i, j
+		}
+		i = j
 	}
-	return min(max(off, 0), maxOff)
+	return first, end
 }
 
-func (r *rootCtx) maxOffset() core.Points {
-	vp := r.axisLen(r.vpSize.Get())
-	ct := r.totalLen(r.sortedSlides(), vp)
-	if ct > vp {
-		return ct - vp
-	}
-	snaps := r.snaps()
-	if len(snaps) == 0 {
+// slideOf is page p's first slide. Tracked.
+func (r *rootCtx) slideOf(p int) int {
+	pages := r.track.Get().pages
+	if len(pages) == 0 {
 		return 0
 	}
-	return snaps[len(snaps)-1]
+	return pages[min(max(p, 0), len(pages)-1)]
+}
+
+// pageOf is the page slide i is on. Tracked.
+func (r *rootCtx) pageOf(i int) int {
+	t := r.track.Get()
+	if i < 0 || i >= len(t.firstAt) {
+		return 0
+	}
+	return max(slices.Index(t.pages, t.firstAt[i]), 0)
 }
 
 func (r *rootCtx) Page() int {
@@ -396,63 +458,57 @@ func (r *rootCtx) Page() int {
 	if n == 0 {
 		return 0
 	}
-	p := r.page.Get()
-	if p < 0 {
+	return min(max(r.page.Get(), 0), n-1)
+}
+
+func (r *rootCtx) PageCount() int { return len(r.track.Get().pages) }
+
+func (r *rootCtx) SlideCount() int { return len(r.sortedSlides()) }
+
+func (r *rootCtx) Offset() core.Points { return core.Points(r.state.Offset()) }
+
+// at is where the Content has scrolled from the first page's rest, in
+// one period of a seamless loop. Tracked.
+func (r *rootCtx) at() float64 {
+	t := r.track.Get()
+	if !t.ready {
 		return 0
 	}
-	if p >= n {
-		return n - 1
+	off := r.scroll.Get().offset - t.origin
+	if t.period > 0 {
+		off = math.Mod(math.Mod(off, t.period)+t.period, t.period)
 	}
-	return p
+	return off - t.snaps[0]
 }
-
-func (r *rootCtx) PageCount() int {
-	return len(r.snaps())
-}
-
-func (r *rootCtx) SlideCount() int {
-	return len(r.sortedSlides())
-}
-
-func (r *rootCtx) Offset() core.Points { return r.offset.Get() }
 
 func (r *rootCtx) Progress() float64 {
-	maxOff := r.maxOffset()
-	if maxOff > 0 {
-		return min(max(float64(r.offset.Get())/float64(maxOff), 0), 1)
-	}
-	n := r.PageCount()
-	if n <= 1 {
+	t := r.track.Get()
+	if !t.ready || len(t.pages) < 2 {
 		return 0
 	}
-	return min(max(float64(r.Page())/float64(n-1), 0), 1)
+	span := t.snaps[t.pages[len(t.pages)-1]] - t.snaps[0]
+	if span <= 0 {
+		return 0
+	}
+	return min(max(r.at()/span, 0), 1)
 }
 
-func (r *rootCtx) CanPrevious() bool {
-	if r.comp.Disabled() || r.comp.ReadOnly() {
-		return false
-	}
-	n := r.PageCount()
-	if n <= 1 {
-		return false
-	}
-	return r.opts.Loop || r.Page() > 0
-}
+func (r *rootCtx) blocked() bool { return r.comp.Disabled() || r.comp.ReadOnly() }
 
-func (r *rootCtx) CanNext() bool {
-	if r.comp.Disabled() || r.comp.ReadOnly() {
-		return false
-	}
-	n := r.PageCount()
-	if n <= 1 {
-		return false
-	}
-	return r.opts.Loop || r.Page() < n-1
-}
+func (r *rootCtx) CanPrevious() bool { return !r.blocked() && r.state.CanPrevious() }
+
+func (r *rootCtx) CanNext() bool { return !r.blocked() && r.state.CanNext() }
 
 func (r *rootCtx) Playing() bool  { return r.playing.Get() }
-func (r *rootCtx) Dragging() bool { return r.dragging.Get() }
-func (r *rootCtx) Settling() bool { return r.settling.Get() }
+func (r *rootCtx) Dragging() bool { return r.state.Dragging() }
+
+func (r *rootCtx) Settling() bool {
+	t := r.track.Get()
+	if r.opts.DragFree || r.Dragging() || !t.ready {
+		return false
+	}
+	return math.Abs(r.at()-(t.snaps[r.slideOf(r.Page())]-t.snaps[0])) > epsilon
+}
 
 func (r *rootCtx) windowHidden() bool {
 	if r.cx.Env().Lifecycle() != core.LifecycleActive {
@@ -465,25 +521,60 @@ func (r *rootCtx) windowHidden() bool {
 }
 
 func (r *rootCtx) Paused() bool {
-	if r.cx.Env().ReduceMotion() {
+	if r.cx.Env().ReduceMotion() || r.blocked() {
 		return true
 	}
-	if r.comp.Disabled() || r.comp.ReadOnly() {
-		return true
-	}
-	return r.hovering.Get() || r.focused.Get() || r.pressed.Get() || r.dragging.Get() || r.windowHidden()
+	return r.hovering.Get() || r.focused.Get() || r.Dragging() || r.windowHidden()
 }
 
 func (r *rootCtx) Autoplaying() bool {
 	return r.Playing() && !r.Paused() && r.PageCount() > 1
 }
 
-func (r *rootCtx) goTo(target int, reason behavior.Reason, animate bool) bool {
-	if r.comp.Disabled() || r.comp.ReadOnly() {
+// changing hears a move to slide index base is about to make, with what
+// makes it, and asks the page state, reporting whether it moved.
+func (r *rootCtx) changing(index int, why base.CarouselReason) bool {
+	reason := r.reason
+	if reason == 0 {
+		switch why {
+		case base.CarouselReasonDrag:
+			reason = behavior.ReasonDrag
+		case base.CarouselReasonKey:
+			reason = behavior.ReasonKeyboard
+		case base.CarouselReasonAutoplay:
+			reason = ReasonAutoplay
+		default:
+			reason = behavior.ReasonImperative
+		}
+	}
+	r.moved = false
+	if core.Untracked(r.cx, r.blocked) {
 		return false
 	}
-	snaps := core.Untracked(r.cx, r.snaps)
-	n := len(snaps)
+	target := core.Untracked(r.cx, func() int { return r.pageOf(index) })
+	n := core.Untracked(r.cx, r.PageCount)
+	if reason == ReasonAutoplay && !r.opts.Loop && target == 0 && core.Untracked(r.cx, r.Page) == n-1 {
+		// Without Loop, autoplay stops at the last page.
+		r.playing.Set(false, ReasonAutoplay)
+		return false
+	}
+	changed := r.page.Set(target, reason)
+	if !changed && r.page.Peek() != target {
+		return false
+	}
+	r.moved = true
+	if changed && reason != ReasonAutoplay {
+		behavior.Announce(r.cx, fmt.Sprintf("Slide %d of %d", target+1, n), behavior.Polite)
+	}
+	return true
+}
+
+// goTo moves to page target for reason, reporting whether it moved.
+func (r *rootCtx) goTo(target int, reason behavior.Reason) bool {
+	if r.blocked() {
+		return false
+	}
+	n := core.Untracked(r.cx, r.PageCount)
 	if n == 0 {
 		return false
 	}
@@ -492,67 +583,71 @@ func (r *rootCtx) goTo(target int, reason behavior.Reason, animate bool) bool {
 	} else {
 		target = min(max(target, 0), n-1)
 	}
-	r.dragFreeAt = false
-	changed := r.page.Set(target, reason)
-	if !changed && r.page.Peek() != target {
+	if target == r.page.Peek() {
 		return false
 	}
-	if animate {
-		r.springTo(snaps[target], 0)
-	} else {
-		r.stopAnimation()
-		r.offset.Set(snaps[target])
-	}
-	if changed && reason != ReasonAutoplay {
-		behavior.Announce(r.cx, fmt.Sprintf("Slide %d of %d", target+1, n), behavior.Polite)
-	}
-	return changed
+	return r.move(reason, func() { r.state.GoTo(core.Untracked(r.cx, func() int { return r.slideOf(target) })) })
 }
 
+// step moves a page back or on for reason, reporting whether it moved.
 func (r *rootCtx) step(delta int, reason behavior.Reason) bool {
-	cur := core.Untracked(r.cx, r.Page)
-	n := core.Untracked(r.cx, r.PageCount)
-	if n <= 1 {
+	if r.blocked() {
 		return false
 	}
-	next := cur + delta
-	if r.opts.Loop {
-		next = ((next % n) + n) % n
-	} else if next < 0 || next >= n {
-		return false
+	if delta < 0 {
+		return r.move(reason, r.state.Previous)
 	}
-	return r.goTo(next, reason, true)
+	return r.move(reason, r.state.Next)
 }
 
+// move makes base move through its State for reason.
+func (r *rootCtx) move(reason behavior.Reason, fn func()) bool {
+	r.reason, r.moved = reason, false
+	defer func() { r.reason = 0 }()
+	fn()
+	return r.moved
+}
+
+// slideVisible reports whether slide idx shows in the Content: where it
+// scrolled while the user drags it or after a free drag, else where the
+// page shown rests. Tracked.
 func (r *rootCtx) slideVisible(idx int, rec *slideRecord) bool {
-	r.layoutSeq.Get()
-	vp := r.axisLen(r.vpSize.Get())
-	if vp > 0 && rec.sized && rec.length > 0 {
-		off := r.offset.Get()
-		if !r.dragging.Get() && !r.dragFreeAt {
-			snaps := r.snaps()
-			if p := r.Page(); p >= 0 && p < len(snaps) {
-				off = snaps[p]
-			}
+	t := r.track.Get()
+	m := r.scroll.Get()
+	if !t.ready || m.viewport <= 0 || !rec.sized {
+		return idx >= 0 && r.pageOf(idx) == r.Page()
+	}
+	off := m.offset
+	if !r.opts.DragFree && !r.Dragging() {
+		off = t.snaps[r.slideOf(r.Page())] + t.origin
+	}
+	shifts := []float64{0}
+	if t.period > 0 {
+		shifts = []float64{-t.period, 0, t.period}
+	}
+	for _, k := range shifts {
+		start := rec.origin + k
+		if math.Min(start+rec.length, off+m.viewport)-math.Max(start, off) > 1 {
+			return true
 		}
-		start := rec.origin
-		end := rec.origin + rec.length
-		overlap := min(end, off+vp) - max(start, off)
-		return overlap > 1
 	}
-	page := r.Page()
-	per := r.perPage()
-	if per <= 0 {
-		per = 1
+	return false
+}
+
+// autoplay is the interval base.Carousel's Autoplay waits, 0 while
+// nsgo-ui's rules pause it. Tracked.
+func (r *rootCtx) autoplay() time.Duration {
+	if r.cx.Env().ReduceMotion() || r.blocked() || r.focused.Get() || r.windowHidden() {
+		return 0
 	}
-	return idx >= page && idx < page+per
+	if r.opts.AutoplayInterval > 0 {
+		return r.opts.AutoplayInterval
+	}
+	return defaultAutoplayInterval
 }
 
 // Render implements core.Node.
 func (c Root) Render(cx *core.Scope) core.Node {
-	if c.AutoplayInterval <= 0 {
-		c.AutoplayInterval = defaultAutoplayInterval
-	}
 	v := c.View
 	v.Ref = primitive.RefOr(v.Ref)
 	disabled := primitive.Any(c.Disabled, v.Disabled)
@@ -589,67 +684,21 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		comp:      comp,
 		page:      pageState,
 		playing:   playingState,
+		state:     base.NewCarouselState(cx),
 		rootRef:   v.Ref,
 		changed:   core.NewSignal(cx, 0),
 		layoutSeq: core.NewSignal(cx, 0),
 		vpSize:    core.NewSignal(cx, core.Size{}),
-		ctSize:    core.NewSignal(cx, core.Size{}),
-		offset:    core.NewSignal[core.Points](cx, 0),
-		dragging:  core.NewSignal(cx, false),
-		settling:  core.NewSignal(cx, false),
+		scroll:    core.NewSignal(cx, scrolled{}),
 		hovering:  core.NewSignal(cx, false),
 		focused:   core.NewSignal(cx, false),
-		pressed:   core.NewSignal(cx, false),
 		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
 			Axis:     c.Orientation.Axis(),
 			HomeKeys: true,
 			NoWrap:   !c.Loop,
 		}),
 	}
-
-	// Keep track offset aligned with controlled/external page changes and layout resizes.
-	cx.Effect(func() {
-		snaps := r.snaps()
-		p := r.Page()
-		cx.Untrack(func() {
-			if r.dragging.GetUntracked() || r.settling.GetUntracked() || r.dragFreeAt {
-				return
-			}
-			if p >= 0 && p < len(snaps) {
-				r.offset.Set(snaps[p])
-			}
-		})
-	})
-
-	// Autoplay timer: runs only while Autoplaying() is true; automatically
-	// stops and restarts on pause/resume, window visibility or reduced motion.
-	cx.Effect(func() {
-		if !r.Autoplaying() {
-			return
-		}
-		// Re-arm after each page change so manual navigation resets the interval.
-		r.Page()
-		stop := cx.AfterFunc(c.AutoplayInterval, func() {
-			if !core.Untracked(cx, r.Autoplaying) {
-				return
-			}
-			n := core.Untracked(cx, r.PageCount)
-			cur := core.Untracked(cx, r.Page)
-			next := cur + 1
-			if next >= n {
-				if c.Loop {
-					next = 0
-				} else {
-					r.playing.Set(false, ReasonAutoplay)
-					return
-				}
-			}
-			r.goTo(next, ReasonAutoplay, true)
-		})
-		cx.Cleanup(func() { stop() })
-	})
-
-	cx.Cleanup(func() { r.stopAnimation() })
+	r.track = core.NewMemoFunc(cx, r.makeTrack, tracksEqual)
 
 	comp.SetState(func() map[string]any {
 		return map[string]any{
@@ -694,7 +743,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		if idx == r.page.Peek() {
 			return nil, nil
 		}
-		if !r.goTo(idx, behavior.ReasonImperative, false) {
+		if !r.goTo(idx, behavior.ReasonImperative) {
 			return nil, primitive.ErrCanceled
 		}
 		return nil, nil
@@ -742,7 +791,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		slides := core.Untracked(cx, r.sortedSlides)
 		for i := range slides {
 			if comp.Contains(fmt.Sprintf("%d", i), target) {
-				r.goTo(i, behavior.ReasonImperative, false)
+				r.goTo(core.Untracked(cx, func() int { return r.pageOf(i) }), behavior.ReasonImperative)
 				return true
 			}
 		}
@@ -768,6 +817,34 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	}
 	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, func() { r.focused.Set(true) })
 	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, func() { r.focused.Set(false) })
+	axis := base.Horizontal
+	if c.Orientation == primitive.Vertical {
+		axis = base.Vertical
+	}
+	root := primitive.Adopt(cx, base.Carousel{
+		Ref: v.Ref, Hooks: primitive.Hooks(v),
+		// The page is nsgo-ui's, its first slide what base shows.
+		Index:         func() int { return r.slideOf(r.Page()) },
+		Axis:          axis,
+		Looping:       c.Loop,
+		SlidesPerPage: max(c.SlidesPerPage, 1),
+		FitPages:      c.SlidesPerPage == SlidesPerPageAuto,
+		Align:         base.CarouselAlign(c.Align),
+		DragFree:      c.DragFree,
+		SkipSnaps:     c.SkipSnaps,
+		Autoplay:      r.autoplay,
+		Playing:       r.playing.Get,
+		State:         r.state,
+		OnChanging:    r.changing,
+		Class:         v.Class,
+		Style:         v.Style,
+		StyleFunc:     v.StyleFunc,
+		Children:      v.Children,
+		Label:         v.Label,
+		TestID:        v.TestID,
+		OnLayout:      v.OnLayout,
+		Tooltip:       v.Tooltip,
+	}, v)
 	return primitive.Part{
 		Role: core.RoleRegion,
 		PartStates: func() core.PartStates {
@@ -789,11 +866,12 @@ func (c Root) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{Data: data}
 		},
-	}.Bind(v)
+	}.Bind(root)
 }
 
-// Viewport clips the slides and handles pointer/touch drag and fling
-// gestures along the carousel's Orientation.
+// Viewport sizes and clips the Content, which fills it. It is optional:
+// the Content is the carousel's scroll view, sized by its own style
+// without one.
 type Viewport struct {
 	View core.View
 }
@@ -801,14 +879,8 @@ type Viewport struct {
 // Render implements core.Node.
 func (vp Viewport) Render(cx *core.Scope) core.Node {
 	r := useRoot(cx, "Viewport")
+	viewportKey.Provide(cx, true)
 	v := vp.View
-	onLayout := v.OnLayout
-	v.OnLayout = func(b core.Bounds) {
-		r.vpSize.Set(b.Size)
-		if onLayout != nil {
-			onLayout(b)
-		}
-	}
 	ownStyle, ownStyleFunc := v.Style, v.StyleFunc
 	v.StyleFunc = func() core.Style {
 		s := ownStyle
@@ -820,37 +892,6 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 		}
 		return s
 	}
-
-	onDown, onUp := v.OnPressDown, v.OnPressUp
-	v.OnPressDown = func(ev core.PressEvent) {
-		r.pressed.Set(true)
-		if onDown != nil {
-			onDown(ev)
-		}
-	}
-	v.OnPressUp = func(ev core.PressEvent) {
-		r.pressed.Set(false)
-		if onUp != nil {
-			onUp(ev)
-		}
-	}
-	onTouch := v.OnTouch
-	v.OnTouch = func(ev core.TouchEvent) {
-		switch ev.Phase {
-		case core.TouchStart:
-			r.pressed.Set(true)
-		case core.TouchEnd, core.TouchCancel:
-			if len(ev.Touches) <= 1 {
-				r.pressed.Set(false)
-			}
-		}
-		if onTouch != nil {
-			onTouch(ev)
-		}
-	}
-
-	g := newGesture(cx, r)
-	v = g.bind(v)
 	return primitive.Part{
 		Slot:    primitive.Slot("carousel", "viewport"),
 		NoFocus: true,
@@ -864,8 +905,11 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	}.Bind(v)
 }
 
-// Content is the track inside Viewport holding the Item slides. It lays
-// slides along Orientation and translates by the carousel's Offset.
+// Content is the carousel's scroll view, base.CarouselContent: a native
+// scroll view along Orientation with no scroll bar holding the Item
+// slides, which snaps to the pages. Its class and style size it and lay
+// the slides out: a gap between them, padding that shows a peek of the
+// slides beside the page shown. Its View.ClassFunc is not used.
 type Content struct {
 	View core.View
 }
@@ -873,47 +917,52 @@ type Content struct {
 // Render implements core.Node.
 func (c Content) Render(cx *core.Scope) core.Node {
 	r := useRoot(cx, "Content")
-	env := cx.Env()
 	v := c.View
-	onLayout := v.OnLayout
-	v.OnLayout = func(b core.Bounds) {
-		r.ctSize.Set(b.Size)
-		if onLayout != nil {
-			onLayout(b)
-		}
-	}
+	v.Ref = primitive.RefOr(v.Ref)
+	fill := viewportKey.Use(cx)
 	ownStyle, ownStyleFunc := v.Style, v.StyleFunc
-	v.StyleFunc = func() core.Style {
+	style := func() core.Style {
 		s := ownStyle
 		if ownStyleFunc != nil {
 			s = s.Merge(ownStyleFunc())
 		}
-		if r.horizontal() {
-			if s.Direction == 0 {
-				s.Direction = core.Row
-			}
-			off := r.offset.Get()
-			if env.RTL() {
-				s.Transform.TranslateX += off
-			} else {
-				s.Transform.TranslateX -= off
-			}
-		} else {
-			s.Transform.TranslateY -= r.offset.Get()
+		if fill && s.FlexGrow == 0 {
+			s.FlexGrow = 1
+		}
+		if r.blocked() {
+			s.PointerEvents = core.PointerEventsNone
 		}
 		return s
 	}
-	return primitive.Part{
-		Slot:    primitive.Slot("carousel", "content"),
-		NoFocus: true,
-		PartStates: func() core.PartStates {
-			data := []string{r.orientation()}
-			if r.Dragging() {
-				data = append(data, "dragging")
+	onLayout := v.OnLayout
+	node := base.CarouselContent{
+		Ref: v.Ref, Class: v.Class, StyleFunc: style, Children: v.Children, TestID: v.TestID,
+		OnLayout: func(b core.Bounds) {
+			r.vpSize.Set(b.Size)
+			if onLayout != nil {
+				onLayout(b)
 			}
-			return core.PartStates{Data: data}
 		},
-	}.Bind(v)
+	}.Render(cx)
+	scroll, ok := node.(core.Scroll)
+	if !ok {
+		return node
+	}
+	cx.WatchScroll(func() *core.Ref { return v.Ref }, func(e core.ScrollEvent) {
+		m := scrolled{content: float64(e.ContentSize.Width), viewport: float64(e.Size.Width), offset: float64(e.Offset.X), known: true}
+		if !r.horizontal() {
+			m = scrolled{content: float64(e.ContentSize.Height), viewport: float64(e.Size.Height), offset: float64(e.Offset.Y), known: true}
+		}
+		r.scroll.Set(m)
+	})
+	scroll.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("carousel", "content")), func() core.PartStates {
+		data := []string{r.orientation()}
+		if r.Dragging() {
+			data = append(data, "dragging")
+		}
+		return core.PartStates{Data: data}
+	}), v.PartStates)
+	return scroll
 }
 
 // Item is one slide inside Content. It has RoleGroup, identifies itself as
@@ -948,11 +997,9 @@ func (it Item) Render(cx *core.Scope) core.Node {
 
 	onLayout := v.OnLayout
 	v.OnLayout = func(b core.Bounds) {
-		var orig, length core.Points
-		if r.horizontal() {
-			orig, length = b.Origin.X, b.Size.Width
-		} else {
-			orig, length = b.Origin.Y, b.Size.Height
+		orig, length := float64(b.Origin.X), float64(b.Size.Width)
+		if !r.horizontal() {
+			orig, length = float64(b.Origin.Y), float64(b.Size.Height)
 		}
 		sized := length > 0
 		if rec.origin != orig || rec.length != length || rec.sized != sized {
@@ -992,12 +1039,12 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	v.LabelFunc = func() string {
 		idx, total := indexOf()
 		pos := fmt.Sprintf("%d of %d", idx+1, total)
-		base := customLabel
+		label := customLabel
 		if customLabelFunc != nil {
-			base = customLabelFunc()
+			label = customLabelFunc()
 		}
-		if base != "" {
-			return fmt.Sprintf("%s, %s", base, pos)
+		if label != "" {
+			return fmt.Sprintf("%s, %s", label, pos)
 		}
 		return pos
 	}
@@ -1009,8 +1056,6 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		r.comp.Region(cx, fmt.Sprintf("%d", idx), visible)
 	}
 
-	// Outside a base.Carousel, whose slide state nsgo-ui's track does not
-	// use, base.CarouselItem is the slide's group.
 	v = primitive.Adopt(cx, base.CarouselItem{
 		Ref: v.Ref, Hooks: primitive.Hooks(v),
 		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
@@ -1022,7 +1067,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		Hidden: func() bool { return !visible() },
 		PartStates: func() core.PartStates {
 			idx, _ := indexOf()
-			selected := idx == r.Page()
+			selected := idx >= 0 && r.pageOf(idx) == r.Page()
 			data := []string{r.orientation(), "inert"}
 			if visible() {
 				data[1] = "active"
@@ -1129,12 +1174,12 @@ func (ind Indicator) Render(cx *core.Scope) core.Node {
 			}
 			return data
 		}),
-		OnPress: func(core.PressEvent) { r.goTo(ind.Page, behavior.ReasonItemPress, true) },
+		OnPress: func(core.PressEvent) { r.goTo(ind.Page, behavior.ReasonItemPress) },
 	}.Bind(r.button(cx, v, "indicator", core.RoleTab))
 	return r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: primitive.Any(r.comp.Disabled, v.Disabled),
-		Activate: func() { r.goTo(ind.Page, behavior.ReasonListNavigation, true) },
+		Activate: func() { r.goTo(ind.Page, behavior.ReasonListNavigation) },
 	})
 }
 
@@ -1219,7 +1264,7 @@ func (c *Controller) GoTo(page int) error {
 	if err := primitive.Blocked(r.comp, r.page, behavior.ReasonImperative); err != nil {
 		return err
 	}
-	if !r.goTo(page, behavior.ReasonImperative, true) && r.page.Peek() != page {
+	if !r.goTo(page, behavior.ReasonImperative) && r.page.Peek() != page {
 		return primitive.ErrCanceled
 	}
 	return nil
