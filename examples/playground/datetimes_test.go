@@ -15,7 +15,7 @@ func TestDateTimesSection(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
 		return dateTimesSection(newTheme(cx))
-	}, contract.Desktop, nsgotest.Size(1024, 900), nsgotest.WallTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)))
+	}, nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSMacOS, Idiom: core.IdiomDesktop}), nsgotest.Size(1024, 900), nsgotest.WallTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)))
 
 	// The birthday takes its digits a segment at a time; a date after
 	// today is invalid.
