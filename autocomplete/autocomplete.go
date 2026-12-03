@@ -205,6 +205,9 @@ type root struct {
 	input    *core.Ref
 	// pending is the reason of the part base is handling.
 	pending behavior.Reason
+	// typed is the input's text, ahead of the value while base takes an
+	// edit, so the items it filters are already those for the text.
+	typed *core.Signal[string]
 }
 
 var rootKey = core.NewKey[*root]("nsgo-ui/autocomplete.root", nil)
@@ -237,6 +240,11 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		OnChange: c.OnValueChange, OnCommit: c.OnValueCommit,
 	})
 	c.Controller.Attach(cx, r.state)
+	r.typed = core.NewSignal(cx, r.state.Peek())
+	cx.Effect(func() {
+		v := r.state.Get()
+		cx.Untrack(func() { r.typed.Set(v) })
+	})
 	r.open = primitive.NewState(cx, primitive.StateOptions[bool]{Value: c.Open, Default: c.DefaultOpen, OnChange: c.OnOpenChange})
 	env := cx.Env()
 	sheet := c.Presentation.Resolve(core.Untracked(cx, env.Window).Width, core.Untracked(cx, env.Pointer)) == behavior.PresentSheet
@@ -292,7 +300,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		SubmitOnSelect: c.SubmitOnSelect,
 		OpenOnFocus:    c.OpenOnFocus,
 		Filter:         c.Filter.base(),
-		Query:          func() *string { s := r.state.Get(); return &s },
+		Query:          func() *string { s := r.typed.Get(); return &s },
 		OnQueryChange:  r.queried,
 		OnSubmit:       r.submit,
 		Open:           r.open.Get,
@@ -333,7 +341,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 // empty and there are some.
 func (r *root) items() []Option {
 	c := r.cfg
-	if r.state.Get() == "" {
+	if r.typed.Get() == "" {
 		empty := c.EmptyItems
 		if c.EmptyItemsFunc != nil {
 			empty = c.EmptyItemsFunc()
