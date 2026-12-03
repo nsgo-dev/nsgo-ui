@@ -125,7 +125,7 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `nested-open` | 弹层内打开的嵌套弹层数 | ✓ 所有弹层的 Content |
 | `nested-dialogs` | 对话框内打开的嵌套对话框数 | ✓ `dialog.Root` |
 | `accordion-panel-height` / `-width`、`collapsible-panel-height` / `-width` | 面板内容测得的高度与宽度，供展开动画使用 | ✓ `accordion.Item`、`collapsible.Root`（取自 `behavior.Panel` 的 `Measured`） |
-| `slider-thumb-position` | 滑块拇指在轨道上的位置，百分数 | ✓ `slider.Thumb` |
+| `slider-thumb-position` | 第一个滑块拇指在轨道上的位置，百分数 | ✓ `slider.Root` |
 | `slider-indicator-start` / `-size` | 填充部分在轨道上的起点与长度，百分数 | ✓ `slider.Root` |
 | `rating-fill` | 一颗星被显示的分数（预览或值）填满的比例：0、0.5 或 1 | ✓ `rating.Item` |
 | `progress-value` / `meter-value` | 进度与度量占比，百分数（不确定时为 0） | ✓ `progress.Root`、`meter.Root` |
@@ -185,12 +185,12 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 
 | 组件 | 渲染的 base 组件 | 仍由 nsgo-ui 实现 | 原因 |
 | --- | --- | --- | --- |
-| `checkbox` | `Root` 是 `base.Checkbox`（按压、角色、勾选与半选的无障碍状态；`OnChangeEvent` 带来按压设备） | `Indicator`（`base` 的指示框以 `Display: None` 隐藏）、`Group` 与父级全选、Enter 不切换、`form` | `base.Checkbox` 的指示框只接受类名与样式，不接受 `PartStates` 与 `Ref`，输出不了 `data-slot` 与状态，也不能放在应用想要的位置；`base` 没有复选框组 |
-| `switch`（包名 `switchctl`） | `Root` 是 `base.Switch` | `Thumb`（`base` 的轨道以 `Display: None` 隐藏）、`form` | 同 checkbox 的部件；`base.Switch` 的 `OnChange` 不带按压事件，nsgo-ui 的按压处理经 `Adopt` 接在 `base` 之后，才能报告实际设备 |
-| `slider` | 无（`nsgoui.Slider` 经 `As` 渲染 `base.Slider`） | `Root`、`Value`、`Control`、`Track`、`Indicator`、`Thumb`：按键（`value/number.StepFromKey`）、按下轨道移动最近的滑块、拖动与提交 | `base.Slider` 只支持一个或两个滑块，没有滑块间的最小间距，Page 键固定为范围的十分之一（没有 `LargeStep`，Shift+方向键不加大步长），部件不接受 `PartStates` 与 `Ref`，拖动中显示自己的待定值而不跟随受控值；按文档在 nsgo-ui 暂留实现并提给上游 |
-| `rating` | 无 | 全部：星级 radio 组（`behavior.RovingFocus` 的 `Move`）、半星、悬停预览（`behavior.Preview`）、只读图片角色、`rating-fill` | `Rating` 只在 `ui`（`ui.Rating`），整星、一个可调节元素，没有半星、可取消与只读图片；提议把它下沉到 `base` |
+| `checkbox` | `Root` 是 `base.Checkbox`（按压、角色、勾选与半选的无障碍状态；`OnChangeEvent` 带来按压设备；`NoIndicator`） | `Indicator`、`Group` 与父级全选、Enter 不切换、`form` | `base` 的指示框固定是根部件的第一个子视图且一直挂载；nsgo-ui 的 `Indicator` 可以放在 Root 里任意位置，勾选时才挂载并带动作阶段，所以用 `NoIndicator` 留给应用自己画；`base` 没有复选框组 |
+| `switch`（包名 `switchctl`） | `Root` 是 `base.Switch`（`OnChangeEvent` 带来按压设备；`NoTrack`） | `Thumb`、`form` | `base` 的拇指固定在轨道里；nsgo-ui 的 `Thumb` 可以放在 Root 里任意位置，所以用 `NoTrack` 留给应用自己画 |
+| `slider` | `Root` 是 `base.Slider`：`Control` 是它的 track，`Track` 是 indicator，`Indicator` 是 range，每个 `Thumb` 是 `Thumbs` 里的一项，部件经各自的 `Ref` 与 `Hooks` 输出样式约定；多个滑块、`MinStepsBetweenThumbs`、`LargeStep`、按键、按下轨道、拖动、纵向与 RTL 都用 `base` 的 | 值的状态与 `Reason`（拇指的 `OnKeyDown` 记下按键，变更报告 `stepKey`，其余报告 `drag`）、`OnValueCommit`（`OnChangeEnd` 时提交一次）、`dragging` 状态、松手后焦点移到被拖动的滑块、`Value` 部件、`Format`、位置变量、`form` 与 Agent | `base.Slider` 不报告变更的原因（按下轨道与拖动分不出来，原 `trackPress` 并入 `drag`），部件不接受 `TestID`，拇指共用一套 `Style`（各自的 `Class` 经 `Hooks.ClassFunc` 传入），部件的结构固定，所以 `Control`、`Track`、`Indicator`、`Thumb` 必须依次直接嵌套，Root 的其余子视图排在 `Control` 之后 |
+| `rating` | 无 | 全部：星级 radio 组（`behavior.RovingFocus` 的 `Move`）、半星、悬停预览（`behavior.Preview`）、只读图片角色、`rating-fill` | `base.Rating`（nsgo-dev/nsgo#3015）有半星、悬停预览、可取消与只读图片，但它是一个可调节元素，星星由 `base` 生成，没有各自的 `Ref`、`Hooks` 与 `TestID`；nsgo-ui 的 rating 是由应用放置的 `Item` 组成的 radio 组，每颗星输出 `data-slot` 与状态，换用会改变角色与部件，暂不迁移 |
 
-`nsgoui.Checkbox` 与 `nsgoui.Switch` 把各自 `Root` 的视图交给 `ui.Checkbox` / `ui.Switch` 渲染出的 `base.Checkbox` / `base.Switch`（`As`；`ui.SwitchSystem` 在有系统开关的平台渲染 `core.SystemSwitch`），`nsgoui.Slider` 把 `slider.Root` 的 `Bound` 状态交给 `ui.Slider` 渲染出的 `base.Slider`，拖动的 `OnChangeEnd` 提交一次。Go API 没有破坏；行为上的变化是：按下的 `Source` 是实际设备（原为 `user`）；应用不保存的受控变更不再发出 Agent 变更事件；复选框按 Enter 不再切换；范围滑块（`High`）的 Agent 状态 `value` 是两个值的列表，`setValue` 需要两个值，单值滑块的 `increment` / `decrement` 不变；滑块不再只认 `ReasonDrag`，键盘与拖动之外的变更带各自的原因（拖动仍是 `drag`），拖动结束才提交一次。
+`nsgoui.Checkbox` 与 `nsgoui.Switch` 把各自 `Root` 的视图交给 `ui.Checkbox` / `ui.Switch` 渲染出的 `base.Checkbox` / `base.Switch`（`As`，按压经 `OnChangeEvent`；`ui.SwitchSystem` 在有系统开关的平台渲染 `core.SystemSwitch`），`nsgoui.Slider` 把 `slider.Root` 的 `Bound` 状态交给 `ui.Slider` 渲染出的 `base.Slider`，拖动的 `OnChangeEnd` 提交一次。Go API 没有破坏；行为上的变化是：按下的 `Source` 是实际设备（原为 `user`）；应用不保存的受控变更不再发出 Agent 变更事件；复选框按 Enter 不再切换；范围滑块（`High`）的 Agent 状态 `value` 是两个值的列表，`setValue` 需要两个值，单值滑块的 `increment` / `decrement` 不变；滑块不再只认 `ReasonDrag`，键盘与拖动之外的变更带各自的原因（拖动仍是 `drag`），拖动结束才提交一次。
 
 ### 组件调研
 
@@ -220,10 +220,10 @@ NSGo 的 `base` 是它自带的无样式组件，负责行为、状态和无障�
 | `accordion` | `Accordion`、`AccordionItem`、`AccordionHeader`、`AccordionTrigger`、`AccordionPanel` | 单开或多开、单开不可收起、触发器间的方向键、按压来源、退出阶段与内容尺寸 | `OnOpenChange` 逐项可取消、`OnOpenChangeComplete`、面板尺寸变量、Controller | 禁用的触发器保持可聚焦 | wrap（已迁移）+ upstream |
 | `collapsible` | `Collapsible`、`CollapsibleTrigger`、`CollapsiblePanel` | 展开收起、Trigger 与 Panel 部件、保持挂载、退出阶段与内容尺寸 | 动画完成回调、面板尺寸变量 | 禁用的触发器保持可聚焦 | wrap（已迁移） |
 | `radiogroup` | `RadioGroup`、`Radio` | 单一停靠点、方向键选中 | `form`、只读、Indicator 动效 | 只读、方向 | wrap + upstream |
-| `checkbox` | `Checkbox` | 按压、勾选与半选、角色与无障碍状态 | `Indicator` 部件、`CheckboxGroup` 与父级全选、Enter 不切换、`form` | 部件的 `Hooks` 与 `Ref`、复选框组 | wrap（已迁移；`nsgoui.Checkbox` 建在其上）+ upstream |
-| `switch` | `Switch` | 按压、开关状态、角色 | `Thumb` 部件、`form` | 部件的 `Hooks` 与 `Ref`、带按压事件的 `OnChange` | wrap（已迁移；`nsgoui.Switch` 建在其上）+ upstream |
-| `slider` | `Slider` | 一或两个滑块、拖动、按键、对数刻度 | 多个滑块与最小间距、`LargeStep`、`Value` / `Control` 部件、`Format`、位置变量 | 两个以上滑块、最小间距、可设的大步长、部件的 `Hooks` 与 `Ref`、拖动中跟随受控值 | core（暂留，见上表）+ upstream；`nsgoui.Slider` 渲染 `base.Slider` |
-| `rating` | 无（`ui.Rating` 只在 `ui`） | — | 星级 radio 组、半星、悬停预览、`Deselectable`、只读图片 | 整个组件 | core（暂留）+ upstream（提议把 `Rating` 下沉到 `base`） |
+| `checkbox` | `Checkbox` | 按压、勾选与半选、角色与无障碍状态、指示框的 `Hooks` 与 `Ref`、`NoIndicator` | `Indicator` 部件、`CheckboxGroup` 与父级全选、Enter 不切换、`form` | 复选框组 | wrap（已迁移；`nsgoui.Checkbox` 建在其上） |
+| `switch` | `Switch` | 按压与 `OnChangeEvent`、开关状态、角色、部件的 `Hooks` 与 `Ref`、`NoTrack` | `Thumb` 部件、`form` | 无 | wrap（已迁移；`nsgoui.Switch` 建在其上） |
+| `slider` | `Slider` | 任意个滑块与最小间距、`LargeStep`、拖动中跟随受控值、按键、对数刻度、部件的 `Hooks` 与 `Ref` | `Value` 部件、`Format`、位置变量、`Reason` 与提交、`form` | 变更原因、部件的 `TestID`、各拇指自己的样式 | wrap（已迁移；`nsgoui.Slider` 渲染 `base.Slider`）+ upstream |
+| `rating` | `Rating`（一个可调节元素） | 半星、悬停预览、可取消、只读图片、每颗星的填充 | 由应用放置的星级 radio 组（`Item`）、各星的样式约定、`OnHoverChange`、`form` | radio 组的形态、每颗星的 `Ref` 与 `Hooks` | core（暂留，见上表） |
 | `toggle` | `Toggle`、`ToggleGroup` | 按下状态、组内单一停靠点 | 组的值（单选或多选）、`form` | 组的值 | wrap |
 | `segmented` | `ToggleGroup`（单选） | 单一停靠点 | 必选、指示器与方向 | 必选单选与指示器 | compose（`ToggleGroup` + 指示器）+ upstream |
 | `toolbar` | `Toolbar`、`ToolbarGroup`、`ToolbarSeparator` | 单一停靠点、记住上次项、轴向 | 项的 Agent 动作 | 无 | wrap |
