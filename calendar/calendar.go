@@ -237,8 +237,8 @@ type rootCtx struct {
 	// resync has base show the value again after a change it reported was
 	// refused, as it shows its own pick at once.
 	resync *core.Signal[int]
-	// link is the date picker the calendar picks for, and start the start
-	// of a range picked halfway, which base keeps to itself.
+	// link is the date picker the calendar picks for, whose base.DatePicker
+	// takes the picks, and start the start of a range picked halfway.
 	link  *datelink.Link
 	start *core.Signal[date.ISODate]
 }
@@ -304,7 +304,7 @@ func toTime(d date.ISODate) time.Time {
 }
 
 // linked is c picking for the date picker l: its mode, value and, where c
-// sets none, bounds and locale.
+// sets none, bounds.
 func (c Root) linked(l *datelink.Link) Root {
 	c.Mode = Single
 	if l.Range {
@@ -331,9 +331,6 @@ func (c Root) linked(l *datelink.Link) Root {
 	if l.Unavailable != nil {
 		c.Unavailable = append(slices.Clone(c.Unavailable), Matcher(l.Unavailable))
 	}
-	if c.Locale == "" {
-		c.Locale = l.Locale
-	}
 	return c
 }
 
@@ -351,10 +348,17 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		label = "Calendar"
 	}
 	r := &rootCtx{cx: cx, cfg: c, resync: core.NewSignal(cx, 0), link: link, start: core.NewSignal(cx, date.ISODate{})}
-	if link != nil && link.Start != nil {
+	if link != nil && link.Dropped != nil {
+		// base reports a range's start to the picker, not its dropping.
+		prev := date.ISODate{}
 		cx.Effect(func() {
 			s := r.start.Get()
-			cx.Untrack(func() { link.Start(s) })
+			cx.Untrack(func() {
+				if s.IsZero() && !prev.IsZero() {
+					link.Dropped(prev)
+				}
+				prev = s
+			})
 		})
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
@@ -448,7 +452,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	if c.PageBy == PageSingle {
 		pageBy = base.CalendarPageBySingle
 	}
-	out := primitive.Adopt(cx, base.Calendar{
+	bc := base.Calendar{
 		Ref: v.Ref, Hooks: primitive.Hooks(v),
 		Value: func() base.DateValue {
 			r.resync.Get()
@@ -499,7 +503,14 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		Parts:         true,
 		Children:      v.Children,
 		Class:         v.Class, Style: v.Style, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
+	}
+	if link != nil {
+		// In a date picker base's calendar picks the base.DatePicker's
+		// value itself, closing it as a pick does.
+		bc.Value, bc.Dates, bc.Range = nil, nil, false
+		bc.OnValueChange = func(base.CalendarChange) { r.start.Set(date.ISODate{}) }
+	}
+	out := primitive.Adopt(cx, bc, v)
 	return r.comp.Root(out)
 }
 
