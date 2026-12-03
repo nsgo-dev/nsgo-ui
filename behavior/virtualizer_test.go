@@ -162,3 +162,37 @@ func (f *virtualFixture) set(fn func()) {
 	f.app.Post(fn)
 	f.app.Settle()
 }
+
+func TestVirtualizerKeptRowsFollowTheirKeys(t *testing.T) {
+	var keys *core.Signal[int]
+	var v *behavior.Virtualizer
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		// keys is the first key: the rows are keys, keys+1, ...
+		keys = core.NewSignal(cx, 0)
+		v = behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
+			Count: func() int { return 200 },
+			Key:   func(i int) any { return fmt.Sprint("k", keys.Get()+i) },
+			Keep:  func() []int { return []int{1} },
+			Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
+				id := row.Key.(string)
+				if row.Kept {
+					id += "-kept"
+				}
+				return core.View{TestID: id, Style: core.Style{Height: core.Pt(30)}}
+			},
+		})
+		return v.List(core.List{Style: core.Style{Height: core.Pt(300)}})
+	}, desktopEnv)
+	app.Post(func() { v.ScrollToIndex(120, core.ScrollAlignStart, false) })
+	app.Settle()
+	if len(app.QueryMounted("id:k1-kept")) != 1 {
+		t.Fatalf("row 1 is not kept\n%s", app.Dump())
+	}
+	// A row comes in above the kept index: the kept copy shows the row
+	// now at that index.
+	app.Post(func() { keys.Set(5) })
+	app.Settle()
+	if len(app.QueryMounted("id:k1-kept")) != 0 || len(app.QueryMounted("id:k6-kept")) != 1 {
+		t.Fatalf("the kept copy did not follow its index to another row\n%s", app.Dump())
+	}
+}

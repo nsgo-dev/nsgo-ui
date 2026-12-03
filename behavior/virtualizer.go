@@ -184,7 +184,9 @@ func (v *Virtualizer) keptRows() core.Node {
 	rows := func() []keyed {
 		var out []keyed
 		for _, i := range kept.Get() {
-			out = append(out, keyed{i, core.Untracked(v.cx, func() any { return v.key(i) })})
+			// Tracked: the rows at the kept indices may change while the
+			// indices stay, as rows above them come and go.
+			out = append(out, keyed{i, v.key(i)})
 		}
 		return out
 	}
