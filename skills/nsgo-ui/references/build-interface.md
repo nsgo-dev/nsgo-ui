@@ -4,14 +4,14 @@ Compose screens from the agent-ready wrappers and the headless components. Each 
 
 ## Controls (root package `nsgoui`)
 
-`nsgoui.Button`, `Input`, `Switch`, `Checkbox`, `Select[T]` and `Slider` are the `nsgo/ui` types of the same name (`type Input ui.Input`; `Button` is a struct of `ui.Button`'s fields plus `OnAction`). They take the same fields (`Label`, `Value`, `OnChange`, `TestID`, ...) and also register with the bridge. Always use these, never bare `ui.*`, for anything an agent should operate. `Button` and `Input` are the headless `button.Root` and `input.Root` drawn as `ui.Button` and `ui.Input`: they behave as those do, and agents read a read-only `Input` as `readOnly`. `Checkbox`, `Switch` and `Slider` are the headless `checkbox.Root`, `switchctl.Root` and `slider.Root` drawn as their `ui` types: a press reports its real device, a checkbox ignores Enter, and a range `Slider` (`High`) reports `value` as two numbers that `setValue` takes together. For your own look use the headless `button`, `input`, `textarea`, `label`, `checkbox`, `switch`, `slider` and `rating` packages.
+`nsgoui.Button`, `Input`, `Switch`, `Checkbox`, `Select[T]` and `Slider` are the `nsgo/ui` types of the same name (`type Input ui.Input`; `Button` is a struct of `ui.Button`'s fields plus `OnAction`). They take the same fields (`Label`, `Value`, `OnChange`, `TestID`, ...) and also register with the bridge. Always use these, never bare `ui.*`, for anything an agent should operate. `Button` and `Input` are the headless `button.Root` and `input.Root` drawn as `ui.Button` and `ui.Input`: they behave as those do, and agents read a read-only `Input` as `readOnly`. `Checkbox`, `Switch`, `Select[T]` and `Slider` are the headless `checkbox.Root`, `switchctl.Root`, `select.Root` and `slider.Root` drawn as their `ui` types: a press reports its real device, a checkbox ignores Enter, and a range `Slider` (`High`) reports `value` as two numbers that `setValue` takes together. A `Select[T]` chooses by typeahead on the closed field and by a press dragged onto an option, and agents may also `open` and `close` it. For your own look use the headless `button`, `input`, `textarea`, `label`, `checkbox`, `switch`, `select`, `autocomplete`, `slider` and `rating` packages.
 
 | Wrapper | Agent kind | State | Actions |
 | --- | --- | --- | --- |
 | `Button` | `button` | `busy`; `pending`, `error` with `OnAction` | `press` |
 | `Input` | `input` (Secret when `Masked`) | `value` | `setValue`, `clear`, `submit` |
 | `Switch`, `Checkbox` | `switch`, `checkbox` | `checked` | `setChecked`, `toggle` |
-| `Select[T]` | `select` | `value`, options as items | `setValue` (`clear` with `OnClear`) |
+| `Select[T]` | `select` | `value`, `open`, options as items | `setValue`, `toggle`, `clear` (with `OnClear`), `open`, `close`, `setOpen` |
 | `Slider` | `slider` | `value`, `min`, `max`, `step` | `setValue`, `increment`, `decrement` |
 
 ## Styling
