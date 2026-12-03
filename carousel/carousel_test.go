@@ -166,12 +166,13 @@ func TestCarouselLoopSlidesPerPageAlignAndProgress(t *testing.T) {
 		}
 	})
 
-	// Progress advances smoothly from 0 to 1.
+	// Progress follows the offset: in a seamless loop, its share of a
+	// period of the three slides.
 	f.app.Press("id:next")
 	f.app.Advance(500 * time.Millisecond)
 	f.read(func(s carousel.State) {
-		if math.Abs(s.Progress()-0.5) > 0.05 {
-			t.Fatalf("progress at page 1/2 = %v, want ~0.5", s.Progress())
+		if math.Abs(s.Progress()-1.0/3) > 0.01 {
+			t.Fatalf("progress on the second of three looping slides = %v, want ~1/3", s.Progress())
 		}
 	})
 
@@ -432,4 +433,20 @@ func TestCarouselControlledCancelAndAgent(t *testing.T) {
 		}
 	})
 	app.Settle()
+}
+
+// TestCarouselDisabled keeps the user from moving a disabled carousel:
+// its content does not scroll and its buttons are disabled.
+func TestCarouselDisabled(t *testing.T) {
+	f := start(t, carousel.Root{Disabled: func() bool { return true }}, 3)
+	f.app.DragScroll("id:content", core.Point{X: 300}, 0)
+	f.app.Advance(time.Second)
+	f.read(func(s carousel.State) {
+		if s.Page() != 0 || s.Offset() != 0 {
+			t.Fatalf("a disabled carousel moved to page %d at %v", s.Page(), s.Offset())
+		}
+	})
+	if f.app.Enabled("id:next") {
+		t.Fatal("Next is enabled in a disabled carousel")
+	}
 }
