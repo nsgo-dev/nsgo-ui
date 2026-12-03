@@ -129,9 +129,15 @@ func (h *harness) lastChange() string {
 	return h.changes[len(h.changes)-1]
 }
 
-// file returns a core.File named name of size bytes.
-func file(name string, size int64) core.File {
-	return core.File{Name: name, Size: size, Path: "/tmp/" + name}
+// file returns a picked core.File named name of size bytes, written into a
+// folder of the test's own so that no file on the host takes its place.
+func file(t *testing.T, name string, size int64) core.File {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(strings.Repeat("x", int(size))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return core.File{Name: name, Size: size, Path: p}
 }
 
 // disk writes files of the given sizes into a new folder and returns it.
@@ -173,18 +179,17 @@ func TestPickerAddsCheckedFiles(t *testing.T) {
 		},
 		Picker: core.PickFilesOptions{Title: "Attach"},
 	})
-	h.app.PickFiles = func(nsgotest.FilePick) []core.File {
-		return []core.File{
-			file("a.png", 10),
-			file("doc.pdf", 50),
-			file("notes.txt", 10),
-			file("huge.png", 500),
-			file("tiny.jpg", 1),
-			file("secret.png", 10),
-			file("b.png", 10),
-			file("c.png", 10),
-		}
+	picked := []core.File{
+		file(t, "a.png", 10),
+		file(t, "doc.pdf", 50),
+		file(t, "notes.txt", 10),
+		file(t, "huge.png", 500),
+		file(t, "tiny.jpg", 1),
+		file(t, "secret.png", 10),
+		file(t, "b.png", 10),
+		file(t, "c.png", 10),
 	}
+	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return picked }
 	h.app.Press("id:trigger")
 	if len(h.app.FilePicks) != 1 {
 		t.Fatalf("picks %d, want 1", len(h.app.FilePicks))
@@ -212,7 +217,8 @@ func TestPickerAddsCheckedFiles(t *testing.T) {
 	}
 	// Full: another pick refuses everything as too many.
 	h.rejects = nil
-	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{file("d.png", 10)} }
+	more := file(t, "d.png", 10)
+	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{more} }
 	h.app.Press("id:trigger")
 	h.want(t, "a.png", "doc.pdf", "b.png")
 	if !slices.Equal(h.rejects, []string{"d.png:too-many-files"}) {
@@ -226,13 +232,31 @@ func TestPickerAddsCheckedFiles(t *testing.T) {
 	}
 }
 
+// A picked file is checked with the size and type the platform reported:
+// the input does not read its path again.
+func TestPickerTrustsReportedSizeAndType(t *testing.T) {
+	h := start(t, fileinput.Root{Multiple: true, Accept: []string{"image/*"}, MaxSize: 100})
+	gone := t.TempDir()
+	picked := []core.File{
+		{Name: "scan", MIME: "image/png", Size: 10, Path: filepath.Join(gone, "scan")},
+		{Name: "big.png", Size: 500, Path: filepath.Join(gone, "big.png")},
+	}
+	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return picked }
+	h.app.Press("id:trigger")
+	h.want(t, "scan")
+	if !slices.Equal(h.rejects, []string{"big.png:file-too-large"}) {
+		t.Fatalf("rejects %q", h.rejects)
+	}
+}
+
 func TestSingleFileReplaces(t *testing.T) {
 	h := start(t, fileinput.Root{})
+	picked := file(t, "a.txt", 1)
 	h.app.PickFiles = func(p nsgotest.FilePick) []core.File {
 		if p.Limit != 1 {
 			t.Errorf("single pick limit %d", p.Limit)
 		}
-		return []core.File{file("a.txt", 1)}
+		return []core.File{picked}
 	}
 	h.app.Press("id:trigger")
 	h.want(t, "a.txt")
@@ -366,19 +390,20 @@ func TestCaptureFallsBackToPicker(t *testing.T) {
 	h := start(t, fileinput.Root{View: core.View{Children: []core.Node{
 		fileinput.Trigger{Capture: true, View: core.View{TestID: "camera", Children: text("Take photo")}},
 	}}})
-	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{file("a.jpg", 1)} }
+	picked := file(t, "a.jpg", 1)
+	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{picked} }
 	h.app.Press("id:camera")
 	if len(h.app.Photos) != 0 || len(h.app.FilePicks) != 1 {
 		t.Fatalf("photos %d picks %d: no camera must open the picker", len(h.app.Photos), len(h.app.FilePicks))
 	}
 }
 
-func many() []fileinput.File {
-	return []fileinput.File{{File: file("a.txt", 1)}, {File: file("b.txt", 2)}, {File: file("c.txt", 3)}}
+func many(t *testing.T) []fileinput.File {
+	return []fileinput.File{{File: file(t, "a.txt", 1)}, {File: file(t, "b.txt", 2)}, {File: file(t, "c.txt", 3)}}
 }
 
 func TestListKeyboard(t *testing.T) {
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many()})
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t)})
 	contract.CheckPattern(t, h.app, contract.PatternListbox, contract.PatternOptions{
 		Selector: "id:list",
 		Items:    []string{"id:item-a.txt", "id:item-b.txt", "id:item-c.txt"},
@@ -409,7 +434,7 @@ func TestListKeyboard(t *testing.T) {
 }
 
 func TestListIsOneTabStop(t *testing.T) {
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many()})
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t)})
 	stops := 0
 	for _, id := range []string{"a.txt", "b.txt", "c.txt"} {
 		if v := h.app.Find("id:item-" + id); v.Props.Focusable {
@@ -425,7 +450,7 @@ func TestListIsOneTabStop(t *testing.T) {
 }
 
 func TestHorizontalListRTL(t *testing.T) {
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(), View: core.View{Children: []core.Node{
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t), View: core.View{Children: []core.Node{
 		fileinput.List{Horizontal: true, View: core.View{TestID: "list", Style: core.Style{Direction: core.Row}}, Row: func(cx *core.Scope, file func() fileinput.File) core.Node {
 			name := file().Name
 			return fileinput.Item{View: core.View{TestID: "item-" + name, Style: core.Style{Width: core.Pt(40)}, Children: text(name)}}
@@ -435,7 +460,7 @@ func TestHorizontalListRTL(t *testing.T) {
 }
 
 func TestItemRemove(t *testing.T) {
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many()})
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t)})
 	h.app.Press("id:rm-b.txt")
 	h.want(t, "a.txt", "c.txt")
 	if !h.pressed("removePress") {
@@ -453,7 +478,7 @@ func TestCanceledChangeKeepsFiles(t *testing.T) {
 	app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return fileinput.Root{
 			Multiple:     true,
-			DefaultValue: many(),
+			DefaultValue: many(t),
 			View:         core.View{Label: "Files", Children: parts()},
 			OnValueChange: func(v []fileinput.File, d *primitive.Details) {
 				if d.Reason == fileinput.ReasonRemovePress {
@@ -476,8 +501,9 @@ func TestCanceledChangeKeepsFiles(t *testing.T) {
 
 func TestReadOnlyAndDisabled(t *testing.T) {
 	ro := true
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(), ReadOnly: func() bool { return ro }})
-	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{file("d.txt", 1)} }
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t), ReadOnly: func() bool { return ro }})
+	picked := file(t, "d.txt", 1)
+	h.app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{picked} }
 	h.app.Press("id:trigger")
 	if !h.app.Find("id:rm-a.txt").Props.Disabled {
 		t.Fatal("a remove button of a read-only input is enabled")
@@ -500,12 +526,13 @@ func TestReadOnlyAndDisabled(t *testing.T) {
 
 func TestController(t *testing.T) {
 	ctl := fileinput.NewController()
-	if err := ctl.Add(fileinput.File{File: file("x.txt", 1)}); err != primitive.ErrNotMounted {
+	if err := ctl.Add(fileinput.File{File: file(t, "x.txt", 1)}); err != primitive.ErrNotMounted {
 		t.Fatalf("Add before mounting: %v", err)
 	}
 	h := start(t, fileinput.Root{Multiple: true, Controller: ctl, Accept: []string{".txt"}})
+	x, y := fileinput.File{File: file(t, "x.txt", 1)}, fileinput.File{File: file(t, "y.png", 1)}
 	h.app.Post(func() {
-		if err := ctl.Add(fileinput.File{File: file("x.txt", 1)}, fileinput.File{File: file("y.png", 1)}); err != nil {
+		if err := ctl.Add(x, y); err != nil {
 			t.Error(err)
 		}
 	})
@@ -560,7 +587,7 @@ func TestWindowDropzoneTarget(t *testing.T) {
 }
 
 func TestAgent(t *testing.T) {
-	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many()})
+	h := start(t, fileinput.Root{Multiple: true, DefaultValue: many(t)})
 	contract.CheckAgentReady(t, h.app, h.bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{"Attachments"},
 		Components: []contract.ComponentCheck{{
