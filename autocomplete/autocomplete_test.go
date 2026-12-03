@@ -186,6 +186,13 @@ func TestInlineComplete(t *testing.T) {
 	if got := last(t, log); got.value != "b" {
 		t.Fatalf("Backspace changed the value: %v", got)
 	}
+	// The completion is the first item starting with the text, even when
+	// an earlier one holds it.
+	app = start(t, autocomplete.Root{InlineComplete: true, Items: []autocomplete.Option{{Value: "Amsterdam"}, {Value: "Tokyo"}}})
+	app.Type(id("input"), "t")
+	if got := app.Find(id("input")).Text; got != "tokyo" {
+		t.Fatalf("the input shows %q, not Tokyo's completion", got)
+	}
 }
 
 func TestSubmitOnSelectOpenOnFocusAndEmptyItems(t *testing.T) {
@@ -317,7 +324,9 @@ func TestAgentReadOnlyAndSheet(t *testing.T) {
 	})
 	log := contract.Changes(app, bridge)
 	var res agent.ActResult
-	app.Post(func() { res = bridge.Act(context.Background(), []agent.Step{{Ref: "City", Action: "setValue", Args: []any{"Oslo"}}}) })
+	app.Post(func() {
+		res = bridge.Act(context.Background(), []agent.Step{{Ref: "City", Action: "setValue", Args: []any{"Oslo"}}})
+	})
 	app.Settle()
 	if !res.OK || app.Find(id("input")).Text != "Oslo" {
 		t.Fatalf("setValue: %+v", res)
