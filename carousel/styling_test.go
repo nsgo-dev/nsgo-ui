@@ -37,7 +37,7 @@ func TestCarouselSlotsAndStates(t *testing.T) {
 	horizontal := "orientation=horizontal"
 	probe.CheckData(t, app, "id:root", []string{"slot=carousel", horizontal, "can-next"}, "can-previous", "playing")
 	probe.CheckData(t, app, "id:viewport", []string{"slot=carousel-viewport", horizontal})
-	probe.CheckData(t, app, "id:content", []string{"slot=carousel-content", horizontal}, "dragging")
+	// The Content is a core.Scroll, which takes no part states.
 	probe.CheckData(t, app, "id:slide-0", []string{"slot=carousel-item", horizontal, "active", "selected"}, "inert")
 	probe.CheckData(t, app, "id:slide-1", []string{"inert"}, "active", "selected")
 	probe.CheckData(t, app, "id:prev", []string{"slot=carousel-previous", horizontal, "disabled"})
@@ -46,10 +46,10 @@ func TestCarouselSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:group", []string{"slot=carousel-indicator-group", horizontal})
 	probe.CheckData(t, app, "id:ind-0", []string{"slot=carousel-indicator", "selected"})
 	if v := app.Find("id:slide-0"); v.Props.Role != core.RoleGroup || v.Props.Label != "1 of 3" {
-		t.Fatalf("an Item, a base.CarouselItem, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("an Item has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if v := app.Find("id:ind-1"); v.Props.Role != core.RoleTab {
-		t.Fatalf("an Indicator, a base.Button, has role %v", v.Props.Role)
+		t.Fatalf("an Indicator has role %v", v.Props.Role)
 	}
 
 	app.Press("id:next")

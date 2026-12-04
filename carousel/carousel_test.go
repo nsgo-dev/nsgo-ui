@@ -450,3 +450,34 @@ func TestCarouselDisabled(t *testing.T) {
 		t.Fatal("Next is enabled in a disabled carousel")
 	}
 }
+
+// TestCarouselRootKeys moves a focused Root with the arrows, mirrored right
+// to left, and Home and End.
+func TestCarouselRootKeys(t *testing.T) {
+	f := start(t, carousel.Root{}, 4)
+	page := func(want int, after string) {
+		t.Helper()
+		f.read(func(s carousel.State) {
+			if s.Page() != want {
+				t.Fatalf("page after %s = %d, want %d", after, s.Page(), want)
+			}
+		})
+	}
+	f.app.Focus("id:carousel")
+	f.app.Key("right")
+	page(1, "Right")
+	f.app.Key("end")
+	page(3, "End")
+	f.app.Key("left")
+	page(2, "Left")
+	f.app.Key("home")
+	page(0, "Home")
+	if f.reasons[len(f.reasons)-1] != behavior.ReasonKeyboard.String() {
+		t.Fatalf("reasons = %v, want keyboard", f.reasons)
+	}
+
+	f.app.SetEnvironment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Lifecycle: core.LifecycleActive, RTL: true})
+	f.app.Focus("id:carousel")
+	f.app.Key("left")
+	page(1, "Left right to left")
+}

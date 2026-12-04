@@ -12,11 +12,13 @@
 //			carousel.IndicatorGroup{View: core.View{Label: "Slides"}, Children: indicators},
 //		}}
 //
-// The Root is a base.Carousel and the Content its base.CarouselContent: a
-// native scroll view along the axis that snaps to the pages, so a swipe,
-// a fling, the wheel and the touchpad follow the platform. A Viewport
-// around the Content is optional: it sizes and clips it, the Content
-// filling it.
+// The Content is a native scroll view along the axis that snaps to the
+// pages, so a swipe, a fling, the wheel and the touchpad follow the
+// platform; a carousel that loops lays the slides around it seamlessly
+// while they span it and one slide more. A Viewport around the Content is
+// optional: it sizes and clips it, the Content filling it. The Root is a
+// Tab stop: while it has the focus the arrows along the axis, swapped
+// right to left, and Home and End move.
 //
 // SlidesPerPage moves that many slides a page (1 when 0), each sized to
 // that share of the Content unless its style sizes it, or with
@@ -37,11 +39,11 @@
 // reactive Progress, Page, PageCount, Offset, Playing, Paused and Dragging
 // signals.
 //
-// Every Item renders base.CarouselItem and every button base.Button. Every
-// part shows its slot ("carousel", "carousel-viewport", "carousel-content",
-// "carousel-item", "carousel-previous", "carousel-next",
-// "carousel-indicator-group", "carousel-indicator", "carousel-play-toggle")
-// and the "orientation" data state; the Root shows "dragging", "playing",
+// Every part but the Content shows its slot ("carousel",
+// "carousel-viewport", "carousel-item", "carousel-previous",
+// "carousel-next", "carousel-indicator-group", "carousel-indicator",
+// "carousel-play-toggle") and the "orientation" data state: the Content is
+// a core.Scroll, which takes no part states; the Root shows "dragging", "playing",
 // "paused", "can-previous" and "can-next", an Item "active" or "inert" and
 // "selected", buttons "disabled", an Indicator "selected" and the
 // PlayToggle "playing" and "paused".
@@ -58,7 +60,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -166,40 +167,21 @@ type State interface {
 	Settling() bool
 }
 
-type slideRecord struct {
-	ref    *core.Ref
-	label  func() string
-	origin float64
-	length float64
-	sized  bool
-}
-
-// scrolled is what the Content's scroll view last reported.
-type scrolled struct {
-	viewport, offset float64
-}
-
 type rootCtx struct {
-	cx        *core.Scope
-	opts      Root
-	comp      *primitive.Component
-	page      *primitive.State[int]
-	playing   *primitive.State[bool]
-	roving    *behavior.RovingFocus
-	state     *base.CarouselState
-	rootRef   *core.Ref
-	slides    []*slideRecord
-	changed   *core.Signal[int]
-	layoutSeq *core.Signal[int]
-	vpSize    *core.Signal[core.Size]
-	scroll    *core.Signal[scrolled]
-	hovering  *core.Signal[bool]
-	focused   *core.Signal[bool]
-	// reason is what moves the carousel through its State, for the change
-	// base asks about; 0 for base's own.
-	reason behavior.Reason
-	// moved says the last change base asked about went through.
-	moved bool
+	cx       *core.Scope
+	opts     Root
+	comp     *primitive.Component
+	page     *primitive.State[int]
+	playing  *primitive.State[bool]
+	roving   *behavior.RovingFocus
+	engine   *engine
+	rootRef  *core.Ref
+	vpSize   *core.Signal[core.Size]
+	hovering *core.Signal[bool]
+	focused  *core.Signal[bool]
+	// rootFocused says the Root itself has the focus, which its keys
+	// follow.
+	rootFocused *core.Signal[bool]
 }
 
 var rootKey = core.NewKey[*rootCtx]("nsgo-ui/carousel.Root", nil)
@@ -235,13 +217,14 @@ func (r *rootCtx) states(fn func() []string) func() core.PartStates {
 	})
 }
 
-// button renders v, part's, as a base.Button with role.
-func (r *rootCtx) button(cx *core.Scope, v core.View, part string, role core.Role) core.View {
+// button returns v, part's, with role and slot, to bind as a
+// primitive.Pressable.
+func (r *rootCtx) button(v core.View, part string, role core.Role) core.View {
 	if v.Role == core.RoleNone {
 		v.Role = role
 	}
 	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("carousel", part)), v.PartStates)
-	return primitive.Button(cx, v)
+	return v
 }
 
 // disabledData returns DataDisabled while disabled is true.
@@ -271,31 +254,10 @@ func (r *rootCtx) perPage() int {
 	return max(r.opts.SlidesPerPage, 1)
 }
 
-func (r *rootCtx) sortedSlides() []*slideRecord {
-	r.changed.Get()
-	slices.SortStableFunc(r.slides, func(a, b *slideRecord) int {
-		switch {
-		case a.ref.Before(b.ref):
-			return -1
-		case b.ref.Before(a.ref):
-			return 1
-		}
-		return 0
-	})
-	return r.slides
-}
-
-func (r *rootCtx) addSlide(cx *core.Scope, rec *slideRecord) {
-	r.slides = append(r.slides, rec)
-	cx.Untrack(func() { r.changed.Update(func(n int) int { return n + 1 }) })
-	cx.Cleanup(func() {
-		r.slides = slices.DeleteFunc(r.slides, func(s *slideRecord) bool { return s == rec })
-		cx.Untrack(func() { r.changed.Update(func(n int) int { return n + 1 }) })
-	})
-}
-
+// slideIndex returns the index of the slide whose view is ref, -1 for
+// none, and how many there are. Tracked.
 func (r *rootCtx) slideIndex(ref *core.Ref) (int, int) {
-	slides := r.sortedSlides()
+	slides := r.engine.sorted()
 	for i, s := range slides {
 		if s.ref == ref {
 			return i, len(slides)
@@ -306,7 +268,7 @@ func (r *rootCtx) slideIndex(ref *core.Ref) (int, int) {
 
 // slideOf is page p's first slide. Tracked.
 func (r *rootCtx) slideOf(p int) int {
-	pages := r.state.Pages()
+	pages := r.engine.pageFirsts()
 	if len(pages) == 0 {
 		return 0
 	}
@@ -314,7 +276,7 @@ func (r *rootCtx) slideOf(p int) int {
 }
 
 // pageOf is the page slide i is on. Tracked.
-func (r *rootCtx) pageOf(i int) int { return max(r.state.PageOf(i), 0) }
+func (r *rootCtx) pageOf(i int) int { return max(r.engine.pageOf(i), 0) }
 
 func (r *rootCtx) Page() int {
 	n := r.PageCount()
@@ -324,24 +286,28 @@ func (r *rootCtx) Page() int {
 	return min(max(r.page.Get(), 0), n-1)
 }
 
-func (r *rootCtx) PageCount() int { return len(r.state.Pages()) }
+func (r *rootCtx) PageCount() int { return len(r.engine.pageFirsts()) }
 
-func (r *rootCtx) SlideCount() int { return len(r.sortedSlides()) }
+func (r *rootCtx) SlideCount() int { return len(r.engine.sorted()) }
 
-func (r *rootCtx) Offset() core.Points { return core.Points(r.state.Offset()) }
+func (r *rootCtx) Offset() core.Points { return core.Points(r.engine.Offset()) }
 
-func (r *rootCtx) Progress() float64 { return r.state.Progress() }
+func (r *rootCtx) Progress() float64 { return r.engine.Progress() }
 
 func (r *rootCtx) blocked() bool { return r.comp.Disabled() || r.comp.ReadOnly() }
 
-func (r *rootCtx) CanPrevious() bool { return !r.blocked() && r.state.CanPrevious() }
+func (r *rootCtx) CanPrevious() bool {
+	return !r.blocked() && r.engine.step(r.engine.shown.Get(), false) >= 0
+}
 
-func (r *rootCtx) CanNext() bool { return !r.blocked() && r.state.CanNext() }
+func (r *rootCtx) CanNext() bool {
+	return !r.blocked() && r.engine.step(r.engine.shown.Get(), true) >= 0
+}
 
 func (r *rootCtx) Playing() bool  { return r.playing.Get() }
-func (r *rootCtx) Dragging() bool { return r.state.Dragging() }
+func (r *rootCtx) Dragging() bool { return r.engine.dragging.Get() }
 
-// Settling is false: base's scroll view settles on a page natively and
+// Settling is false: the scroll view settles on a page natively and
 // reports no settling.
 func (r *rootCtx) Settling() bool { return false }
 
@@ -366,23 +332,9 @@ func (r *rootCtx) Autoplaying() bool {
 	return r.Playing() && !r.Paused() && r.PageCount() > 1
 }
 
-// changing hears a move to slide index base is about to make, with what
-// makes it, and asks the page state, reporting whether it moved.
-func (r *rootCtx) changing(index int, why base.CarouselReason) bool {
-	reason := r.reason
-	if reason == 0 {
-		switch why {
-		case base.CarouselReasonDrag:
-			reason = behavior.ReasonDrag
-		case base.CarouselReasonKey:
-			reason = behavior.ReasonKeyboard
-		case base.CarouselReasonAutoplay:
-			reason = ReasonAutoplay
-		default:
-			reason = behavior.ReasonImperative
-		}
-	}
-	r.moved = false
+// changing hears a move to slide index for reason and asks the page
+// state, reporting whether it moved.
+func (r *rootCtx) changing(index int, reason behavior.Reason) bool {
 	if core.Untracked(r.cx, r.blocked) {
 		return false
 	}
@@ -397,7 +349,6 @@ func (r *rootCtx) changing(index int, why base.CarouselReason) bool {
 	if !changed && r.page.Peek() != target {
 		return false
 	}
-	r.moved = true
 	if changed && reason != ReasonAutoplay {
 		behavior.Announce(r.cx, fmt.Sprintf("Slide %d of %d", target+1, n), behavior.Polite)
 	}
@@ -421,7 +372,7 @@ func (r *rootCtx) goTo(target int, reason behavior.Reason) bool {
 	if target == r.page.Peek() {
 		return false
 	}
-	return r.move(reason, func() { r.state.GoTo(core.Untracked(r.cx, func() int { return r.slideOf(target) })) })
+	return r.engine.goTo(core.Untracked(r.cx, func() int { return r.slideOf(target) }), reason)
 }
 
 // step moves a page back or on for reason, reporting whether it moved.
@@ -429,39 +380,29 @@ func (r *rootCtx) step(delta int, reason behavior.Reason) bool {
 	if r.blocked() {
 		return false
 	}
-	if delta < 0 {
-		return r.move(reason, r.state.Previous)
-	}
-	return r.move(reason, r.state.Next)
-}
-
-// move makes base move through its State for reason.
-func (r *rootCtx) move(reason behavior.Reason, fn func()) bool {
-	r.reason, r.moved = reason, false
-	defer func() { r.reason = 0 }()
-	fn()
-	return r.moved
+	return r.engine.goStep(delta > 0, reason)
 }
 
 // slideVisible reports whether slide idx shows in the Content: a slide of
 // the page shown, or, while the user drags it or after a free drag, one
 // the Content shows a point of. Tracked.
-func (r *rootCtx) slideVisible(idx int, rec *slideRecord) bool {
-	if r.state.Snapped(idx) {
+func (r *rootCtx) slideVisible(idx int, rec *slide) bool {
+	if r.engine.snapped(idx) {
 		return true
 	}
-	m := r.scroll.Get()
-	if !r.opts.DragFree && !r.Dragging() || m.viewport <= 0 || !rec.sized {
+	r.engine.settled.Get()
+	m := r.engine.scrolled.Get()
+	if !r.opts.DragFree && !r.Dragging() || m.viewport <= 0 || !rec.placed {
 		return false
 	}
 	shifts := []float64{0}
-	if p := r.period(); p > 0 {
+	if p := r.engine.track.Get().period; p > 0 {
 		// A looping carousel draws a slide in the period nearest the
 		// middle of the Content.
 		shifts = []float64{-p, 0, p}
 	}
 	for _, k := range shifts {
-		start := rec.origin + k
+		start := rec.start + k
 		if math.Min(start+rec.length, m.offset+m.viewport)-math.Max(start, m.offset) > 1 {
 			return true
 		}
@@ -469,39 +410,37 @@ func (r *rootCtx) slideVisible(idx int, rec *slideRecord) bool {
 	return false
 }
 
-// period is how far apart a looping carousel draws a slide's copies: from
-// the first slide's start to the last's end and the gap after it; 0 when
-// it does not loop. Tracked.
-func (r *rootCtx) period() float64 {
-	if !r.opts.Loop {
-		return 0
+// autoplay moves on every interval while the carousel plays and nothing
+// pauses it, the time starting again as the page changes; at the last
+// page it goes back to the first, which changing refuses unless it loops.
+func (r *rootCtx) autoplay() {
+	interval := r.opts.AutoplayInterval
+	if interval <= 0 {
+		interval = defaultAutoplayInterval
 	}
-	r.layoutSeq.Get()
-	first, end, gap := math.Inf(1), math.Inf(-1), 0.0
-	slides := r.sortedSlides()
-	for _, s := range slides {
-		if !s.sized {
-			return 0
-		}
-		first, end = math.Min(first, s.origin), math.Max(end, s.origin+s.length)
-	}
-	if len(slides) < 2 {
-		return 0
-	}
-	gap = math.Max(slides[1].origin-slides[0].origin-slides[0].length, 0)
-	return end - first + gap
-}
-
-// autoplay is the interval base.Carousel's Autoplay waits, 0 while
-// nsgo-ui's rules pause it. Tracked.
-func (r *rootCtx) autoplay() time.Duration {
-	if r.cx.Env().ReduceMotion() || r.blocked() || r.focused.Get() || r.windowHidden() {
-		return 0
-	}
-	if r.opts.AutoplayInterval > 0 {
-		return r.opts.AutoplayInterval
-	}
-	return defaultAutoplayInterval
+	e := r.engine
+	var stop func() bool
+	r.cx.Effect(func() {
+		shown := e.shown.Get()
+		held := !r.Playing() || r.Paused() || e.count.Get() < 2
+		r.cx.Untrack(func() {
+			if stop != nil {
+				stop()
+				stop = nil
+			}
+			if held {
+				return
+			}
+			stop = r.cx.AfterFunc(interval, func() {
+				stop = nil
+				if core.Untracked(r.cx, func() int { return e.step(shown, true) }) < 0 {
+					e.goTo(0, ReasonAutoplay)
+					return
+				}
+				e.goStep(true, ReasonAutoplay)
+			})
+		})
+	})
 }
 
 // Render implements core.Node.
@@ -537,25 +476,35 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	})
 
 	r := &rootCtx{
-		cx:        cx,
-		opts:      c,
-		comp:      comp,
-		page:      pageState,
-		playing:   playingState,
-		state:     base.NewCarouselState(cx),
-		rootRef:   v.Ref,
-		changed:   core.NewSignal(cx, 0),
-		layoutSeq: core.NewSignal(cx, 0),
-		vpSize:    core.NewSignal(cx, core.Size{}),
-		scroll:    core.NewSignal(cx, scrolled{}),
-		hovering:  core.NewSignal(cx, false),
-		focused:   core.NewSignal(cx, false),
+		cx:          cx,
+		opts:        c,
+		comp:        comp,
+		page:        pageState,
+		playing:     playingState,
+		rootRef:     v.Ref,
+		vpSize:      core.NewSignal(cx, core.Size{}),
+		hovering:    core.NewSignal(cx, false),
+		focused:     core.NewSignal(cx, false),
+		rootFocused: core.NewSignal(cx, false),
 		roving: behavior.NewRovingFocus(cx, behavior.RovingOptions{
 			Axis:     c.Orientation.Axis(),
 			HomeKeys: true,
 			NoWrap:   !c.Loop,
 		}),
 	}
+	r.engine = newEngine(cx, engineOptions{
+		horizontal: c.Orientation == primitive.Horizontal,
+		looping:    c.Loop,
+		perPage:    r.perPage(),
+		align:      c.Align,
+		free:       c.DragFree,
+		skip:       c.SkipSnaps,
+		allows:     r.changing,
+		disabled:   comp.Disabled,
+	})
+	// The page is nsgo-ui's, its first slide what the Content shows.
+	r.engine.show(func() int { return r.slideOf(r.Page()) })
+	r.autoplay()
 
 	comp.SetState(func() map[string]any {
 		return map[string]any{
@@ -570,7 +519,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		}
 	})
 	comp.SetItems(func() []agent.Item {
-		slides := r.sortedSlides()
+		slides := r.engine.sorted()
 		out := make([]agent.Item, len(slides))
 		for i, s := range slides {
 			lbl := s.label()
@@ -645,7 +594,7 @@ func (c Root) Render(cx *core.Scope) core.Node {
 		return nil, nil
 	})
 	comp.OnReveal(func(target string) bool {
-		slides := core.Untracked(cx, r.sortedSlides)
+		slides := core.Untracked(cx, r.engine.sorted)
 		for i := range slides {
 			if comp.Contains(fmt.Sprintf("%d", i), target) {
 				r.goTo(core.Untracked(cx, func() int { return r.pageOf(i) }), behavior.ReasonImperative)
@@ -674,35 +623,13 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	}
 	v.OnFocusIn = primitive.Chain0(v.OnFocusIn, func() { r.focused.Set(true) })
 	v.OnFocusOut = primitive.Chain0(v.OnFocusOut, func() { r.focused.Set(false) })
-	axis := base.Horizontal
-	if c.Orientation == primitive.Vertical {
-		axis = base.Vertical
+	if v.Focusable == nil {
+		v.Focusable = func() bool { return !comp.Disabled() }
 	}
-	root := primitive.Adopt(cx, base.Carousel{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		// The page is nsgo-ui's, its first slide what base shows.
-		Index:         func() int { return r.slideOf(r.Page()) },
-		Axis:          axis,
-		Looping:       c.Loop,
-		SlidesPerPage: max(c.SlidesPerPage, 1),
-		FitPages:      c.SlidesPerPage == SlidesPerPageAuto,
-		Align:         base.CarouselAlign(c.Align),
-		DragFree:      c.DragFree,
-		SkipSnaps:     c.SkipSnaps,
-		Disabled:      comp.Disabled,
-		Autoplay:      r.autoplay,
-		Playing:       r.playing.Get,
-		State:         r.state,
-		OnChanging:    r.changing,
-		Class:         v.Class,
-		Style:         v.Style,
-		StyleFunc:     v.StyleFunc,
-		Children:      v.Children,
-		Label:         v.Label,
-		TestID:        v.TestID,
-		OnLayout:      v.OnLayout,
-		Tooltip:       v.Tooltip,
-	}, v)
+	v.OnFocus = primitive.Chain0(func() { r.rootFocused.Set(true) }, v.OnFocus)
+	v.OnBlur = primitive.Chain0(func() { r.rootFocused.Set(false) }, v.OnBlur)
+	v.Children = append(slices.Clone(v.Children), r.keys())
+	root := v
 	return primitive.Part{
 		Role: core.RoleRegion,
 		PartStates: func() core.PartStates {
@@ -725,6 +652,37 @@ func (c Root) Render(cx *core.Scope) core.Node {
 			return core.PartStates{Data: data}
 		},
 	}.Bind(root)
+}
+
+// keys binds the arrows along the axis, swapped right to left, Home and
+// End while the Root itself has the focus.
+func (r *rootCtx) keys() core.Node {
+	return core.Show{
+		When: func() bool { return r.rootFocused.Get() && !r.comp.Disabled() },
+		Then: func(cx *core.Scope) core.Node {
+			opts := core.KeyOptions{When: core.KeyNotEditing, Repeat: true}
+			rtl := func() bool { return r.horizontal() && core.Untracked(cx, cx.Env().RTL) }
+			back, on := "left", "right"
+			if !r.horizontal() {
+				back, on = "up", "down"
+			}
+			cx.OnKeyWith(back, opts, primitive.KeyHandler(cx, func() { r.step(boolSign(rtl()), behavior.ReasonKeyboard) }))
+			cx.OnKeyWith(on, opts, primitive.KeyHandler(cx, func() { r.step(boolSign(!rtl()), behavior.ReasonKeyboard) }))
+			cx.OnKeyWith("home", opts, primitive.KeyHandler(cx, func() { r.goTo(0, behavior.ReasonKeyboard) }))
+			cx.OnKeyWith("end", opts, primitive.KeyHandler(cx, func() {
+				r.goTo(core.Untracked(cx, r.PageCount)-1, behavior.ReasonKeyboard)
+			}))
+			return nil
+		},
+	}
+}
+
+// boolSign is 1 for true and -1 for false.
+func boolSign(forward bool) int {
+	if forward {
+		return 1
+	}
+	return -1
 }
 
 // Viewport sizes and clips the Content, which fills it. It is optional:
@@ -763,11 +721,13 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	}.Bind(v)
 }
 
-// Content is the carousel's scroll view, base.CarouselContent: a native
-// scroll view along Orientation with no scroll bar holding the Item
-// slides, which snaps to the pages. Its class and style size it and lay
-// the slides out: a gap between them, padding that shows a peek of the
-// slides beside the page shown.
+// Content is the carousel's scroll view: a native scroll view along
+// Orientation with no scroll bar holding the Item slides, which snaps to
+// the pages. Its class and style size it and lay the slides out: a gap
+// between them, padding that shows a peek of the slides beside the page
+// shown. Its View's Ref, Class, Style, StyleFunc, TestID, OnLayout and
+// Children go to the scroll view, a core.Scroll, which takes no part
+// states or ClassFunc: style it by the Root's or the Viewport's states.
 type Content struct {
 	View core.View
 }
@@ -776,9 +736,12 @@ type Content struct {
 func (c Content) Render(cx *core.Scope) core.Node {
 	r := useRoot(cx, "Content")
 	v := c.View
-	v.Ref = primitive.RefOr(v.Ref)
 	fill := viewportKey.Use(cx)
-	ownStyle, ownStyleFunc := v.Style, v.StyleFunc
+	direction := core.Column
+	if r.horizontal() {
+		direction = core.Row
+	}
+	ownStyle, ownStyleFunc := core.Style{Direction: direction}.Merge(v.Style), v.StyleFunc
 	style := func() core.Style {
 		s := ownStyle
 		if ownStyleFunc != nil {
@@ -790,34 +753,22 @@ func (c Content) Render(cx *core.Scope) core.Node {
 		return s
 	}
 	onLayout := v.OnLayout
-	cx.WatchScroll(func() *core.Ref { return v.Ref }, func(e core.ScrollEvent) {
-		m := scrolled{viewport: float64(e.Size.Width), offset: float64(e.Offset.X)}
-		if !r.horizontal() {
-			m = scrolled{viewport: float64(e.Size.Height), offset: float64(e.Offset.Y)}
-		}
-		r.scroll.Set(m)
-	})
-	return base.CarouselContent{
-		Ref: v.Ref, Class: v.Class, ClassFunc: v.ClassFunc, StyleFunc: style, Children: v.Children, TestID: v.TestID,
-		PartStates: primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("carousel", "content")), func() core.PartStates {
-			data := []string{r.orientation()}
-			if r.Dragging() {
-				data = append(data, "dragging")
-			}
-			return core.PartStates{Data: data}
-		}), v.PartStates),
+	return r.engine.scroll(cx, core.Scroll{
+		Ref: v.Ref, Class: v.Class, StyleFunc: style, Children: v.Children, TestID: v.TestID,
 		OnLayout: func(b core.Bounds) {
 			r.vpSize.Set(b.Size)
 			if onLayout != nil {
 				onLayout(b)
 			}
 		},
-	}
+	})
 }
 
 // Item is one slide inside Content. It has RoleGroup, identifies itself as
 // "N of M" to assistive technology, and is inert (ElementsHidden and
-// PointerEventsNone) while off-screen.
+// PointerEventsNone) while off-screen. In a carousel that loops it is drawn
+// in the period nearest the middle of the Content, a translation of its
+// own that the app's transform must not set.
 type Item struct {
 	View core.View
 }
@@ -830,11 +781,11 @@ func (it Item) Render(cx *core.Scope) core.Node {
 	customLabel := v.Label
 	customLabelFunc := v.LabelFunc
 
-	rec := &slideRecord{
+	rec := &slide{
 		ref:   v.Ref,
 		label: primitive.LabelOf(v, ""),
 	}
-	r.addSlide(cx, rec)
+	translation := r.engine.register(cx, rec)
 
 	indexOf := func() (int, int) { return r.slideIndex(v.Ref) }
 	visible := func() bool {
@@ -847,21 +798,14 @@ func (it Item) Render(cx *core.Scope) core.Node {
 
 	onLayout := v.OnLayout
 	v.OnLayout = func(b core.Bounds) {
-		orig, length := float64(b.Origin.X), float64(b.Size.Width)
-		if !r.horizontal() {
-			orig, length = float64(b.Origin.Y), float64(b.Size.Height)
-		}
-		sized := length > 0
-		if rec.origin != orig || rec.length != length || rec.sized != sized {
-			rec.origin, rec.length, rec.sized = orig, length, sized
-			r.layoutSeq.Update(func(n int) int { return n + 1 })
-		}
+		r.engine.place(rec, b)
 		if onLayout != nil {
 			onLayout(b)
 		}
 	}
 
 	ownStyle, ownStyleFunc := v.Style, v.StyleFunc
+	v.Style = r.engine.translate(v.Style, translation)
 	v.StyleFunc = func() core.Style {
 		s := ownStyle
 		if ownStyleFunc != nil {
@@ -882,7 +826,7 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		if !visible() {
 			s.PointerEvents = core.PointerEventsNone
 		}
-		return s
+		return r.engine.translate(s, translation)
 	}
 
 	v.Label = ""
@@ -906,11 +850,6 @@ func (it Item) Render(cx *core.Scope) core.Node {
 		r.comp.Region(cx, fmt.Sprintf("%d", idx), visible)
 	}
 
-	v = primitive.Adopt(cx, base.CarouselItem{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		Label: v.Label, TestID: v.TestID, Tooltip: v.Tooltip,
-	}, v)
 	return primitive.Part{
 		Slot:   primitive.Slot("carousel", "item"),
 		Role:   core.RoleGroup,
@@ -943,12 +882,12 @@ func (p Previous) Render(cx *core.Scope) core.Node {
 		v.Label = "Previous slide"
 	}
 	disabled := primitive.Any(func() bool { return !r.CanPrevious() }, v.Disabled)
-	return primitive.Part{
+	return primitive.Pressable(primitive.Part{
 		Scope:      cx,
 		Disabled:   disabled,
 		PartStates: r.states(disabledData(disabled)),
 		OnPress:    func(core.PressEvent) { r.step(-1, behavior.ReasonDecrementPress) },
-	}.Bind(r.button(cx, v, "previous", core.RoleButton))
+	}.Bind(r.button(v, "previous", core.RoleButton)))
 }
 
 // Next steps the carousel to the next page.
@@ -964,12 +903,12 @@ func (n Next) Render(cx *core.Scope) core.Node {
 		v.Label = "Next slide"
 	}
 	disabled := primitive.Any(func() bool { return !r.CanNext() }, v.Disabled)
-	return primitive.Part{
+	return primitive.Pressable(primitive.Part{
 		Scope:      cx,
 		Disabled:   disabled,
 		PartStates: r.states(disabledData(disabled)),
 		OnPress:    func(core.PressEvent) { r.step(1, behavior.ReasonIncrementPress) },
-	}.Bind(r.button(cx, v, "next", core.RoleButton))
+	}.Bind(r.button(v, "next", core.RoleButton)))
 }
 
 // IndicatorGroup is a RoleTabList holding Indicator tabs, sharing a single
@@ -1012,7 +951,7 @@ func (ind Indicator) Render(cx *core.Scope) core.Node {
 		}
 	}
 	disabled := primitive.Any(r.comp.Disabled, v.Disabled)
-	v = primitive.Part{
+	v = primitive.Pressable(primitive.Part{
 		Scope:    cx,
 		Selected: selected,
 		Disabled: r.comp.Disabled,
@@ -1025,7 +964,7 @@ func (ind Indicator) Render(cx *core.Scope) core.Node {
 			return data
 		}),
 		OnPress: func(core.PressEvent) { r.goTo(ind.Page, behavior.ReasonItemPress) },
-	}.Bind(r.button(cx, v, "indicator", core.RoleTab))
+	}.Bind(r.button(v, "indicator", core.RoleTab)))
 	return r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: primitive.Any(r.comp.Disabled, v.Disabled),
@@ -1051,7 +990,7 @@ func (p PlayToggle) Render(cx *core.Scope) core.Node {
 		}
 	}
 	disabled := primitive.Any(r.comp.Disabled, v.Disabled)
-	return primitive.Part{
+	return primitive.Pressable(primitive.Part{
 		Scope:    cx,
 		Pressed:  r.Playing,
 		Disabled: r.comp.Disabled,
@@ -1069,7 +1008,7 @@ func (p PlayToggle) Render(cx *core.Scope) core.Node {
 		OnPress: func(core.PressEvent) {
 			r.playing.Set(!r.playing.Peek(), behavior.ReasonTriggerPress)
 		},
-	}.Bind(r.button(cx, v, "play-toggle", core.RoleButton))
+	}.Bind(r.button(v, "play-toggle", core.RoleButton)))
 }
 
 // Controller exposes a carousel to code outside its tree.
