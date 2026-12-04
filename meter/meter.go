@@ -22,10 +22,8 @@
 // StateOf gives parts inside Root reactive signals for Value, Min, Max,
 // Fraction, Level and ValueText.
 //
-// Root renders base.Progress, which gives it its role, label and hooks;
-// base.Progress's own track and indicator give way to the Track and
-// Indicator parts, placed by the app. Every part shows its slot ("meter",
-// "meter-label", "meter-track", "meter-indicator") and the level as data
+// Every part shows its slot ("meter",
+// "meter-label", "meter-track", "meter-indicator", "meter-value") and the level as data
 // states; inside the Root, primitive.Var reads the "meter-value" variable,
 // the percent of the range the value covers.
 //
@@ -169,6 +167,15 @@ func (m Root) Render(cx *core.Scope) core.Node {
 		rng:      m.numberRange(),
 		labelRef: new(core.Ref),
 	}
+	if l, ok := gauge.FindLabel(v.Children, func(n core.Node) (core.View, bool) {
+		l, ok := n.(Label)
+		return l.View, ok
+	}); ok {
+		if l.Ref != nil {
+			r.labelRef = l.Ref
+		}
+		r.labelText = gauge.LabelText(l)
+	}
 	lo, hi := r.rng.Bounds()
 	r.value = func() float64 {
 		if m.Value == nil {
@@ -257,7 +264,7 @@ type Track struct {
 // Render implements core.Node.
 func (t Track) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Track")
-	return gauge.Track(cx, t.View, primitive.Slot("meter", "track"), r.states)
+	return gauge.Track(t.View, primitive.Slot("meter", "track"), r.states)
 }
 
 // Indicator is the filled share of the meter: its View's width is set to the
@@ -269,10 +276,11 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(cx, i.View, primitive.Slot("meter", "indicator"), r.states)
+	return gauge.Fill(i.View, primitive.Slot("meter", "indicator"), func() (float64, bool) { return r.rng.Fraction(r.value()), true }, r.states)
 }
 
-// Value shows the value text in its Text.
+// Value shows the value text in its Text, which sits in a view showing
+// the part's slot and states, since a core.Text does not take them.
 type Value struct {
 	Text core.Text
 }

@@ -7,7 +7,6 @@ import (
 	"math"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -29,34 +28,37 @@ func Percent(r behavior.NumberRange, value float64, locale string) string {
 	return number.FormatNumber(r.Fraction(value), locale, number.FormatOptions{Percent: true})
 }
 
-// Root renders v, a gauge's root, as a base.Progress over r with value,
-// NaN while indeterminate, and the value text: the root's role, label,
-// hooks and accessibility value are base's, and the app places the Track
-// and Indicator parts among v's children (base.Progress's Parts). The views
-// inside it read the share of r the value covers in percent, 0 while
-// indeterminate, as the variable name (primitive.Var).
+// Root binds v, a gauge's root, to r with value, NaN while indeterminate,
+// and the value text: unless v has its own, its accessibility value is the
+// clamped value in r with the text, without a current value while
+// indeterminate. The views inside it read the share of r the value covers
+// in percent, 0 while indeterminate, as the variable name (primitive.Var).
 func Root(cx *core.Scope, v core.View, name string, r behavior.NumberRange, value func() float64, text func() string) core.View {
-	determinate := func() bool { return !math.IsNaN(value()) }
 	primitive.ProvideVars(cx, primitive.Vars{name: func() float64 {
-		if !determinate() {
+		if math.IsNaN(value()) {
 			return 0
 		}
 		return r.Fraction(value()) * 100
 	}})
-	lo, hi := r.Bounds()
-	out := primitive.Adopt(cx, base.Progress{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true,
-		Min: float32(lo), Max: float32(hi),
-		Value:         func() float32 { return float32(value()) },
-		Indeterminate: func() bool { return !determinate() },
-		ValueText:     func(float32) string { return text() },
-		Class:         v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		Label: v.Label, LabelFunc: v.LabelFunc, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-	if v.AccessibilityValue != nil {
-		out.AccessibilityValue = v.AccessibilityValue
+	if v.AccessibilityValue == nil {
+		v.AccessibilityValue = func() core.AccessibilityValue { return Value(r, value(), text()) }
 	}
-	return out
+	return v
+}
+
+// Value returns the AccessibilityValue of value in r with text; a NaN value
+// leaves the range without its current value. Now is clamped to the range so
+// assistive technology stays within Min and Max while raw values stay
+// available on the component state.
+func Value(r behavior.NumberRange, value float64, text string) core.AccessibilityValue {
+	lo, hi := r.Bounds()
+	av := core.AccessibilityValue{Min: float32(lo), Max: float32(hi), Text: text}
+	if math.IsNaN(value) {
+		av.NoNow = true
+	} else {
+		av.Now = float32(r.Clamp(value))
+	}
+	return av
 }
 
 // Label binds v as a visible label for a gauge, adopting ref when v has none
@@ -100,12 +102,8 @@ func LabelText(v core.View) func() string {
 	}
 }
 
-// Track renders v as the base.ProgressTrack holding a gauge's Indicator.
-func Track(cx *core.Scope, v core.View, slot string, states func() core.PartStates) core.View {
-	v = primitive.Adopt(cx, base.ProgressTrack{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
-	}, v)
+// Track binds v as the background track holding a gauge's Indicator.
+func Track(v core.View, slot string, states func() core.PartStates) core.View {
 	return primitive.Part{
 		Slot:       slot,
 		NoFocus:    true,
@@ -113,15 +111,23 @@ func Track(cx *core.Scope, v core.View, slot string, states func() core.PartStat
 	}.Bind(v)
 }
 
-// Fill renders v as the base.ProgressIndicator filling the share of the
-// track the gauge's value covers, clamped, over the caller's width; while
-// the gauge is indeterminate its width is the caller's.
-func Fill(cx *core.Scope, v core.View, slot string, states func() core.PartStates) core.View {
+// Fill binds v as the indicator filling the share of its container that
+// fraction returns, clamped, over the caller's width; fraction reporting
+// false, as while a gauge is indeterminate, leaves the caller's width.
+func Fill(v core.View, slot string, fraction func() (float64, bool), states func() core.PartStates) core.View {
+	style, styleFunc := v.Style, v.StyleFunc
+	v.Style = core.Style{}
+	v.StyleFunc = func() core.Style {
+		s := style
+		if styleFunc != nil {
+			s = s.Merge(styleFunc())
+		}
+		if f, ok := fraction(); ok {
+			s = s.Merge(core.Style{Width: core.Pct(float32(f * 100))})
+		}
+		return s
+	}
 	v.ImportantForAccessibility = core.ImportantNoHideDescendants
-	v = primitive.Adopt(cx, base.ProgressIndicator{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), FillWins: true,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
-	}, v)
 	return primitive.Part{
 		Slot:       slot,
 		NoFocus:    true,
@@ -129,9 +135,30 @@ func Fill(cx *core.Scope, v core.View, slot string, states func() core.PartState
 	}.Bind(v)
 }
 
-// Text sets t's content to text and shows slot and states on it.
-func Text(t core.Text, slot string, text func() string, states func() core.PartStates) core.Text {
+// Text returns t showing text in a view that shows slot and states, since
+// a core.Text takes no part states.
+func Text(t core.Text, slot string, text func() string, states func() core.PartStates) core.View {
 	t.Content, t.ContentFunc = "", text
-	t.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(slot), states), t.PartStates)
-	return t
+	return primitive.Part{
+		Slot:       slot,
+		NoFocus:    true,
+		PartStates: states,
+	}.Bind(core.View{Children: []core.Node{t}})
+}
+
+// FindLabel returns the view of the first label part among nodes and the
+// views' children inside them, which label returns for a node that is
+// one, so the root names itself by its Label part before rendering it.
+func FindLabel(nodes []core.Node, label func(core.Node) (core.View, bool)) (core.View, bool) {
+	for _, n := range nodes {
+		if v, ok := label(n); ok {
+			return v, true
+		}
+		if v, ok := n.(core.View); ok {
+			if l, ok := FindLabel(v.Children, label); ok {
+				return l, true
+			}
+		}
+	}
+	return core.View{}, false
 }

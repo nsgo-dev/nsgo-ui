@@ -38,7 +38,7 @@ func TestMeterSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:track", []string{"slot=meter-track"})
 	probe.CheckData(t, app, "id:ind", []string{"slot=meter-indicator", "optimum"})
 	if v := app.Find("id:root"); v.Props.Role != core.RoleProgressBar || v.Props.Label != "Storage" {
-		t.Fatalf("the root, a base.Progress, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("the root has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if percent == nil {
 		t.Fatal("the Root provides no meter-value variable")
