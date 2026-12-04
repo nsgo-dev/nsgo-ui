@@ -1,5 +1,5 @@
 // Package textarea is a headless, unstyled multi-line text input built on
-// base.Input, which can grow with its text and submit with a shortcut.
+// core.Input, which can grow with its text and submit with a shortcut.
 //
 //	textarea.Root{
 //		View:       core.Input{Label: "Message", Placeholder: "Write a message"},
@@ -11,9 +11,9 @@
 // uncontrolled from DefaultValue, OnValueChange runs before each change with
 // its Reason and Source and can cancel it, and a refused change puts the
 // text and the caret back. Inside a field.Root and a form.Root it takes the
-// field's label and states and submits its text under Name. It shows
-// data-slot "textarea" and the states an input.Root shows; inside an
-// input.Group the group shows them too, and an input.Clear empties it.
+// field's label and states and submits its text under Name. As an
+// input.Root, it shows no data states itself; inside an input.Group the
+// group shows them, and an input.Clear empties it.
 //
 // With AutoResize the textarea grows with its lines from MinHeight to
 // MaxHeight and scrolls past it; without it the textarea keeps MinHeight
@@ -52,7 +52,7 @@ const (
 )
 
 // Root is a multi-line text input. Its View is the platform field
-// (base.Input, always Multiline); View.Label names it (the enclosing
+// (core.Input, always Multiline); View.Label names it (the enclosing
 // field's label, else its placeholder, when empty) and View.Disabled
 // disables it. The Root owns View.Value and View.DefaultValue;
 // View.OnChange runs after the Root took the text.
@@ -103,7 +103,6 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	}
 	f := textfield.New(cx, textfield.Options{
 		Kind:          "textarea",
-		Slot:          primitive.Slot("textarea", ""),
 		Input:         in,
 		Value:         r.Value,
 		DefaultValue:  r.DefaultValue,
@@ -158,22 +157,13 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		return v, nil
 	})
 
-	if submits {
-		f.OnKey(func(ev core.KeyEvent) bool {
-			if ev.Key != "enter" || ev.Modifiers.Alt {
-				return false
-			}
-			switch {
-			case r.SubmitShortcut == SubmitModEnter && f.IsMod(ev) && !ev.Modifiers.Shift:
-				return submit(behavior.ReasonSubmit)
-			case r.SubmitShortcut == SubmitEnter && ev.Modifiers.Shift && !ev.Modifiers.Control && !ev.Modifiers.Platform:
-				newLine(f)
-				return true
-			}
-			return false
-		})
+	switch {
+	case submits && r.SubmitShortcut == SubmitModEnter:
+		f.OnKey("mod+enter", nil, func() { submit(behavior.ReasonSubmit) })
+	case submits && r.SubmitShortcut == SubmitEnter:
+		f.OnKey("shift+enter", nil, func() { newLine(f) })
 	}
-	return in
+	return f.Render(in)
 }
 
 // size is the textarea's height: between MinHeight and MaxHeight with
