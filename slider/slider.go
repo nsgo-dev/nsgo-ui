@@ -14,27 +14,28 @@
 // MinStepsBetweenThumbs stays that many steps from them. Each Thumb is a
 // Tab stop of RoleAdjustable: the arrow keys move it a Step (Left and
 // Right mirrored in RTL), Shift with them and Page Up / Page Down a
-// LargeStep, Home and End to the ends of the range its neighbors leave it.
-// Pressing the Control moves the nearest thumb there and focuses it, and
-// dragging moves it on; a drag reports each change for behavior.ReasonDrag
-// and OnValueCommit once, as it ends, and a key behavior.ReasonStepKey.
-// Vertical sliders have Min at the bottom.
+// LargeStep, Alt a small one, Home and End to the ends of the range its
+// neighbors leave it. Pressing the Control moves the nearest thumb there
+// for behavior.ReasonTrackPress and focuses it, and dragging moves it on;
+// a drag reports each change for behavior.ReasonDrag and OnValueCommit
+// once, as it ends, and Escape puts the values back. A key reports
+// behavior.ReasonStepKey. Vertical sliders have Min at the bottom, and
+// Inverted puts Min at the other end.
 //
 // Format and Locale write the values, as value/number.FormatNumber does,
 // for assistive technology, agents and the Value part; GetValueLabel
 // replaces the text. Inside a form.Root the slider submits each value under
 // Name.
 //
-// Root renders a base.Slider: the Control is its track, the Track its
-// indicator, the Indicator its range and each Thumb a thumb, so they must
-// nest as above, the Control a child of the Root, the Track of the
-// Control, and the Indicator and Thumbs of the Track, which places them
-// and takes the app's other children as marks. The Root's other children,
-// such as the Value, follow the Control. The views inside Root read the
+// Thumbs and the Indicator place themselves on the track (absolute
+// positions in percent of the Track, which should be positioned); their
+// own StyleFunc wins. The parts go anywhere inside the Root, the Thumbs
+// and the Indicator inside a Track, and the Track inside the Control when
+// the Control should be as long as it. The views inside Root read the
 // Indicator's start and size along the track as the
 // "slider-indicator-start" and "slider-indicator-size" variables, and the
-// first thumb's position as "slider-thumb-position", all in percent from
-// Min (primitive.Var). Every part shows its slot (slider, slider-value,
+// first thumb's position as "slider-thumb-position", the views inside a
+// Thumb its own, all in percent from Min (primitive.Var). Every part shows its slot (slider, slider-value,
 // slider-control, slider-track, slider-indicator, slider-thumb),
 // "orientation", "disabled", "readonly" and "dragging"; a Thumb shows
 // "dragging" while it is the one dragged.
@@ -90,6 +91,10 @@ type Root struct {
 	MinStepsBetweenThumbs int
 	// Orientation is the track's direction.
 	Orientation primitive.Orientation
+	// Inverted puts Min at the end Max is at otherwise: the right of a
+	// horizontal slider (the left in RTL), the top of a vertical one. The
+	// Left and Right keys follow it.
+	Inverted bool
 	// Format and Locale write a value as value/number.FormatNumber does;
 	// Locale "" is locale-neutral.
 	Format number.FormatOptions
@@ -117,8 +122,8 @@ type Bound struct {
 	Value          func() []float64
 	Min, Max, Step func() float64
 	// OnChange moves thumb index to value as a person drags it or presses
-	// a key, for behavior.ReasonDrag; OnChangeEnd ends that interaction,
-	// committing its values once.
+	// a key, for behavior.ReasonDrag, one interaction until OnChangeEnd,
+	// which commits its values once.
 	OnChange    func(index int, value float64)
 	OnChangeEnd func()
 }
@@ -132,14 +137,15 @@ type rootCtx struct {
 	large    float64
 	minSteps int
 	vertical bool
+	inverted bool
 	orient   primitive.Orientation
 	format   func(v float64, index int) string
+	control  *core.Ref
 	thumbs   map[int]*core.Ref
 	// dragging is the index of the thumb a pointer drags, -1 for none.
 	dragging *core.Signal[int]
-	// key holds while a key a thumb took moves it, so its change reports
-	// behavior.ReasonStepKey rather than a drag.
-	key bool
+	// start is the values a drag began from.
+	start []float64
 	// canceled records whether the last change's callback canceled it, so
 	// an agent's write a controlled value does not follow is not one.
 	canceled bool
@@ -163,6 +169,7 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		large:    s.LargeStep,
 		minSteps: max(s.MinStepsBetweenThumbs, 0),
 		vertical: s.Orientation == primitive.Vertical,
+		inverted: s.Inverted,
 		orient:   s.Orientation,
 		thumbs:   map[int]*core.Ref{},
 		dragging: core.NewSignal(cx, -1),
@@ -264,9 +271,9 @@ func (s Root) Render(cx *core.Scope) core.Node {
 		"slider-indicator-size":  func() float64 { _, size := r.indicator(); return size },
 		"slider-thumb-position":  func() float64 { return r.fraction(r.values()[0]) * 100 },
 	})
-	v = r.comp.Root(primitive.Part{PartStates: r.states("", false)}.Bind(v))
+	v = r.comp.Root(primitive.Part{PartStates: r.states(false)}.Bind(v))
 	if s.As == nil {
-		return r.render(cx, v)
+		return v
 	}
 	return s.As(Bound{
 		View:  v,
@@ -382,15 +389,12 @@ func (r *rootCtx) move(i int, m number.Move, reason behavior.Reason) bool {
 	return r.setThumb(i, next, reason)
 }
 
-// states returns the part states of a slider's part: its slot when set,
-// "orientation", "disabled", "readonly" and "dragging", which a thumb
-// shows only while it is the one dragged.
-func (r *rootCtx) states(slot string, thumb bool, index ...int) func() core.PartStates {
+// states returns the part states of a slider's part: "orientation",
+// "disabled", "readonly" and "dragging", which a thumb shows only while it
+// is the one dragged.
+func (r *rootCtx) states(thumb bool, index ...int) func() core.PartStates {
 	return func() core.PartStates {
 		s := core.PartStates{Data: []string{primitive.DataValue(primitive.DataOrientation, r.orient.String())}}
-		if slot != "" {
-			s.Data = append(s.Data, primitive.DataValue(primitive.DataSlot, slot))
-		}
 		if r.comp.Disabled() {
 			s.Disabled = true
 			s.Data = append(s.Data, primitive.DataDisabled)
