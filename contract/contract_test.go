@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/contract"
 	"github.com/oneo-me/nsgo-ui/dialog"
+	"github.com/oneo-me/nsgo-ui/tabs"
 	"github.com/oneo-me/nsgo-ui/toolbar"
 )
 
@@ -69,37 +69,17 @@ func TestCheckPatternRTLAndAgentReady(t *testing.T) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		bridge = agent.New(cx, agent.Options{})
-		tab := core.NewSignal(cx, "one")
 		on := core.NewSignal(cx, false)
 		return core.View{
 			Children: []core.Node{
-				base.Tabs{
-					Label: "Sections",
-					Children: []core.Node{
-						base.Tab{
-							TestID:   "t1",
-							Label:    "General",
-							Selected: func() bool { return tab.Get() == "one" },
-							OnPress:  func(core.PressEvent) { tab.Set("one") },
-							Children: text("General"),
-						},
-						base.Tab{
-							TestID:   "t2",
-							Label:    "Disabled",
-							Disabled: func() bool { return true },
-							Selected: func() bool { return tab.Get() == "two" },
-							OnPress:  func(core.PressEvent) { tab.Set("two") },
-							Children: text("Disabled"),
-						},
-						base.Tab{
-							TestID:   "t3",
-							Label:    "Security",
-							Selected: func() bool { return tab.Get() == "three" },
-							OnPress:  func(core.PressEvent) { tab.Set("three") },
-							Children: text("Security"),
-						},
-					},
-				},
+				tabs.Root{DefaultValue: "one", View: core.View{Label: "Sections", Children: []core.Node{
+					tabs.List{View: core.View{Children: []core.Node{
+						tabs.Tab{Value: "one", View: core.View{TestID: "t1", Label: "General", Children: text("General")}},
+						tabs.Tab{Value: "two", View: core.View{TestID: "t2", Label: "Disabled", Disabled: func() bool { return true },
+							Children: text("Disabled")}},
+						tabs.Tab{Value: "three", View: core.View{TestID: "t3", Label: "Security", Children: text("Security")}},
+					}}},
+				}}},
 				nsgoui.Switch{
 					TestID:   "sw",
 					Label:    "Two-factor auth",
