@@ -74,8 +74,10 @@ func fill(r autocomplete.Root, o opts) autocomplete.Root {
 func start(t *testing.T, r autocomplete.Root) *nsgotest.App {
 	t.Helper()
 	return nsgotest.Start(t, func(*core.Scope) core.Node {
-		return core.View{Children: []core.Node{fill(r, opts{}), core.View{TestID: "outside", OnPress: func(core.PressEvent) {},
-			Children: []core.Node{core.Text{Content: "Outside"}}}}}
+		// Above the root, which the popup, as wide as the root, does not
+		// cover below it.
+		return core.View{Children: []core.Node{core.View{TestID: "outside", OnPress: func(core.PressEvent) {},
+			Children: []core.Node{core.Text{Content: "Outside"}}}, fill(r, opts{})}}
 	}, desktop)
 }
 
@@ -347,4 +349,26 @@ func TestAgentReadOnlyAndSheet(t *testing.T) {
 	}, desktop)
 	app.Press(id("trigger"))
 	probe.CheckData(t, app, id("content"), []string{"presentation=sheet", "open"})
+}
+
+func TestPopupUnderTheRoot(t *testing.T) {
+	app := start(t, autocomplete.Root{})
+	app.Type(id("input"), "a")
+	app.Settle()
+	frame := func(sel string) core.Bounds {
+		v := app.Find(sel)
+		b := v.Frame
+		for p := v.Parent; p != nil; p = p.Parent {
+			b.Origin.X += p.Frame.Origin.X
+			b.Origin.Y += p.Frame.Origin.Y
+		}
+		return b
+	}
+	root, content := frame(id("root")), frame(id("content"))
+	if content.Size.Width != root.Size.Width || content.Origin.Y != root.Origin.Y+root.Size.Height {
+		t.Fatalf("the popup at %+v is not under the root at %+v, as wide", content, root)
+	}
+	if !app.Find(id("input")).Focused {
+		t.Fatal("the open list took the focus off the input")
+	}
 }

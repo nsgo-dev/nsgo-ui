@@ -32,6 +32,11 @@ type Placement struct {
 	// Wrap, when set, binds the panel after the overlay has, as a hover
 	// popup's content binding.
 	Wrap func(core.View) core.View
+	// Cover, when set and CoverShown reports true, is a view inside the
+	// content laid over the anchor, as a select's chosen row lies over its
+	// trigger, in place of Side and Align (core.Overlay's Cover).
+	Cover      *core.Ref
+	CoverShown func() bool
 	// FollowsTrigger puts the content right after the view rendered before
 	// it, its trigger, in the Tab order, as a non-modal RoleDialog layer
 	// named as the overlay is: a hover card the focus moves into with Tab.
@@ -118,6 +123,8 @@ func (r *Root) Anchored(cx *core.Scope, p Placement, v core.View, role core.Role
 			Offset:        p.SideOffset,
 			Margin:        p.CollisionPadding,
 			HoldToRoom:    p.HoldToRoom,
+			Cover:         p.Cover,
+			CoverShown:    p.CoverShown,
 			PointerEvents: p.PointerEvents,
 			Style:         core.Style{Transform: shift},
 			OnPosition: func(pos core.OverlayPosition) {
