@@ -776,7 +776,7 @@ func (t ColorSchemeToggle) Render(cx *core.Scope) core.Node {
 				cs.Set(ColorSchemeDark, behavior.ReasonTriggerPress)
 			}
 		},
-	}.Bind(primitive.Button(cx, v))
+	}.Bind(primitive.Pressable(v))
 }
 
 // schemeData returns the data states of a color scheme's parts: its
@@ -818,7 +818,7 @@ func (r Reset) Render(cx *core.Scope) core.Node {
 			}
 			return core.PartStates{}
 		},
-	}.Bind(primitive.Button(cx, v))
+	}.Bind(primitive.Pressable(v))
 }
 
 // ColorSchemeController exposes a ColorScheme to code outside its tree.

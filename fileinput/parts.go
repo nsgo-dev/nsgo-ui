@@ -64,7 +64,7 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 		ReadOnly: r.comp.ReadOnly,
 		Invalid:  r.comp.Invalid,
 		OnPress:  func(core.PressEvent) { r.open(cx, t.Capture, t.Photo) },
-	}).Bind(primitive.Button(cx, v))
+	}).Bind(primitive.Pressable(v))
 }
 
 // Dropzone is a view taking files and folders dropped on it from another
@@ -388,5 +388,5 @@ func (b ItemRemove) Render(cx *core.Scope) core.Node {
 				_ = r.removeAt(i, ReasonRemovePress)
 			}
 		},
-	}.Bind(primitive.Button(cx, b.View))
+	}.Bind(primitive.Pressable(b.View))
 }

@@ -48,7 +48,7 @@
 //
 // The parts show their slot as data-slot: "token-input", then
 // "token-input-list", "token-input-token" and "token-input-remove" (a
-// base.Button); the Input, a core.Input, takes no part states.
+// pressable button); the Input, a core.Input, takes no part states.
 //
 // Agents read "value", the list of tokens, and act with "setValue" (a whole
 // list), "add" and "remove" (one token or several) and "clear". A list with
@@ -1302,5 +1302,5 @@ func (b Remove) Render(cx *core.Scope) core.Node {
 			}
 			r.removeAt(w.index(), -1, behavior.ReasonClosePress)
 		},
-	}.Bind(primitive.Button(cx, b.View))
+	}.Bind(primitive.Pressable(b.View))
 }

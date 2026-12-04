@@ -41,7 +41,7 @@ func TestDialogSlotsAndStates(t *testing.T) {
 
 	probe.CheckData(t, app, "id:trigger", []string{"slot=dialog-trigger"}, "popup-open")
 	if v := app.Find("id:trigger"); v.Props.Role != core.RoleButton {
-		t.Fatalf("the trigger, a base.Button, has role %v", v.Props.Role)
+		t.Fatalf("the trigger, a pressable button, has role %v", v.Props.Role)
 	}
 	app.Press("id:trigger")
 	probe.CheckData(t, app, "id:trigger", []string{"popup-open"})
