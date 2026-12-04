@@ -1,79 +1,27 @@
-// Package segment is what dateinput and timeinput add to base.DateField
-// and base.TimeField, which they render with Parts: the value's state with
-// its reasons and sources, validation and forms, agents, and the parts'
-// slots and states.
 package segment
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/agent"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
 	"github.com/oneo-me/nsgo-ui/value/date"
 )
 
-// Kind is what a segment holds, base's.
-type Kind = base.TimeSegment
-
-// Name is k's data state value, as Intl names the fields: "year", "month",
-// "day", "hour", "minute", "second", "dayPeriod" and "literal".
-func Name(k Kind) string {
-	switch k {
-	case base.SegmentYear:
-		return "year"
-	case base.SegmentMonth:
-		return "month"
-	case base.SegmentDay:
-		return "day"
-	case base.SegmentHour:
-		return "hour"
-	case base.SegmentMinute:
-		return "minute"
-	case base.SegmentSecond:
-		return "second"
-	case base.SegmentPeriod:
-		return "dayPeriod"
-	}
-	return "literal"
-}
-
-// HourCycle is c as base's fields take it: the user's for "".
-func HourCycle(c date.HourCycle) base.HourCycle {
-	switch {
-	case c == "":
-		return base.HourCycleUser
-	case c.Is12Hour():
-		return base.HourCycle12
-	}
-	return base.HourCycle23
-}
-
-// State is what a segment shows.
-type State struct {
-	// Kind is what it holds; base.SegmentLiteral for the text between
-	// segments.
-	Kind Kind
-	// Text is its value as it shows, its placeholder while empty, or a
-	// literal's text.
-	Text string
-	// Placeholder reports an empty segment.
-	Placeholder bool
-	// Focused reports the segment with the focus.
-	Focused bool
-}
-
-// Field is a Root: its options, and how its package renders base's field.
-type Field[T any] struct {
+// Options configure a segmented field holding a T.
+type Options[T any] struct {
 	// Kind is the component's kind and slot: "dateinput", "timeinput".
 	Kind string
 	View core.View
-	// Value, Default, OnValueChange, OnValueCommit, Controller, Name and
-	// ReadOnly are the Root's.
+	// HasDate shows the year, month and day; Granularity the time's
+	// segments down to it.
+	HasDate     bool
+	Granularity Granularity
+	// HourCycle is the clock's; the user's own setting when empty.
+	HourCycle     date.HourCycle
 	Value         func() T
 	Default       T
 	OnValueChange func(T, *primitive.Details)
@@ -82,48 +30,43 @@ type Field[T any] struct {
 	Name          string
 	ReadOnly      func() bool
 	Equal         func(a, b T) bool
-	Empty         func(T) bool
+	// ToValue reads a T: its value and whether it holds one.
+	ToValue func(T) (Value, bool)
+	// FromValue makes a T of the segments' value, an empty T when !set.
+	FromValue func(v Value, set bool) T
 	// Check returns what a value fails: below the minimum, above the
 	// maximum, unavailable.
 	Check func(T) []primitive.ValidityKey
-	// Parse reads an agent's text in locale.
+	// Parse reads a pasted or agent's text in the locale.
 	Parse func(text, locale string) (T, bool)
 	// String writes the value for agents and forms, "" when empty.
 	String func(T) string
-	// Render returns base's field with Parts, adopting v: it shows value,
-	// reports the user's edits to changed and is disabled while disabled
-	// says.
-	Render func(cx *core.Scope, v core.View, value func() T, changed func(T), disabled func() bool) core.View
+	// Placeholder is the value an empty segment steps from.
+	Placeholder func() Value
 }
 
-// entry is a segment's entry as base shows it.
-type entry struct {
-	get func() base.TimeFieldSegmentEntry
+// Field is a segmented field's state, which its parts read.
+type Field struct {
+	cx     *core.Scope
+	comp   *primitive.Component
+	kind   string
+	locale string
+	ed     *Editor
+	rev    *core.Signal[int]
+	focus  *core.Signal[Kind]
+	refs   [kinds]*core.Ref
+	order  []Kind
+	commit func(behavior.Reason)
+	fill   func(text string, reason behavior.Reason) bool
+	check  func() []primitive.ValidityKey
+	shown  func() bool
+	place  func() Value
 }
 
-// field is the state the parts read.
-type field struct {
-	cx   *core.Scope
-	kind string
-	comp *primitive.Component
-	// pending is the reason of the key or action base is handling, and
-	// paste says a paste is on its way from the clipboard.
-	pending behavior.Reason
-	paste   bool
-	focus   *core.Signal[Kind]
-	// entries are the segments shown, and rev counts their changes.
-	entries []*entry
-	rev     *core.Signal[int]
-	check   func() []primitive.ValidityKey
-	valued  func() bool
-	// first is the first segment's ref.
-	first     *core.Ref
-	firstKind Kind
-}
+var fieldKey = core.NewKey[*Field]("nsgo-ui/segment.Field", nil)
 
-var fieldKey = core.NewKey[*field]("nsgo-ui/segment.field", nil)
-
-func of(cx *core.Scope, kind, part string) *field {
+// Of returns the field cx renders in; part names the part for the panic.
+func Of(cx *core.Scope, kind, part string) *Field {
 	f := fieldKey.Use(cx)
 	if f == nil {
 		panic(kind + "." + part + " must be rendered inside " + kind + ".Root")
@@ -131,15 +74,34 @@ func of(cx *core.Scope, kind, part string) *field {
 	return f
 }
 
-// none is no segment focused.
-const none = Kind(255)
+// Locale resolves the locale and the hour cycle of a field: the app's
+// locale, and cycle, else the user's own hour cycle, else the locale's.
+func Locale(cx *core.Scope, cycle date.HourCycle) (string, date.HourCycle) {
+	locale := core.Untracked(cx, cx.Env().Locale)
+	if cycle == "" {
+		cycle = date.HourCycle(core.Untracked(cx, func() string { return i18n.Regional(cx).HourCycle }))
+	}
+	if cycle == "" {
+		cycle = date.HourCycleOf(locale)
+	}
+	return locale, cycle
+}
 
-// Render renders the Root: base's field with its state, its agent and form
-// registration and its slot and states.
-func Render[T any](cx *core.Scope, o Field[T]) core.Node {
+// New renders the field's root: the component, its state and its
+// registration with agents and forms.
+func New[T any](cx *core.Scope, o Options[T]) (*Field, core.Node) {
 	v := o.View
 	v.Ref = primitive.RefOr(v.Ref)
-	f := &field{cx: cx, kind: o.Kind, focus: core.NewSignal(cx, none), rev: core.NewSignal(cx, 0)}
+	locale, cycle := Locale(cx, o.HourCycle)
+	pieces := Layout(locale, o.HasDate, o.Granularity, cycle)
+	ed := NewEditor(pieces, cycle)
+	f := &Field{cx: cx, kind: o.Kind, locale: locale, ed: &ed, rev: core.NewSignal(cx, 0), focus: core.NewSignal(cx, Literal)}
+	for _, p := range pieces {
+		if p.Kind != Literal {
+			f.order = append(f.order, p.Kind)
+			f.refs[p.Kind] = new(core.Ref)
+		}
+	}
 	f.comp = primitive.New(cx, primitive.Spec{
 		Kind:      o.Kind,
 		Slot:      primitive.Slot(o.Kind, ""),
@@ -159,68 +121,84 @@ func Render[T any](cx *core.Scope, o Field[T]) core.Node {
 		OnCommit: o.OnValueCommit,
 	}, o.Equal)
 	o.Controller.Attach(cx, state)
-	// shown is what base shows: the value, again after a refused edit.
-	resync := core.NewSignal(cx, 0)
-	var undo T
-	shown := func() T {
-		if n := resync.Get(); n%2 == 1 {
-			// An edit refused: base shows something else for a moment, so
-			// that the value coming back reaches it.
-			return undo
-		}
-		return state.Get()
+	f.place = o.Placeholder
+	if f.place == nil {
+		f.place = func() Value { return Value{} }
 	}
-	changed := func(next T) {
+
+	// show puts value into the segments.
+	show := func(value T) {
+		if val, ok := o.ToValue(value); ok {
+			f.ed.Set(val)
+		} else {
+			f.ed.Clear()
+		}
 		f.rev.Set(f.rev.GetUntracked() + 1)
-		reason := f.pending
-		set := func() {
-			if o.Equal(next, state.Peek()) {
+	}
+	show(state.Peek())
+	last := state.Peek()
+	cx.Effect(func() {
+		value := state.Get()
+		cx.Untrack(func() {
+			if o.Equal(value, last) {
 				return
 			}
-			if !state.Set(next, reason) {
-				undo = next
-				resync.Set(resync.GetUntracked() + 1)
-				cx.Post(func() { resync.Set(resync.GetUntracked() + 1) })
-			}
+			last = value
+			show(value)
+		})
+	})
+	current := func() T {
+		if f.ed.Complete() {
+			return o.FromValue(f.ed.Value(), true)
 		}
-		switch {
-		case reason != 0:
-			set()
-		case f.paste:
-			f.paste = false
-			reason = behavior.ReasonPaste
-			agent.WithSource(cx, agent.SourceKeyboard, set)
-		default:
-			// Typing on a touch screen, into base's native field.
-			reason = behavior.ReasonInputChange
-			set()
+		return o.FromValue(Value{}, false)
+	}
+	f.commit = func(reason behavior.Reason) {
+		f.rev.Set(f.rev.GetUntracked() + 1)
+		if f.ed.Pending() {
+			return
+		}
+		next := current()
+		if o.Equal(next, state.Peek()) {
+			return
+		}
+		prev := last
+		last = next
+		if !state.Set(next, reason) {
+			last = prev
+			show(state.Peek())
 		}
 	}
-	// valued reports a value, or a segment filled.
-	f.valued = func() bool {
-		f.rev.Get()
-		if !o.Empty(state.Get()) {
-			return true
+	f.fill = func(text string, reason behavior.Reason) bool {
+		value, ok := o.Parse(strings.TrimSpace(text), locale)
+		if !ok {
+			return false
 		}
-		for _, e := range f.entries {
-			if !e.get().Placeholder {
-				return true
-			}
+		val, set := o.ToValue(value)
+		if set {
+			f.ed.Set(val)
+		} else {
+			f.ed.Clear()
 		}
-		return false
+		f.commit(reason)
+		return true
 	}
 	f.check = func() []primitive.ValidityKey {
-		v := state.Get()
-		if o.Empty(v) {
-			if f.valued() {
-				return []primitive.ValidityKey{primitive.BadInput}
-			}
+		f.rev.Get()
+		if f.ed.Blank() {
 			return nil
+		}
+		if !f.ed.Complete() {
+			return []primitive.ValidityKey{primitive.BadInput}
 		}
 		if o.Check == nil {
 			return nil
 		}
-		return o.Check(v)
+		return o.Check(state.Get())
+	}
+	empty := func() bool {
+		f.rev.Get()
+		return f.ed.Blank()
 	}
 	primitive.RegisterState(f.comp, state, primitive.FormValue{
 		Name: o.Name,
@@ -230,86 +208,85 @@ func Render[T any](cx *core.Scope, o Field[T]) core.Node {
 			}
 			return nil
 		},
-		Empty: func() bool { return !f.valued() },
+		Empty: empty,
 		Check: f.check,
-		Focus: f.focusFirst,
+		Focus: func() { f.FocusSegment(f.firstEmpty()) },
 	})
 	register(f, o, state)
-	fieldKey.Provide(cx, f)
 
-	v.PartStates = primitive.MergeStates(v.PartStates, primitive.DataStates(func() []string { return f.data(true) }))
-	v = f.comp.Root(v)
-	// Read-only segments stay focusable: Segment drops the keys that edit,
-	// and the state refuses an edit typed on a touch screen.
-	out := o.Render(cx, v, shown, changed, f.comp.Disabled)
-	// base's root is invalid by its own bounds; the form's and the field's
-	// join them.
-	out.Invalid = primitive.Any(out.Invalid, f.comp.Invalid)
-	return out
+	fieldKey.Provide(cx, f)
+	v.PartStates = primitive.MergeStates(v.PartStates, primitive.DataStates(func() []string {
+		var out []string
+		if f.comp.Disabled() {
+			out = append(out, primitive.DataDisabled)
+		}
+		if f.Invalid() {
+			out = append(out, primitive.DataInvalid)
+		}
+		if f.focus.Get() != Literal {
+			out = append(out, primitive.DataFocused)
+		}
+		if !empty() {
+			out = append(out, primitive.DataFilled)
+		}
+		return out
+	}))
+	// The segments' keys, bound while one has the focus.
+	v.Children = append(append([]core.Node(nil), v.Children...), f.keys())
+	return f, f.comp.Root(v)
 }
 
-// focusFirst focuses the first segment, for a form.
-func (f *field) focusFirst() {
-	if r := f.first; r != nil {
+// Invalid reports a field its form or field shows invalid, or holding a
+// complete value it cannot take: before the minimum, after the maximum,
+// unavailable.
+func (f *Field) Invalid() bool {
+	if f.comp.Invalid() {
+		return true
+	}
+	f.rev.Get()
+	return f.ed.Complete() && len(f.check()) > 0
+}
+
+// firstEmpty is the first empty segment, else the first.
+func (f *Field) firstEmpty() Kind {
+	for _, k := range f.order {
+		if f.ed.F[k] < 0 {
+			return k
+		}
+	}
+	if len(f.order) > 0 {
+		return f.order[0]
+	}
+	return Literal
+}
+
+// FocusSegment moves the focus to segment k.
+func (f *Field) FocusSegment(k Kind) {
+	if r := f.refs[k]; r != nil {
 		r.Focus()
 	}
 }
 
-// invalid reports a field its form or field shows invalid, or holding a
-// value it cannot take; segments partly filled show invalid only after a
-// submit attempt, through the form.
-func (f *field) invalid() bool {
-	if f.comp.Invalid() {
-		return true
-	}
-	keys := f.check()
-	return len(keys) > 0 && !slices.Equal(keys, []primitive.ValidityKey{primitive.BadInput}) ||
-		slices.Contains(keys, primitive.BadInput) && !f.partial()
-}
+// Pieces are the segments in the locale's order.
+func (f *Field) Pieces() []Piece { return f.ed.Pieces }
 
-// partial reports a segment still empty.
-func (f *field) partial() bool {
-	for _, e := range f.entries {
-		if e.get().Placeholder {
-			return true
-		}
-	}
-	return false
-}
+// Locale is the locale the field writes in.
+func (f *Field) Locale() string { return f.locale }
 
-// data is the root's data states, or with root false the Segments'.
-func (f *field) data(root bool) []string {
-	var out []string
-	if f.comp.Disabled() {
-		out = append(out, primitive.DataDisabled)
-	}
-	if !root && f.comp.ReadOnly() {
-		out = append(out, primitive.DataReadOnly)
-	}
-	if f.invalid() {
-		out = append(out, primitive.DataInvalid)
-	}
-	if f.focus.Get() != none {
-		out = append(out, primitive.DataFocused)
-	}
-	if root && f.valued() {
-		out = append(out, primitive.DataFilled)
-	}
-	return out
-}
+func (f *Field) editable() bool { return !f.comp.Disabled() && !f.comp.ReadOnly() }
 
 // register exposes the field to agents: "value" as String writes it, the
 // segments' texts, and the "setValue" (text Parse reads, "" to clear) and
 // "clear" actions.
-func register[T any](f *field, o Field[T], state *primitive.State[T]) {
+func register[T any](f *Field, o Options[T], state *primitive.State[T]) {
 	comp := f.comp
 	primitive.ExposeAs(comp, "value", state, func(v T) any { return o.String(v) })
 	comp.SetState(func() map[string]any {
 		f.rev.Get()
 		segs := map[string]any{}
-		for _, e := range f.entries {
-			if en := e.get(); !en.Placeholder {
-				segs[Name(en.Segment)] = en.Label
+		for _, k := range f.order {
+			if t, empty := f.ed.Text(k, f.locale); !empty {
+				segs[k.String()] = t
 			}
 		}
 		st := map[string]any{"segments": segs}
@@ -326,15 +303,16 @@ func register[T any](f *field, o Field[T], state *primitive.State[T]) {
 		if err := primitive.Blocked(comp, state, behavior.ReasonImperative); err != nil {
 			return nil, err
 		}
-		var next T
-		if strings.TrimSpace(text) != "" {
-			v, ok := o.Parse(strings.TrimSpace(text), core.Untracked(f.cx, f.cx.Env().Locale))
-			if !ok {
-				return nil, fmt.Errorf("%s %q cannot read %q", f.kind, comp.Label(), text)
-			}
-			next = v
+		if strings.TrimSpace(text) == "" {
+			f.ed.Clear()
+			f.commit(behavior.ReasonImperative)
+			return o.String(state.Peek()), nil
 		}
-		if !o.Equal(next, state.Peek()) && !state.Set(next, behavior.ReasonImperative) {
+		before := state.Peek()
+		if !f.fill(text, behavior.ReasonImperative) {
+			return nil, fmt.Errorf("%s %q cannot read %q", f.kind, comp.Label(), text)
+		}
+		if want, _ := o.Parse(strings.TrimSpace(text), f.locale); !o.Equal(state.Peek(), want) && o.Equal(state.Peek(), before) {
 			return nil, primitive.ErrCanceled
 		}
 		return o.String(state.Peek()), nil
@@ -347,155 +325,4 @@ func register[T any](f *field, o Field[T], state *primitive.State[T]) {
 		return set(s)
 	})
 	comp.Action("clear", func([]any) (any, error) { return set("") })
-}
-
-var entryKey = core.NewKey[func() base.TimeFieldSegmentEntry]("nsgo-ui/segment.entry", nil)
-
-// Segments renders base.TimeFieldSegments from v: a segment for each, as
-// factory returns it in its scope, else segment's.
-func Segments(cx *core.Scope, kind string, v core.View, factory, segment func(cx *core.Scope) core.Node) core.Node {
-	f := of(cx, kind, "Segments")
-	if factory == nil {
-		factory = segment
-	}
-	v = primitive.Part{Slot: primitive.Slot(kind, "segments"), PartStates: primitive.DataStates(func() []string { return f.data(false) })}.Bind(v)
-	return primitive.Adopt(cx, base.TimeFieldSegments{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Segment: func(get func() base.TimeFieldSegmentEntry) core.Node {
-			return core.Func(func(cx *core.Scope) core.Node {
-				if core.Untracked(cx, get).Segment != base.SegmentLiteral {
-					e := &entry{get: get}
-					f.entries = append(f.entries, e)
-					f.rev.Set(f.rev.GetUntracked() + 1)
-					cx.Cleanup(func() { f.entries = slices.DeleteFunc(f.entries, func(x *entry) bool { return x == e }) })
-				}
-				entryKey.Provide(cx, get)
-				return factory(cx)
-			})
-		},
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
-	}, v)
-}
-
-// StateOf reads the segment cx renders in.
-func StateOf(cx *core.Scope, kind string) func() State {
-	f, get := of(cx, kind, "Segment"), entryKey.Use(cx)
-	if get == nil {
-		panic(kind + ".StateOf must be called inside a Segments' segment")
-	}
-	return func() State {
-		e := get()
-		return State{Kind: e.Segment, Text: e.Label, Placeholder: e.Placeholder,
-			Focused: e.Segment != base.SegmentLiteral && f.focus.Get() == e.Segment}
-	}
-}
-
-// Segment renders base.TimeFieldSegment from v, with its slot and states,
-// telling the field the reasons of the keys and actions base handles.
-func Segment(cx *core.Scope, kind string, v core.View) core.Node {
-	f, get := of(cx, kind, "Segment"), entryKey.Use(cx)
-	if get == nil {
-		panic(kind + ".Segment must be rendered by " + kind + ".Segments")
-	}
-	st := StateOf(cx, kind)
-	k := core.Untracked(cx, get).Segment
-	data := primitive.DataStates(func() []string {
-		s := st()
-		out := []string{primitive.DataValue("type", Name(s.Kind))}
-		if s.Placeholder {
-			out = append(out, primitive.DataPlaceholder)
-		}
-		if s.Focused {
-			out = append(out, primitive.DataFocused)
-		}
-		if k != base.SegmentLiteral {
-			if f.comp.Disabled() {
-				out = append(out, primitive.DataDisabled)
-			}
-			if f.invalid() {
-				out = append(out, primitive.DataInvalid)
-			}
-		}
-		return out
-	})
-	own := v.OnKeyDown
-	v.OnKeyDown = nil
-	v.Ref = primitive.RefOr(v.Ref)
-	v = primitive.Part{Slot: primitive.Slot(kind, "segment"), PartStates: data}.Bind(v)
-	out := primitive.Adopt(cx, base.TimeFieldSegment{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Children: v.Children,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
-	}, v)
-	if k == base.SegmentLiteral {
-		return out
-	}
-	if f.first == nil || f.firstKind == k {
-		f.first, f.firstKind = v.Ref, k
-	}
-	baseKey := out.OnKeyDown
-	out.OnKeyDown = func(ev core.KeyEvent) bool {
-		if own != nil && own(ev) {
-			return true
-		}
-		if baseKey == nil {
-			return false
-		}
-		reason, edits := keyReason(f, ev)
-		if edits && f.comp.ReadOnly() {
-			// Read-only: the keys that edit do nothing; moving between the
-			// segments still does.
-			return false
-		}
-		if reason == behavior.ReasonPaste {
-			f.paste = true
-		}
-		f.pending = reason
-		defer func() { f.pending = 0 }()
-		return baseKey(ev)
-	}
-	baseAction := out.OnAccessibilityAction
-	out.OnAccessibilityAction = func(name string) {
-		if baseAction == nil || f.comp.ReadOnly() {
-			return
-		}
-		f.pending = behavior.ReasonIncrementPress
-		if name == core.ActionDecrement {
-			f.pending = behavior.ReasonDecrementPress
-		}
-		defer func() { f.pending = 0 }()
-		agent.WithSource(cx, agent.SourceVirtual, func() { baseAction(name) })
-	}
-	out.OnFocus = primitive.Chain0(func() { f.focus.Set(k) }, out.OnFocus)
-	out.OnBlur = primitive.Chain0(func() {
-		if core.Untracked(cx, f.focus.Get) == k {
-			f.focus.Set(none)
-		}
-	}, out.OnBlur)
-	if fc := f.comp.Field(); fc != nil && out.AccessibilityDescriptionFunc == nil && out.AccessibilityDescription == "" {
-		out.AccessibilityDescriptionFunc = fc.DescriptionText
-	}
-	// The keys and presses report the device that made them.
-	return primitive.Part{Scope: cx}.Bind(out)
-}
-
-// keyReason is the reason of a key a segment hears, and whether it edits.
-func keyReason(f *field, ev core.KeyEvent) (behavior.Reason, bool) {
-	m := ev.Modifiers
-	mod := m.Control && !m.Platform
-	if core.Untracked(f.cx, f.cx.Env().AppleKeys) {
-		mod = m.Platform && !m.Control
-	}
-	switch {
-	case mod && !m.Alt && !m.Shift && ev.Key == "v":
-		return behavior.ReasonPaste, true
-	case m.Control || m.Platform || m.Alt:
-		return 0, false
-	}
-	switch ev.Key {
-	case "up", "down", "pageup", "pagedown", "home", "end":
-		return behavior.ReasonStepKey, true
-	case "left", "right", "tab":
-		return 0, false
-	}
-	return behavior.ReasonInputChange, true
 }
