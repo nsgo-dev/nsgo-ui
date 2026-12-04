@@ -3,8 +3,6 @@ package resizable
 import (
 	"math"
 	"slices"
-
-	"github.com/nsgo-dev/nsgo/core"
 )
 
 // Unit is what a Size counts in.
@@ -49,32 +47,6 @@ func (s Size) percent(avail, fallback float64) float64 {
 	return clamp(s.Value, 0, 100)
 }
 
-// lower returns s as base.ResizablePanel's MinSize and MinPercent: no
-// minimum while it is unset or not above 0.
-func (s Size) lower() (core.Points, float32) {
-	switch {
-	case !s.set || s.Value <= 0:
-		return -1, 0
-	case s.Unit == UnitPoints:
-		return core.Points(s.Value), 0
-	}
-	return -1, float32(min(s.Value, 100))
-}
-
-// upper returns s as base.ResizablePanel's MaxSize and MaxPercent: no
-// maximum while it is unset or not below 100 percent.
-func (s Size) upper() (core.Points, float32) {
-	switch {
-	case !s.set:
-		return 0, 0
-	case s.Unit == UnitPoints:
-		return core.Points(max(s.Value, 0)), 0
-	case s.Value >= 100:
-		return 0, 0
-	}
-	return 0, float32(max(s.Value, 0))
-}
-
 // limits are a panel's constraints in percent.
 type limits struct {
 	min, max    float64
@@ -99,6 +71,10 @@ const (
 )
 
 const epsilon = 1e-6
+
+// roundingSlack is how far above a minimum a rounded size (round) may lie
+// and still be at it.
+const roundingSlack = 1e-3
 
 func clamp(v, lo, hi float64) float64 { return math.Min(math.Max(v, lo), hi) }
 
@@ -270,7 +246,8 @@ func resize(layout []float64, lims []limits, h int, delta float64, m mode) []flo
 			case modePointer:
 				collapse = rem-room >= (l.min-l.collapsed)/2
 			case modeStep:
-				collapse = room <= epsilon
+				// At the minimum, to the layout's rounding.
+				collapse = room <= roundingSlack
 			case modeBound:
 				collapse = true
 			}
