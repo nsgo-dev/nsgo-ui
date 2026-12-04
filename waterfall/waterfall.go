@@ -36,10 +36,10 @@
 // and Mark draws a line at a time of the app's, such as a page's load
 // event.
 //
-// The grid is base.Table as a tree grid (base.TableTreeGrid), one Tab
-// stop. A row and each of its cells (the RowHeader, then the Cells) take
-// the focus: Up and Down move to the
-// row or cell below and above, Page Up and Page Down by a page of rows,
+// The grid is a tree grid (core.RoleTreeGrid) reporting its row count,
+// its rows their level, index and place among their siblings, and one
+// Tab stop. A row and each of its cells (the RowHeader, then the Cells)
+// take the focus: Up and Down move to the row or cell below and above, Page Up and Page Down by a page of rows,
 // and Mod+Home and Mod+End (Control, or Command on Apple platforms) to the
 // first and last row. On a row, Right expands a collapsed branch or else
 // enters its first cell, Left collapses an expanded branch or else goes to
@@ -84,7 +84,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/oneo-me/nsgo-ui/agent"
@@ -267,15 +266,20 @@ type state[K comparable] struct {
 	ta       *behavior.Typeahead
 	shared   *rootCtx
 	locale   string
-	// shown are the rendered rows by index; focus is where the focus is
-	// in the grid, last where it was.
-	shown   map[int]*rowCtx
-	focus   *core.Signal[*cellPos]
-	last    cellPos
-	pending *cellPos
-	// moving is a view the waterfall's own keys focus, a stop of the
-	// focus until it lands: base.Table moves the focus only by its keys.
+	// shown are the rendered rows by index, shownVer counting their
+	// changes; focus is where the focus is in the grid, active where it
+	// was or is moving to.
+	shown    map[int]*rowCtx
+	shownVer *core.Signal[int]
+	focus    *core.Signal[*cellPos]
+	active   *core.Signal[cellPos]
+	pending  *cellPos
+	stopAt   *core.Memo[cellPos]
+	// moving is a view the keys focus, a stop of the focus until it
+	// lands: only the grid's Tab stop takes the focus otherwise.
 	moving *core.Signal[*core.Ref]
+	// headRows counts the HeaderRows, which come before the rows.
+	headRows *core.Signal[int]
 }
 
 // cellPos is a row's index and a column in it: 0 for the row itself, then
@@ -295,8 +299,11 @@ type rootCtx struct {
 	toggle   func(row int, reason behavior.Reason)
 	expand   func(row int, open bool)
 	focused  func(p cellPos, on bool)
+	focusAt  func(p cellPos)
+	stop     func() cellPos
 	placed   func(rc *rowCtx, col int, ref *core.Ref)
 	moving   *core.Signal[*core.Ref]
+	headRows *core.Signal[int]
 	rowCount func() int
 	scope    *core.Scope
 }
@@ -327,8 +334,8 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		ReadOnly:  r.ReadOnly,
 	})
 	s := &state[K]{cx: cx, root: r, comp: comp, ta: behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
-		shown: map[int]*rowCtx{}, focus: core.NewSignal[*cellPos](cx, nil), last: cellPos{row: -1},
-		moving: core.NewSignal[*core.Ref](cx, nil)}
+		shown: map[int]*rowCtx{}, shownVer: core.NewSignal(cx, 0), focus: core.NewSignal[*cellPos](cx, nil),
+		active: core.NewSignal(cx, cellPos{row: -1}), moving: core.NewSignal[*core.Ref](cx, nil), headRows: core.NewSignal(cx, 0)}
 	s.locale = r.Locale
 	if s.locale == "" {
 		s.locale = core.Untracked(cx, func() string { return i18n.Language(cx) })
@@ -394,38 +401,30 @@ func (r Root[K]) Render(cx *core.Scope) core.Node {
 		toggle:   func(row int, reason behavior.Reason) { s.toggleRow(row, reason) },
 		expand:   s.expandRow,
 		focused:  s.focused,
+		focusAt:  s.focusAt,
+		stop:     func() cellPos { return s.stopAt.Get() },
 		moving:   s.moving,
+		headRows: s.headRows,
 		placed:   s.placed,
 		rowCount: func() int { return len(s.rows.Get()) },
 		scope:    cx,
 	}
+	s.stopAt = core.NewMemoFunc(cx, s.stop, func(a, b cellPos) bool { return a == b })
 	rootKey.Provide(cx, s.shared)
 	r.Controller.attach(s)
 	s.register()
 
 	v = comp.Root(v)
-	body := base.TableBody{Children: []core.Node{s.virt.List(r.List)}}
-	v.Children = append(slices.Clone(v.Children), body)
-	return primitive.Adopt(cx, base.Table{
-		Mode:            base.TableTreeGrid,
-		MultiSelectable: r.Multiple,
-		RowCount:        s.shared.rowCount,
-		RowLevel: func(i int) int {
-			if rows := s.rows.Get(); i >= 0 && i < len(rows) {
-				return rows[i].Level
-			}
-			return 1
-		},
-		RevealRow: func(i int) { s.virt.ScrollToIndex(i, core.ScrollAlignNearest, false) },
-		Ref:       v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		Children: v.Children, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-}
-
-// partOf is the base.TablePart fields of v.
-func partOf(v core.View) base.TablePart {
-	return base.TablePart{Ref: v.Ref, Hooks: primitive.Hooks(v), Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		Children: v.Children, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip}
+	v = primitive.Part{Role: core.RoleTreeGrid, MultiSelectable: r.Multiple}.Bind(v)
+	if v.AccessibilityPosition == nil {
+		v.AccessibilityPosition = func() core.AccessibilityPosition {
+			return core.AccessibilityPosition{RowCount: s.headRows.Get() + s.shared.rowCount()}
+		}
+	}
+	// The rows' group, after the HeaderRows.
+	body := core.View{Role: core.RoleRowGroup, Children: []core.Node{s.virt.List(r.List)}}
+	v.Children = append(slices.Clone(v.Children), body, s.keys())
+	return v
 }
 
 // rowKey is a row's identity in the list: a row moved to another index is
@@ -516,8 +515,8 @@ func (s *state[K]) pageSize() int {
 // the one it was last on, else the first selected one that shows, else 0.
 func (s *state[K]) stopRow() int {
 	rows := s.rows.Get()
-	if s.last.row >= 0 && s.last.row < len(rows) {
-		return s.last.row
+	if p := s.active.Get(); p.row >= 0 && p.row < len(rows) {
+		return p.row
 	}
 	for i, row := range rows {
 		if s.isSelected(row.Key) {
@@ -531,7 +530,7 @@ func (s *state[K]) stopRow() int {
 func (s *state[K]) focused(p cellPos, on bool) {
 	s.cx.Untrack(func() {
 		if on {
-			s.last = p
+			s.active.Set(p)
 			s.focus.Set(&p)
 			s.moving.Set(nil)
 		} else if f := s.focus.Get(); f != nil && *f == p {
@@ -628,8 +627,7 @@ func (s *state[K]) selectKey(k K, reason behavior.Reason) error {
 	return nil
 }
 
-// expandRow expands or collapses the row at i for the keys base.Table
-// handles.
+// expandRow expands or collapses the row at i for Right and Left.
 func (s *state[K]) expandRow(i int, open bool) {
 	rows := core.Untracked(s.cx, s.rows.Get)
 	if i < 0 || i >= len(rows) || !rows[i].Branch || core.Untracked(s.cx, func() bool { return s.disabled(rows[i].Key) }) {
@@ -690,8 +688,8 @@ func (s *state[K]) page(p cellPos, by int) {
 	}
 }
 
-// keyDown handles the keys base.Table leaves to the waterfall on the
-// focused cell at p: Page Up and Page Down, Enter and Space, which select
+// keyDown handles the keys the grid's bindings leave on the focused cell
+// at p: Page Up and Page Down, Enter and Space, which select
 // the row, and typeahead.
 func (s *state[K]) keyDown(p cellPos, ev core.KeyEvent) bool {
 	m := ev.Modifiers
