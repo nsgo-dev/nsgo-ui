@@ -8,25 +8,20 @@
 //		}},
 //	}}}
 //
-// Root renders base.DateField with Parts, Segments its
-// base.TimeFieldSegments and Segment its base.TimeFieldSegment, so the
-// segments, their order and words (the app's locale), the keys and the
-// spin buttons are base's: each segment is a spin button and a Tab stop;
-// digits fill it and move on once no digit could follow; Up and Down step
-// it, wrapping; Page Up and Page Down step 5 years, 2 months, 7 days, 2
-// hours, or 15 minutes or seconds; Home and End go to its bounds; Left and
-// Right move between segments; Backspace and Delete empty it, Backspace on
-// an empty one moving back; A and P set AM and PM; Mod+V pastes a whole
-// date (ISO, the locale's digits, month names, two-digit years). A day
-// past its month's end follows the month and the year down. On touch
-// screens base types into one native field over the segments.
+// The segments follow the app's locale's order and words, and each is a
+// spin button and a Tab stop: digits fill it and move on once no digit
+// could follow; Up and Down step it, wrapping; Page Up and Page Down step
+// 5 years, 2 months, 7 days, 2 hours, or 15 minutes or seconds; Home and
+// End go to its bounds; Left and Right move between segments; Backspace
+// and Delete empty it, Backspace on an empty one moving back; A and P set
+// AM and PM; Mod+V pastes a whole date (ISO, the locale's digits, month
+// names, two-digit years). A day past its month's end follows the month
+// and the year down. An empty segment steps from today's date.
 //
-// nsgo-ui adds the value as a Value with cancelable changes and their
-// reasons and sources, validation, forms, the Controller, agents and the
-// parts' slots and states. The value holds a date once every segment is
-// filled, and turns empty as one is emptied. Changes report
-// behavior.ReasonInputChange for digits, Backspace, Delete, A and P (and
-// typing on a touch screen), behavior.ReasonStepKey for the arrows, Page
+// The value is a Value with cancelable changes and their reasons and
+// sources. It holds a date once every segment is filled, and turns empty
+// as one is emptied. Changes report behavior.ReasonInputChange for digits,
+// Backspace, Delete, A and P, behavior.ReasonStepKey for the arrows, Page
 // and Home/End keys, behavior.ReasonPaste for a paste,
 // behavior.ReasonIncrementPress and ReasonDecrementPress for assistive
 // technology's increment and decrement, behavior.ReasonImperative for a
@@ -54,7 +49,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/internal/segment"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -176,31 +170,31 @@ func Parse(text, locale string, reference date.ISODate) (Value, bool) {
 	return Value{}, false
 }
 
-// SegmentType is what a segment holds, base's.
+// SegmentType is what a segment holds.
 type SegmentType = segment.Kind
 
 // The segment types.
 const (
-	SegmentLiteral   = base.SegmentLiteral
-	SegmentYear      = base.SegmentYear
-	SegmentMonth     = base.SegmentMonth
-	SegmentDay       = base.SegmentDay
-	SegmentHour      = base.SegmentHour
-	SegmentMinute    = base.SegmentMinute
-	SegmentSecond    = base.SegmentSecond
-	SegmentDayPeriod = base.SegmentPeriod
+	SegmentLiteral   = segment.Literal
+	SegmentYear      = segment.Year
+	SegmentMonth     = segment.Month
+	SegmentDay       = segment.Day
+	SegmentHour      = segment.Hour
+	SegmentMinute    = segment.Minute
+	SegmentSecond    = segment.Second
+	SegmentDayPeriod = segment.Period
 )
 
 // SegmentTypeName names t as a Segment's "type" data state does: "year",
 // "month", "day", "hour", "minute", "second", "dayPeriod" or "literal".
-func SegmentTypeName(t SegmentType) string { return segment.Name(t) }
+func SegmentTypeName(t SegmentType) string { return t.String() }
 
 // SegmentState is what a segment shows: its type, its text (the
 // placeholder while empty), whether it is empty and focused.
 type SegmentState = segment.State
 
-// Root owns the value. Its View is the group holding the Segments, a
-// base.DateField; View.Label names it (the enclosing field's label when
+// Root owns the value. Its View is the group holding the Segments;
+// View.Label names it (the enclosing field's label when
 // empty) and View.Disabled disables every segment.
 type Root struct {
 	View core.View
@@ -234,27 +228,6 @@ type Root struct {
 	Name string
 }
 
-// precision is g as base's fields take it.
-func (g Granularity) precision() base.TimePrecision {
-	switch g {
-	case Hour:
-		return base.TimeHour
-	case Minute:
-		return base.TimeMinute
-	case Second:
-		return base.TimeSecond
-	}
-	return base.TimeNone
-}
-
-// toTime is v as base.DateField holds it, the zero time when empty.
-func toTime(v Value) time.Time {
-	if v.IsZero() {
-		return time.Time{}
-	}
-	return v.Time.On(v.Date, time.UTC)
-}
-
 // Render implements core.Node.
 func (r Root) Render(cx *core.Scope) core.Node {
 	g := r.Granularity
@@ -277,9 +250,13 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	if r.Value != nil {
 		value = func() Value { return norm(r.Value()) }
 	}
-	return segment.Render(cx, segment.Field[Value]{
+	today := date.FromTime(cx.WallTime())
+	_, out := segment.New(cx, segment.Options[Value]{
 		Kind:          "dateinput",
 		View:          r.View,
+		HasDate:       true,
+		Granularity:   segment.Granularity(g),
+		HourCycle:     r.HourCycle,
 		Value:         value,
 		Default:       norm(r.DefaultValue),
 		OnValueChange: r.OnValueChange,
@@ -288,8 +265,19 @@ func (r Root) Render(cx *core.Scope) core.Node {
 		Name:          r.Name,
 		ReadOnly:      r.ReadOnly,
 		Equal:         func(a, b Value) bool { return a == b },
-		Empty:         Value.IsZero,
+		ToValue: func(v Value) (segment.Value, bool) {
+			return segment.Value{Date: v.Date, Time: v.Time}, !v.IsZero()
+		},
+		FromValue: func(v segment.Value, set bool) Value {
+			if !set {
+				return Value{}
+			}
+			return norm(Value{Date: v.Date, Time: v.Time})
+		},
 		Check: func(v Value) []primitive.ValidityKey {
+			if v.IsZero() {
+				return nil
+			}
 			var keys []primitive.ValidityKey
 			if !r.Min.IsZero() && v.Compare(norm(r.Min)) < 0 {
 				keys = append(keys, primitive.RangeUnderflow)
@@ -303,41 +291,16 @@ func (r Root) Render(cx *core.Scope) core.Node {
 			return keys
 		},
 		Parse: func(text, locale string) (Value, bool) {
-			v, ok := Parse(text, locale, date.FromTime(cx.WallTime()))
+			v, ok := Parse(text, locale, today)
 			return norm(v), ok
 		},
-		String: func(v Value) string { return v.Format(g) },
-		Render: func(cx *core.Scope, v core.View, value func() Value, changed func(Value), disabled func() bool) core.View {
-			var unavailable func(time.Time) bool
-			if r.Unavailable != nil {
-				unavailable = func(t time.Time) bool { return r.Unavailable(date.FromTime(t)) }
-			}
-			return primitive.Adopt(cx, base.DateField{
-				Ref: v.Ref, Hooks: primitive.Hooks(v),
-				Value:         func() time.Time { return toTime(value()) },
-				Min:           toTime(norm(r.Min)),
-				Max:           toTime(norm(r.Max)),
-				Unavailable:   unavailable,
-				TimePrecision: g.precision(),
-				HourCycle:     segment.HourCycle(r.HourCycle),
-				Disabled:      disabled,
-				Label:         v.Label,
-				Parts:         true,
-				Children:      v.Children,
-				OnChange: func(t time.Time) {
-					if t.IsZero() {
-						changed(Value{})
-						return
-					}
-					changed(norm(FromTime(t)))
-				},
-				Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-			}, v)
-		},
+		String:      func(v Value) string { return v.Format(g) },
+		Placeholder: func() segment.Value { return segment.Value{Date: today} },
 	})
+	return out
 }
 
-// Segments lays out base.TimeFieldSegments: a Segment for each segment and
+// Segments lays out a Segment for each segment and
 // literal, in the locale's order. It shows data-slot "dateinput-segments"
 // and the Root's states.
 type Segments struct {
@@ -349,10 +312,12 @@ type Segments struct {
 
 // Render implements core.Node.
 func (s Segments) Render(cx *core.Scope) core.Node {
-	return segment.Segments(cx, "dateinput", s.View, s.Segment, func(*core.Scope) core.Node { return Segment{} })
+	f := segment.Of(cx, "dateinput", "Segments")
+	return f.Segments(s.View, primitive.Slot("dateinput", "segments"), s.Segment,
+		func(*core.Scope) core.Node { return Segment{} })
 }
 
-// Segment is one segment, a base.TimeFieldSegment: a spin button, or the
+// Segment is one segment: a spin button, or the
 // literal text between two, hidden from assistive technology. With no
 // children it shows its text.
 type Segment struct {
@@ -360,7 +325,9 @@ type Segment struct {
 }
 
 // Render implements core.Node.
-func (s Segment) Render(cx *core.Scope) core.Node { return segment.Segment(cx, "dateinput", s.View) }
+func (s Segment) Render(cx *core.Scope) core.Node {
+	return segment.Of(cx, "dateinput", "Segment").Segment(cx, s.View, primitive.Slot("dateinput", "segment"))
+}
 
 // StateOf returns what the segment cx renders in shows; call it inside
 // Segments' Segment function.
