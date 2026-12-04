@@ -4,7 +4,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/oneo-me/nsgo-ui/value/date"
 )
 
@@ -13,9 +12,6 @@ import (
 // of a date is one; On, Between, DaysOfWeek, Before and After build the
 // common ones.
 type Matcher func(day date.ISODate) bool
-
-// at is d as base's calendars hold days: midnight UTC.
-func at(d date.ISODate) time.Time { return d.Time(time.UTC) }
 
 // On matches the dates given.
 func On(dates ...date.ISODate) Matcher {
@@ -26,35 +22,23 @@ func On(dates ...date.ISODate) Matcher {
 // Between matches the days from from to to, both included; a zero end is
 // open.
 func Between(from, to date.ISODate) Matcher {
-	var lo, hi time.Time
-	if !from.IsZero() {
-		lo = at(from)
+	return func(day date.ISODate) bool {
+		return (from.IsZero() || !day.Before(from)) && (to.IsZero() || !day.After(to))
 	}
-	if !to.IsZero() {
-		hi = at(to)
-	}
-	match := base.DatesBetween(lo, hi)
-	return func(day date.ISODate) bool { return match(at(day)) }
 }
 
 // DaysOfWeek matches the days of the week given, as weekends.
 func DaysOfWeek(days ...time.Weekday) Matcher {
-	n := make([]int, len(days))
-	for i, d := range days {
-		n[i] = int(d)
-	}
-	match := base.DaysOfWeek(n...)
-	return func(day date.ISODate) bool { return match(at(day)) }
+	days = slices.Clone(days)
+	return func(day date.ISODate) bool { return slices.Contains(days, date.Weekday(day)) }
 }
 
 // Before matches the days before d.
 func Before(d date.ISODate) Matcher {
-	match := base.DatesOutside(at(d), time.Time{})
-	return func(day date.ISODate) bool { return match(at(day)) }
+	return func(day date.ISODate) bool { return day.Before(d) }
 }
 
 // After matches the days after d.
 func After(d date.ISODate) Matcher {
-	match := base.DatesOutside(time.Time{}, at(d))
-	return func(day date.ISODate) bool { return match(at(day)) }
+	return func(day date.ISODate) bool { return day.After(d) }
 }
