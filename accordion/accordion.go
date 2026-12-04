@@ -32,10 +32,7 @@
 // A Controller from NewController, passed in Root.Controller, reads and
 // sets the open items from outside and opens or closes them all.
 //
-// The parts render base's Accordion, AccordionItem, AccordionHeader,
-// AccordionTrigger and AccordionPanel, whose arrow keys move between the
-// triggers, and show the styling contract's
-// states: each its slot (accordion, accordion-item, accordion-header,
+// The parts are core views showing the styling contract's states: each its slot (accordion, accordion-item, accordion-header,
 // accordion-trigger, accordion-content), "open" or "closed" and
 // "disabled". The views inside an Item read its Content's measured size
 // as the "accordion-panel-height" and "accordion-panel-width" variables
@@ -47,7 +44,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -59,6 +55,7 @@ type rootCtx struct {
 	state       *primitive.State[[]string]
 	items       *primitive.ItemSet
 	byValue     map[string]*itemCtx
+	roving      *behavior.RovingFocus
 	multiple    bool
 	collapsible bool
 	size        behavior.PanelSize
@@ -132,6 +129,15 @@ func (a Root) Render(cx *core.Scope) core.Node {
 	}, slices.Equal[[]string])
 	a.Controller.attach(cx, r)
 	r.items = primitive.NewItemSet(cx)
+	// Every trigger stays a Tab stop; the keys move between them.
+	r.roving = behavior.NewRovingFocus(cx, behavior.RovingOptions{
+		Axis:      behavior.AxisVertical,
+		HomeKeys:  true,
+		Manual:    true,
+		EveryStop: true,
+
+		FocusableWhenDisabled: a.FocusableWhenDisabled,
+	})
 	primitive.Expose(r.comp, "value", r.state)
 	r.comp.SetItems(r.items.Items)
 	r.comp.Action("open", r.action("open", func(*itemCtx) bool { return true }))
@@ -164,36 +170,17 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		return false
 	})
 	rootKey.Provide(cx, r)
+	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
+	if v.Role == core.RoleNone {
+		v.Role = core.RoleGroup
+	}
 	v.PartStates = primitive.MergeStates(primitive.DataStates(func() []string {
 		if r.comp.Disabled() {
 			return []string{primitive.DataDisabled}
 		}
 		return nil
 	}), v.PartStates)
-	v = r.comp.Root(v)
-	b := primitive.Adopt(cx, base.Accordion{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Value:      r.state.Get,
-		Multiple:   func() bool { return a.Multiple },
-		Disabled:   r.baseDisabled(r.comp.Disabled),
-		NoCollapse: func() bool { return !a.Collapsible },
-		// A trigger's press, under its input source (Part.Scope).
-		OnChange: func(next []string, _ core.PressEvent) { r.change(next, behavior.ReasonTriggerPress) },
-		Class:    v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		Label: v.Label, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-	b.Disabled = v.Disabled
-	return b
-}
-
-// baseDisabled returns disabled for base's parts, nil with
-// FocusableWhenDisabled: the triggers' Part then disables them, keeping
-// them in base's arrow keys, which skip disabled triggers.
-func (r *rootCtx) baseDisabled(disabled func() bool) func() bool {
-	if r.comp.FocusableWhenDisabled() {
-		return nil
-	}
-	return disabled
+	return r.comp.Root(v)
 }
 
 // find returns the item whose value, or else agent label, matches want
@@ -364,6 +351,11 @@ func (i Item) Render(cx *core.Scope) core.Node {
 		Trigger:              it.disclosure.TriggerRef,
 		Size:                 r.size,
 		OnOpenChangeComplete: i.OnOpenChangeComplete,
+		FocusTrigger: func(ref *core.Ref) {
+			if !r.roving.Focus(ref) {
+				ref.Focus()
+			}
+		},
 	})
 	r.byValue[i.Value] = it
 	cx.Cleanup(func() {
@@ -375,16 +367,13 @@ func (i Item) Render(cx *core.Scope) core.Node {
 	primitive.ProvideVars(cx, panelVars(it.panel))
 	v := i.View
 	v.PartStates = primitive.MergeStates(it.states(primitive.Slot("accordion", "item")), v.PartStates)
-	b := primitive.Adopt(cx, base.AccordionItem{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Value: i.Value, Disabled: r.baseDisabled(v.Disabled),
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-	// A disabled container would take its trigger out of the focus order,
-	// which FocusableWhenDisabled keeps it in.
-	b.Disabled = r.baseDisabled(v.Disabled)
-	return b
+	if r.comp.FocusableWhenDisabled() {
+		// A disabled container would take its trigger out of the focus
+		// order, which FocusableWhenDisabled keeps it in; the item's
+		// disclosure disables the trigger.
+		v.Disabled = nil
+	}
+	return v
 }
 
 // panelVars returns the "accordion-panel-height" and "-width" variables of
@@ -424,8 +413,8 @@ func use(cx *core.Scope, part string) *itemCtx {
 // and closes.
 func PanelOf(cx *core.Scope) *behavior.Panel { return use(cx, "PanelOf").panel }
 
-// Header is the heading around an item's Trigger, a base.AccordionHeader of
-// Level (3 when 0) showing the "open" data state while its item is open
+// Header is the heading around an item's Trigger, a RoleHeader of Level (3
+// when 0) showing the "open" data state while its item is open
 // ("closed" otherwise) and the disabled state while it is disabled.
 type Header struct {
 	View  core.View
@@ -439,19 +428,21 @@ func (h Header) Render(cx *core.Scope) core.Node {
 	v.PartStates = primitive.MergeStates(primitive.MergeStates(it.states(primitive.Slot("accordion", "header")), func() core.PartStates {
 		return core.PartStates{Disabled: it.disclosure.Disabled()}
 	}), v.PartStates)
-	b := primitive.Adopt(cx, base.AccordionHeader{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Level: h.Level,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-	if v.AccessibilityLevel != nil {
-		b.AccessibilityLevel = v.AccessibilityLevel
+	if v.Role == core.RoleNone {
+		v.Role = core.RoleHeader
 	}
-	return b
+	if v.AccessibilityLevel == nil {
+		level := h.Level
+		if level <= 0 {
+			level = 3
+		}
+		v.AccessibilityLevel = func() int { return level }
+	}
+	return v
 }
 
-// Trigger toggles its item when pressed, a base.AccordionTrigger. Its View
-// defaults to RoleButton, reports the expanded state and takes part in the
+// Trigger toggles its item when pressed, a pressable part
+// (primitive.Pressable). Its View defaults to RoleButton, reports the expanded state and takes part in the
 // triggers' arrow-key navigation; View.Label names the item for agents.
 type Trigger struct {
 	View core.View
@@ -463,30 +454,20 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 	if t.View.Label != "" || t.View.LabelFunc != nil {
 		it.label = primitive.LabelOf(t.View, it.value)
 	}
-	// The disclosure takes the trigger's Ref; presses are base's, which
-	// report to Root's OnChange.
-	c := it.disclosure.BindTrigger(t.View)
-	c.OnPress = t.View.OnPress
-	v := primitive.Adopt(cx, base.AccordionTrigger{
-		Ref: c.Ref, Hooks: primitive.Hooks(c),
-		Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc, Children: c.Children,
-		Label: c.Label, Hint: c.Hint, TestID: c.TestID, OnLayout: c.OnLayout, Tooltip: c.Tooltip,
-	}, c)
-	v = primitive.Part{
+	v := primitive.Pressable(primitive.Part{
 		Slot:       primitive.Slot("accordion", "trigger"),
 		Scope:      cx,
-		Disabled:   it.disclosure.Disabled,
 		PartStates: it.states(""),
 
 		FocusableWhenDisabled: it.r.comp.FocusableWhenDisabled(),
-	}.Bind(v)
+	}.Bind(it.disclosure.BindTrigger(t.View)))
+	v = it.r.roving.Bind(cx, v, behavior.RovingItem{Current: it.open, Disabled: it.disclosure.Disabled})
 	it.r.items.Add(cx, v.Ref, it.value, func() string { return it.label() }, it.disclosure.Disabled)
 	return v
 }
 
 // Content shows its View while its item is open, and through its exit
-// transition after it closes, a base.AccordionPanel. It defaults to
-// RoleRegion labelled by the item's Trigger and stays mounted but hidden
+// transition after it closes. It defaults to RoleRegion labelled by the item's Trigger and stays mounted but hidden
 // while closed unless Lazy is set.
 type Content struct {
 	View core.View
@@ -502,14 +483,7 @@ func (c Content) Render(cx *core.Scope) core.Node {
 		it.r.comp.Region(cx, it.value, it.disclosure.Open)
 		v := c.View
 		v.PartStates = primitive.MergeStates(it.states(primitive.Slot("accordion", "content")), v.PartStates)
-		v = it.panel.Bind(cx, it.disclosure.BindPanel(v))
-		return primitive.Adopt(cx, base.AccordionPanel{
-			Ref: v.Ref, Hooks: primitive.Hooks(v),
-			KeepMounted: func() bool { return true },
-			EndingStyle: it.panel.EndingStyle(),
-			Class:       v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-			Label: v.Label, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-		}, v)
+		return it.panel.Bind(cx, it.disclosure.BindPanel(v))
 	}
 	if c.Lazy {
 		return core.Show{When: it.panel.Mounted, Then: render}

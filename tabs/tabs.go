@@ -18,10 +18,8 @@
 // selected tab is removed the next enabled tab, or else the previous one,
 // is selected for behavior.ReasonItemRemoved.
 //
-// The List renders base.Tabs and each Tab base.Tab, which give them their
-// roles, labels and presses; nsgo-ui adds the value, agents, reasons and
-// sources, orientation, manual activation and the Indicator. Every part
-// shows its slot ("tabs", "tabs-list", "tabs-tab", "tabs-indicator",
+// The parts are core views; the Tabs share a behavior.RovingFocus, whose
+// keys follow the orientation and manual activation. Every part shows its slot ("tabs", "tabs-list", "tabs-tab", "tabs-indicator",
 // "tabs-panel", "tabs-tab-icon") and the "orientation" and
 // "activation-direction" data states; a tab shows "selected", "disabled"
 // and "highlighted" while the keyboard is on it. Inside the Indicator,
@@ -39,7 +37,6 @@ package tabs
 import (
 	"slices"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -228,8 +225,7 @@ func (t Root) Render(cx *core.Scope) core.Node {
 	return comp.Root(v)
 }
 
-// List is the tab list holding the Tab triggers, a base.Tabs. Its View
-// defaults to RoleTabList named after the Root.
+// List is the tab list holding the Tab triggers. Its View defaults to RoleTabList named after the Root.
 type List struct {
 	View core.View
 }
@@ -237,19 +233,17 @@ type List struct {
 // Render implements core.Node.
 func (l List) Render(cx *core.Scope) core.Node {
 	r := use(cx, "List")
-	c := l.View
-	if c.Label == "" && c.LabelFunc == nil && len(c.LabelledBy) == 0 {
-		c.LabelFunc = r.comp.Label
-	}
-	v := primitive.Adopt(cx, base.Tabs{
-		Ref: c.Ref, Hooks: primitive.Hooks(c),
-		Invalid: c.Invalid, Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc,
-		Children: c.Children, Label: c.Label, LabelFunc: c.LabelFunc, TestID: c.TestID,
-		OnLayout: c.OnLayout, Tooltip: c.Tooltip,
-	}, c)
-	v = primitive.Part{Slot: primitive.Slot("tabs", "list"), Role: core.RoleTabList, Ref: new(core.Ref), PartStates: r.states()}.Bind(v)
+	v := primitive.Part{
+		Slot:       primitive.Slot("tabs", "list"),
+		Role:       core.RoleTabList,
+		LabelFunc:  r.comp.Label,
+		Ref:        new(core.Ref),
+		PartStates: r.states(),
+	}.Bind(l.View)
 	r.ind.SetContainer(v.Ref)
-	return r.ind.BindContainer(v)
+	v = r.ind.BindContainer(v)
+	v.Children = append(slices.Clone(v.Children), r.roving.Keys())
+	return v
 }
 
 // Tab selects Value when pressed. Its View defaults to RoleTab; View.Label
@@ -264,19 +258,11 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Tab")
 	selected := func() bool { return r.choice.Is(t.Value) }
 	disabled := primitive.Any(r.comp.Disabled, t.View.Disabled)
-	c := t.View
-	// The tab's Ref is the one its Panel is labelled by.
-	v := primitive.Adopt(cx, base.Tab{
-		Ref: r.tabRef(t.Value, c.Ref), Hooks: primitive.Hooks(c),
-		Invalid: c.Invalid, Selected: selected, Disabled: c.Disabled, OnPress: c.OnPress,
-		Class: c.Class, Style: c.Style, StyleFunc: c.StyleFunc, Children: c.Children,
-		Label: c.Label, LabelFunc: c.LabelFunc, AccessibilityValue: c.AccessibilityValue,
-		Hint: c.Hint, HintFunc: c.HintFunc, TestID: c.TestID, OnLayout: c.OnLayout, Tooltip: c.Tooltip,
-	}, c)
-	env := cx.Env()
-	v = primitive.Part{
-		Slot:     primitive.Slot("tabs", "tab"),
-		Scope:    cx,
+	v := primitive.Pressable(primitive.Part{
+		Slot:  primitive.Slot("tabs", "tab"),
+		Scope: cx,
+		// The tab's Ref is the one its Panel is labelled by.
+		Ref:      r.tabRef(t.Value, t.View.Ref),
 		Role:     core.RoleTab,
 		Selected: selected,
 		Disabled: r.comp.Disabled,
@@ -303,20 +289,7 @@ func (t Tab) Render(cx *core.Scope) core.Node {
 		},
 
 		FocusableWhenDisabled: r.comp.FocusableWhenDisabled(),
-	}.Bind(v)
-	// The keys are nsgo-ui's roving focus's, which follows the orientation
-	// and manual activation base.Tabs does not take, a disabled tab's too;
-	// the arrows it leaves are taken as well, so base.Tabs does not move.
-	v.OnKeyDown = primitive.FirstKey(v.OnKeyDown, func(ev core.KeyEvent) bool {
-		if r.roving.KeyDown(ev, core.Untracked(cx, env.RTL)) {
-			return true
-		}
-		switch ev.Key {
-		case "left", "right", "up", "down", "home", "end":
-			return ev.Modifiers == (core.Modifiers{})
-		}
-		return false
-	})
+	}.Bind(t.View))
 	v = r.roving.Bind(cx, v, behavior.RovingItem{
 		Current:  selected,
 		Disabled: disabled,
