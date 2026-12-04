@@ -31,10 +31,10 @@ func TestAvatarSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:root", []string{"slot=avatar", "idle"}, "loaded")
 	probe.CheckData(t, app, "id:fallback", []string{"slot=avatar-fallback", "idle"})
 	if v := app.Find("id:root"); v.Props.Role != core.RoleImage || v.Props.Label != "Ada Lovelace" {
-		t.Fatalf("the root, a base.Avatar, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("the root has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if got := len(app.Find("id:root").Children); got != 1 {
-		t.Fatalf("the root has %d children; base.Avatar's own picture and fallback are not dropped", got)
+		t.Fatalf("the root has %d children, want the fallback alone without a source", got)
 	}
 	name.Set("Grace Hopper")
 	app.Settle()
