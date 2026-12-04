@@ -61,7 +61,7 @@ func TestPressSources(t *testing.T) {
 		t.Fatalf("presses = %v, want %v", got, want)
 	}
 	if v := app.Find("id:save"); v.Props.Role != core.RoleButton || v.Props.Label != "Save" {
-		t.Fatalf("the button, a base.Button, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("the button has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 }
 

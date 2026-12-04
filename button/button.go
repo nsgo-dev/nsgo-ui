@@ -1,5 +1,5 @@
-// Package button is a headless, unstyled button built on base.Button, whose
-// action can finish later and which can submit or reset its form.
+// Package button is a headless, unstyled button built on core, whose action
+// can finish later and which can submit or reset its form.
 //
 //	button.Root{
 //		View:     core.View{Label: "Save", Children: ...},
@@ -85,8 +85,8 @@ type Root struct {
 	// FocusableWhenDisabled keeps the disabled button a Tab stop; pressing
 	// it still does nothing.
 	FocusableWhenDisabled bool
-	// As, when set, renders the bound view instead of a base.Button, such as
-	// a styled button made from it.
+	// As, when set, renders the bound view instead of the button's own,
+	// such as a styled button made from it.
 	As func(v core.View) core.Node
 }
 
@@ -211,7 +211,7 @@ func (b Root) Render(cx *core.Scope) core.Node {
 	if b.As != nil {
 		return b.As(v)
 	}
-	return primitive.Button(cx, v)
+	return primitive.Pressable(v)
 }
 
 // textOf returns the text of the core.Text nodes in nodes and in the
