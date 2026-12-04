@@ -39,10 +39,10 @@ func TestProgressSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:track", []string{"slot=progress-track", "progressing"})
 	probe.CheckData(t, app, "id:ind", []string{"slot=progress-indicator", "progressing"})
 	if v := app.Find("id:root"); v.Props.Role != core.RoleProgressBar || v.Props.Label != "Upload" {
-		t.Fatalf("the root, a base.Progress, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("the root has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if got, want := app.Find("id:root").Props.Value, (core.AccessibilityValue{Min: 0, Max: 4, Now: 3, Text: "75%"}); got != want {
-		t.Fatalf("value = %+v, want %+v: base.Progress over Max's range", got, want)
+		t.Fatalf("value = %+v, want %+v: the range up to Max", got, want)
 	}
 	if percent == nil {
 		t.Fatal("the Root provides no progress-value variable")
