@@ -23,29 +23,23 @@
 //		}},
 //	}
 //
-// Root renders base.Select with Parts, and the parts base's: Trigger is a
-// base.SelectTrigger, Value a base.SelectValue (MaxLabels aside), Clear a
-// base.SelectClear, Content a base.SelectContent, Input a
-// base.SelectSearch, List a base.SelectList whose rows are Items
-// (base.SelectOption), Group a base.SelectGroupLabel, Separator a
-// base.SelectSeparator, Empty a base.SelectEmpty, Status a
-// base.SelectStatus and SelectAll a base.SelectAll. So the popup, the keys
-// and the choices are base's: Up, Down, Return and Space open the list
-// from the focused trigger, letters typed on the closed trigger choose an
-// item (typeahead), the open list starts on the chosen item, over the
-// trigger unless NoItemAlign or Multiple, the arrows, Home, End and the
-// Page keys move the highlight, Return or a press chooses, and on desktops
-// a press on the trigger dragged onto an item and released there chooses
-// it. One value closes the list as it is chosen; with Multiple a choice
-// toggles an item and the list stays open. The rows are virtualized, so a
-// list may be long, and an Input filters them by label. Items may load
-// later: Loading and Error drive Status, OnLoadMore runs near the rows'
-// end, and a value no item holds yet shows ValueLabel's label.
+// The select is built on core: the popup is an overlay placed against the
+// trigger, or a sheet, and the keys and choices are the select's own. Up,
+// Down, Return and Space open the list from the focused trigger, which
+// keeps the keyboard, letters typed on the closed trigger choose an item
+// (typeahead), the open list starts on the chosen item, over the trigger
+// unless NoItemAlign or Multiple, the arrows, Home, End and the Page keys
+// move the highlight, letters jump it while the popup has no Input, Return
+// or a press chooses, and on desktops a press on the trigger dragged onto
+// an item and released there chooses it. One value closes the list as it
+// is chosen; with Multiple a choice toggles an item and the list stays
+// open. The rows are virtualized, so a list may be long, and an Input
+// filters them by label. Items may load later: Loading and Error drive
+// Status, OnLoadMore runs near the rows' end, and a value no item holds yet
+// shows ValueLabel's label.
 //
-// nsgo-ui adds the value and the open state with cancelable changes and
-// their reasons and sources, ReadOnly, the item model keyed by K, forms,
-// the Controller, agents, MaxLabels, the Arrow and the parts' slots,
-// states and variables.
+// The value and the open state change with cancelable changes, their
+// reasons and sources.
 //
 // Changes report behavior.ReasonItemPress for a press on an item,
 // behavior.ReasonKeyboard for Return or Space on it, ReasonTypeahead for
@@ -59,15 +53,16 @@
 // The Root shows data-slot "select" and "open" or "closed", "disabled",
 // "readonly", "invalid", "filled" and "placeholder"; the parts show
 // "select-label", "select-trigger" (with "popup-open" and "placeholder"),
-// "select-value" ("placeholder"), "select-value-icon", "select-clear",
+// "select-value-icon", "select-clear",
 // "select-content" ("open", "side", "align", "presentation=sheet", and the
 // anchor-width / -height, available-width / -height and
-// transform-origin-x / -y variables), "select-input", "select-list",
-// "select-item" ("highlighted", "selected", "disabled") with
-// "select-item-text", "select-item-icon" and "select-item-indicator",
-// "select-group" with "select-group-label", "select-separator",
+// transform-origin-x / -y variables), "select-list", "select-item"
+// ("highlighted", "selected", "disabled") with "select-item-icon" and
+// "select-item-indicator", "select-group", "select-separator",
 // "select-empty", "select-status" ("loading", "error"), "select-all"
-// ("checked", "indeterminate") and "select-arrow" ("side").
+// ("checked", "unchecked", "indeterminate") and "select-arrow" ("side").
+// The Value, Input, ItemText and GroupLabel parts are a core.Text or a
+// core.Input, which show no data states.
 //
 // Inside a field.Root the field names the trigger; inside a form.Root it
 // submits each chosen key, formatted, under Name. Root registers a
@@ -80,8 +75,8 @@ package selectctl
 import (
 	"fmt"
 	"slices"
+	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -175,10 +170,6 @@ type Root[K comparable] struct {
 	// TriggerRef is the Trigger's Ref, which a field's label and the form
 	// focus; a new one when nil.
 	TriggerRef *core.Ref
-	// As, when set, renders the select from the base.Select Root
-	// configures, without Parts: its value, items, open state, trigger
-	// hooks and names set, its look left to As.
-	As func(s base.Select) core.Node
 }
 
 type root[K comparable] struct {
@@ -186,16 +177,13 @@ type root[K comparable] struct {
 	cfg      Root[K]
 	comp     *primitive.Component
 	set      *pick.Set[K]
-	open     *primitive.State[bool]
 	popup    *popuplist.Popup
 	items    *core.Memo[[]Option[K]]
 	format   func(K) string
 	disabled func() bool
 	readOnly func() bool
 	trigger  *core.Ref
-	// releasing is set while a press on the trigger dragged onto a row is
-	// released, which chooses it with the mouse.
-	releasing bool
+	focused  *core.Signal[bool]
 	// latest is the last key of each name the select saw, chosen or
 	// listed, so a name maps back to its key.
 	latest map[string]K
@@ -205,17 +193,16 @@ var rootKey = core.NewKey[any]("nsgo-ui/select.root", nil)
 
 // shared is what the parts not keyed by K use.
 type shared interface {
-	scope() *core.Scope
 	component() *primitive.Component
 	editable() bool
 	isOpen() bool
 	filled() bool
 	triggerRef() *core.Ref
-	isReadOnly() bool
 	labels() []string
 	allChosen() (all, some bool)
-	triggerStates(v core.View) core.View
-	release(fn func())
+	selectAll()
+	clear()
+	bindTrigger(cx *core.Scope, v core.View) core.View
 }
 
 func use(cx *core.Scope, part string) shared {
@@ -229,13 +216,12 @@ func use(cx *core.Scope, part string) shared {
 // Render implements core.Node.
 func (c Root[K]) Render(cx *core.Scope) core.Node {
 	v := c.View
-	r := &root[K]{cx: cx, cfg: c, format: c.Format, latest: map[string]K{}}
+	r := &root[K]{cx: cx, cfg: c, format: c.Format, latest: map[string]K{}, focused: core.NewSignal(cx, false)}
 	if r.format == nil {
 		r.format = func(k K) string { return fmt.Sprint(k) }
 	}
 	r.comp = primitive.New(cx, primitive.Spec{
 		Kind:      "select",
-		Slot:      primitive.Slot("select", ""),
 		Label:     v.Label,
 		LabelFunc: v.LabelFunc,
 		Ref:       c.TriggerRef,
@@ -244,22 +230,46 @@ func (c Root[K]) Render(cx *core.Scope) core.Node {
 		Closed:    true,
 	})
 	r.trigger = r.comp.Ref()
+	if r.trigger == nil {
+		r.trigger = new(core.Ref)
+	}
 	r.disabled, r.readOnly = r.comp.Disabled, r.comp.ReadOnly
 	r.items = core.NewMemoFunc(cx, func() []Option[K] {
 		if c.ItemsFunc != nil {
 			return c.ItemsFunc()
 		}
 		return c.Items
-	}, func(a, b []Option[K]) bool { return slices.Equal(a, b) })
+	}, slices.Equal[[]Option[K]])
 	r.set = pick.New(cx, pick.Options[K]{
 		Kind: "select", Value: c.Value, Default: c.DefaultValue, OnChange: c.OnValueChange, OnCommit: c.OnValueCommit,
 		Multiple: c.Multiple, Disabled: r.disabled, ReadOnly: r.readOnly, Format: r.format,
 	})
 	c.Controller.Attach(cx, r.set.State)
-	r.open = primitive.NewState(cx, primitive.StateOptions[bool]{Value: c.Open, Default: c.DefaultOpen, OnChange: c.OnOpenChange})
-	env := cx.Env()
-	sheet := c.Presentation.Resolve(core.Untracked(cx, env.Window).Width, core.Untracked(cx, env.Pointer)) == behavior.PresentSheet
-	r.popup = popuplist.New(cx, "select", r.open.Get, sheet)
+	r.popup = popuplist.New(cx, popuplist.Options{
+		Name:         "select",
+		Component:    r.comp,
+		Items:        r.entries,
+		Open:         c.Open,
+		DefaultOpen:  c.DefaultOpen,
+		OnOpenChange: c.OnOpenChange,
+		Editable:     r.editable,
+		Selected: func(name string) bool {
+			k, ok := r.latest[name]
+			return ok && slices.Contains(r.set.State.Get(), k)
+		},
+		Choose:       r.choose,
+		Typeahead:    true,
+		Loading:      c.Loading,
+		Error:        c.Error,
+		OnLoadMore:   c.OnLoadMore,
+		Presentation: c.Presentation,
+		Placement:    c.Placement,
+		Align:        c.Align,
+		Offset:       c.Offset,
+		ItemAlign:    !c.NoItemAlign && !c.Multiple,
+		KeepMounted:  c.KeepMounted,
+		Focus:        func() *core.Ref { return r.trigger },
+	})
 	popuplist.Provide(cx, r.popup)
 	rootKey.Provide(cx, shared(r))
 	primitive.RegisterState(r.comp, r.set.State, primitive.FormValue{
@@ -283,7 +293,7 @@ func (c Root[K]) Render(cx *core.Scope) core.Node {
 		ReadOnly: r.readOnly,
 		Invalid:  r.comp.Invalid,
 		PartStates: primitive.DataStates(func() []string {
-			out := []string{primitive.OpenData(r.open.Get())}
+			out := []string{primitive.OpenData(r.popup.IsOpen())}
 			if r.disabled() {
 				out = append(out, primitive.DataDisabled)
 			}
@@ -298,76 +308,16 @@ func (c Root[K]) Render(cx *core.Scope) core.Node {
 			return out
 		}),
 	}.Bind(v)
-	presentation := base.PresentPopup
-	if sheet {
-		presentation = base.PresentSheet
-	}
-	placement := c.Placement
-	if placement == 0 {
-		placement = core.PlaceBottom
-	}
-	bs := base.Select{
-		Items:        r.baseItems,
-		Multiple:     c.Multiple,
-		ValueTitle:   r.valueTitle,
-		Open:         r.open.Get,
-		Disabled:     r.disabled,
-		Invalid:      r.comp.Invalid,
-		Loading:      c.Loading,
-		OnLoadMore:   c.OnLoadMore,
-		Presentation: presentation,
-		NoItemAlign:  c.NoItemAlign,
-		Placement:    placement,
-		Align:        c.Align,
-		Offset:       c.Offset,
-		KeepMounted:  c.KeepMounted,
-		OnPosition:   r.popup.OnPosition,
-		OnChange:     r.changed,
-		OnOpenChange: r.openChange,
-		LabelFunc:    r.comp.Label,
-	}
-	if c.Error != nil {
-		bs.Error = func() string {
-			if err := c.Error(); err != nil {
-				return err.Error()
-			}
-			return ""
-		}
-	}
-	if c.Multiple {
-		bs.Values = r.keys
-	} else {
-		bs.Value = func() *string {
-			if k := r.keys(); len(k) > 0 {
-				return &k[0]
-			}
-			return nil
-		}
-	}
-	if c.As != nil {
-		bs.Ref, bs.Hooks = r.trigger, primitive.Hooks(r.triggerStates(core.View{}))
-		bs.TestID = v.TestID
-		return c.As(bs)
-	}
-	bs.Ref, bs.Hooks = v.Ref, primitive.Hooks(v)
-	bs.Parts, bs.Children = true, v.Children
-	bs.RootClass, bs.RootStyle = v.Class, v.Style
-	bs.TestID, bs.OnLayout, bs.Tooltip = v.TestID, v.OnLayout, v.Tooltip
-	return primitive.Adopt(cx, bs, v)
+	v = r.popup.Anchor(v)
+	v.Children = append(slices.Clip(v.Children), r.keys())
+	return v
 }
 
-func (r *root[K]) release(fn func()) {
-	r.releasing = true
-	defer func() { r.releasing = false }()
-	fn()
-}
-func (r *root[K]) scope() *core.Scope               { return r.cx }
 func (r *root[K]) component() *primitive.Component  { return r.comp }
 func (r *root[K]) editable() bool                   { return !r.disabled() && !r.readOnly() }
-func (r *root[K]) isOpen() bool                     { return r.open.Get() }
+func (r *root[K]) isOpen() bool                     { return r.popup.IsOpen() }
 func (r *root[K]) filled() bool                     { return len(r.set.State.Get()) > 0 }
 func (r *root[K]) triggerRef() *core.Ref            { return r.trigger }
-func (r *root[K]) isReadOnly() bool                 { return r.readOnly() }
 func (r *root[K]) labels() []string                 { return r.chosenLabels() }
 func (r *root[K]) allChosen() (all bool, some bool) { return r.chosenOfEnabled() }
 func (r *root[K]) label(it Option[K]) string        { return labelOf(it, r.format) }
@@ -378,45 +328,14 @@ func labelOf[K comparable](it Option[K], f func(K) string) string {
 	return f(it.Value)
 }
 
-// baseItems are the items as base.Select holds them, keyed by name.
-func (r *root[K]) baseItems() []base.SelectItem {
+// entries are the items as the popup holds them, keyed by name.
+func (r *root[K]) entries() []popuplist.Entry {
 	items := r.items.Get()
-	out := make([]base.SelectItem, len(items))
+	out := make([]popuplist.Entry, len(items))
 	for i, it := range items {
 		name := r.format(it.Value)
 		r.latest[name] = it.Value
-		out[i] = base.SelectItem{Value: name, Title: r.label(it), Disabled: it.Disabled, Group: it.Group}
-	}
-	return out
-}
-
-// keys are the chosen keys' names, tracked.
-func (r *root[K]) keys() []string {
-	cur := r.set.State.Get()
-	out := make([]string, len(cur))
-	for i, k := range cur {
-		name := r.format(k)
-		r.latest[name] = k
-		out[i] = name
-	}
-	return out
-}
-
-// valueTitle is the label of a chosen key no item has.
-func (r *root[K]) valueTitle(name string) string {
-	if k, ok := r.latest[name]; ok && r.cfg.ValueLabel != nil {
-		return r.cfg.ValueLabel(k)
-	}
-	return name
-}
-
-// fromNames are the keys of names.
-func (r *root[K]) fromNames(names []string) []K {
-	out := make([]K, 0, len(names))
-	for _, n := range names {
-		if k, ok := r.latest[n]; ok {
-			out = append(out, k)
-		}
+		out[i] = popuplist.Entry{Value: name, Title: r.label(it), Disabled: it.Disabled, Group: it.Group}
 	}
 	return out
 }
@@ -438,80 +357,97 @@ func (r *root[K]) chosenLabels() []string {
 	return out
 }
 
+// enabled are the keys of the enabled items, in order.
+func (r *root[K]) enabled() []K {
+	var out []K
+	for _, it := range r.items.Get() {
+		if !it.Disabled {
+			out = append(out, it.Value)
+		}
+	}
+	return out
+}
+
 // chosenOfEnabled reports whether every enabled item is chosen, and
 // whether some are, tracked.
 func (r *root[K]) chosenOfEnabled() (all, some bool) {
-	n, enabled := 0, 0
+	n := 0
 	cur := r.set.State.Get()
-	for _, it := range r.items.Get() {
-		if it.Disabled {
-			continue
-		}
-		enabled++
-		if slices.Contains(cur, it.Value) {
+	enabled := r.enabled()
+	for _, k := range enabled {
+		if slices.Contains(cur, k) {
 			n++
 		}
 	}
-	return enabled > 0 && n == enabled, n > 0
+	return len(enabled) > 0 && n == len(enabled), n > 0
 }
 
-// changed takes a change base reports.
-func (r *root[K]) changed(c base.SelectChange) {
-	reason, src := behavior.ReasonItemPress, primitive.SourceOf(r.cx, c.Press)
-	if r.releasing {
-		src = agent.SourceMouse
-	}
-	switch c.Reason {
-	case base.SelectChangeKey:
-		reason, src = behavior.ReasonKeyboard, agent.SourceKeyboard
-	case base.SelectChangeTypeahead:
-		reason, src = ReasonTypeahead, agent.SourceKeyboard
-	case base.SelectChangeClear:
-		reason = ReasonClearPress
-	case base.SelectChangeSelectAll:
-		reason = ReasonSelectAll
-	}
-	next := r.fromNames(c.Values)
-	agent.WithSource(r.cx, src, func() { _ = r.set.Commit(next, reason) })
-}
-
-// openReason is the reason of base's request to open or close the list.
-func openReason(reason base.Reason) behavior.Reason {
-	switch reason {
-	case base.ReasonPressOutside:
-		return behavior.ReasonOutsidePress
-	case base.ReasonBackdropPress:
-		return behavior.ReasonBackdropPress
-	case base.ReasonCancel:
-		return behavior.ReasonEscapeKey
-	case base.ReasonSwipe:
-		return behavior.ReasonSwipe
-	case base.ReasonSelect:
-		return behavior.ReasonSelect
-	case base.ReasonFocus:
-		return behavior.ReasonFocus
-	case base.ReasonInputChange:
-		return behavior.ReasonInputChange
-	}
-	return behavior.ReasonTriggerPress
-}
-
-// openChange takes base's request to open or close the list.
-func (r *root[K]) openChange(open bool, reason base.Reason) {
-	if open && r.readOnly() {
+// choose takes the item at index chosen in the list for reason: one value
+// closes the list, several toggle it.
+func (r *root[K]) choose(index int, reason behavior.Reason) {
+	items := core.Untracked(r.cx, r.items.Get)
+	if index < 0 || index >= len(items) {
 		return
 	}
-	r.open.Set(open, openReason(reason))
+	k := items[index].Value
+	if !r.cfg.Multiple {
+		_ = r.set.Commit([]K{k}, reason)
+		r.popup.SetOpen(false, behavior.ReasonSelect, popuplist.OpenByPress)
+		return
+	}
+	next := slices.Clone(r.set.State.Peek())
+	if at := slices.Index(next, k); at >= 0 {
+		next = slices.Delete(next, at, at+1)
+	} else {
+		next = append(next, k)
+	}
+	_ = r.set.Commit(next, reason)
 }
 
-// triggerStates binds the trigger's slot and states into v.
-func (r *root[K]) triggerStates(v core.View) core.View {
-	return primitive.Part{
-		Slot:     primitive.Slot("select", "trigger"),
-		ReadOnly: r.readOnly,
+// selectAll chooses every enabled item, or clears them once all are.
+func (r *root[K]) selectAll() {
+	enabled := core.Untracked(r.cx, r.enabled)
+	cur := r.set.State.Peek()
+	var all bool
+	r.cx.Untrack(func() { all, _ = r.chosenOfEnabled() })
+	var next []K
+	if all {
+		next = slices.DeleteFunc(slices.Clone(cur), func(k K) bool { return slices.Contains(enabled, k) })
+	} else {
+		next = slices.Clone(cur)
+		for _, k := range enabled {
+			if !slices.Contains(next, k) {
+				next = append(next, k)
+			}
+		}
+	}
+	_ = r.set.Commit(next, ReasonSelectAll)
+}
+
+// clear empties the value, as the Clear part does.
+func (r *root[K]) clear() { _ = r.set.Commit(nil, ReasonClearPress) }
+
+// bindTrigger binds v as the trigger: a combobox named as the select,
+// whose value is the chosen labels, that opens and closes the list and
+// keeps the keyboard while it is open.
+func (r *root[K]) bindTrigger(cx *core.Scope, v core.View) core.View {
+	v.Ref = r.trigger
+	v = r.popup.Trigger(cx, v)
+	v = r.comp.Field().Control(primitive.Part{
+		Scope:         cx,
+		Slot:          primitive.Slot("select", "trigger"),
+		Role:          core.RoleCombobox,
+		LabelFunc:     r.comp.Label,
+		Disabled:      r.disabled,
+		Invalid:       r.comp.Invalid,
+		ReadOnly:      r.readOnly,
+		Expanded:      r.popup.IsOpen,
+		ShowsExpanded: true,
+		OnFocus:       func() { r.focused.Set(true) },
+		OnBlur:        func() { r.focused.Set(false) },
 		PartStates: primitive.DataStates(func() []string {
 			var out []string
-			if r.open.Get() {
+			if r.popup.IsOpen() {
 				out = append(out, primitive.DataPopupOpen)
 			}
 			if r.disabled() {
@@ -520,9 +456,59 @@ func (r *root[K]) triggerStates(v core.View) core.View {
 			if r.comp.Invalid() {
 				out = append(out, primitive.DataInvalid)
 			}
+			if !r.filled() {
+				out = append(out, primitive.DataPlaceholder)
+			}
 			return out
 		}),
-	}.Bind(v)
+	}).Bind(v)
+	if v.Focusable == nil {
+		v.Focusable = func() bool { return !r.disabled() }
+	}
+	if v.AccessibilityValue == nil {
+		v.AccessibilityValue = func() core.AccessibilityValue {
+			return core.AccessibilityValue{Text: strings.Join(r.chosenLabels(), ", ")}
+		}
+	}
+	return v
+}
+
+// keys are the focused closed trigger's: Up, Down, Return and Space open
+// the list, and letters choose the item they lead to (typeahead).
+func (r *root[K]) keys() core.Node {
+	closed := func() bool { return r.focused.Get() && !r.popup.IsOpen() && r.editable() }
+	return core.Group{
+		core.Show{When: closed, Then: func(cx *core.Scope) core.Node {
+			open := func(k string, how popuplist.Opening) {
+				cx.OnKeyWith(k, core.KeyOptions{When: core.KeyNotEditing}, primitive.KeyHandler(cx, func() {
+					r.popup.SetOpen(true, behavior.ReasonTriggerPress, how)
+				}))
+			}
+			open("down", popuplist.OpenByDown)
+			open("up", popuplist.OpenByUp)
+			open("enter", popuplist.OpenByDown)
+			open("space", popuplist.OpenByDown)
+			return nil
+		}},
+		core.Show{When: func() bool { return closed() && !r.cfg.Multiple }, Then: func(cx *core.Scope) core.Node {
+			for _, c := range "abcdefghijklmnopqrstuvwxyz0123456789" {
+				cx.OnKeyWith(string(c), core.KeyOptions{When: core.KeyNotEditing}, primitive.KeyHandler(cx, func() { r.typed(c) }))
+			}
+			return nil
+		}},
+	}
+}
+
+// typed chooses the item letter c leads to from the chosen one.
+func (r *root[K]) typed(c rune) {
+	items := core.Untracked(r.cx, r.items.Get)
+	from := -1
+	if cur := r.set.State.Peek(); len(cur) > 0 {
+		from = slices.IndexFunc(items, func(it Option[K]) bool { return it.Value == cur[0] })
+	}
+	if i := r.popup.Typed(c, from); i >= 0 && i < len(items) {
+		_ = r.set.Commit([]K{items[i].Value}, ReasonTypeahead)
+	}
 }
 
 // register exposes the select to agents.
@@ -538,7 +524,7 @@ func (r *root[K]) register() {
 			}
 			return out, keys
 		},
-		State: func() map[string]any { return map[string]any{"open": r.open.Get()} },
+		State: func() map[string]any { return map[string]any{"open": r.popup.IsOpen()} },
 	})
 	if r.cfg.Multiple {
 		comp.Action("selectAll", func([]any) (any, error) {
@@ -555,10 +541,10 @@ func (r *root[K]) register() {
 		})
 	}
 	setOpen := func(open bool) (any, error) {
-		if open && !r.editable() {
+		if open && !core.Untracked(r.cx, r.editable) {
 			return nil, fmt.Errorf("select %q is disabled or read-only", comp.Label())
 		}
-		if open != r.open.Peek() && !r.open.Set(open, behavior.ReasonImperative) {
+		if open != core.Untracked(r.cx, r.popup.IsOpen) && !r.popup.SetOpen(open, behavior.ReasonImperative, popuplist.OpenByPress) {
 			return nil, primitive.ErrCanceled
 		}
 		return nil, nil

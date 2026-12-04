@@ -1,6 +1,7 @@
 // Package overlay is the open state, dismissal and agent wiring shared by
 // nsgo-ui's overlay components (dialog, alertdialog, drawer, popover, menu,
-// tooltip and hovercard). It
+// tooltip and hovercard, and through internal/popuplist select and
+// autocomplete). It
 // composes behavior.Popup and behavior.Dismiss with a primitive.State and a
 // primitive.Component and binds the parts those components have in common.
 //
@@ -89,6 +90,12 @@ type Options struct {
 	Controller *primitive.OpenController
 	// FocusableWhenDisabled keeps a disabled trigger a Tab stop.
 	FocusableWhenDisabled bool
+	// Component, when set, is the agent component the overlay is part of,
+	// such as a select's whose list it shows: the overlay registers no
+	// component of its own and adds no state, actions or reveals to it,
+	// which the owner exposes as it sees fit. Kind, Label, Visible and
+	// Confirm are then unused.
+	Component *primitive.Component
 }
 
 // content is the Region key of an overlay's content.
@@ -252,6 +259,10 @@ func New(cx *core.Scope, o Options) *Root {
 			})
 		}
 	})
+	if o.Component != nil {
+		r.comp = o.Component
+		return r
+	}
 	visible := o.Visible
 	if visible == nil {
 		visible = r.visible
@@ -310,6 +321,10 @@ func (r *Root) Dismiss() *behavior.Dismiss { return r.dismiss }
 // Open reports whether the overlay is open, tracked inside reactive
 // computations.
 func (r *Root) Open() bool { return r.state.Get() }
+
+// State returns the overlay's open state, which an owning Component may
+// expose to agents.
+func (r *Root) State() *primitive.State[bool] { return r.state }
 
 // Peek reports whether the overlay is open without tracking it.
 func (r *Root) Peek() bool { return r.state.Peek() }

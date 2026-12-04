@@ -7,12 +7,13 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/nsgo-ui/primitive"
 )
 
 // nsgo/ui's controls render nsgo/base's, which take no part of a headless
 // component's view, so the wrappers render the headless components with
 // nsgo/ui's look made here from what ui exports. The measures and styles
-// follow ui's ButtonVariant, Size, Checkbox and Slider.
+// follow ui's ButtonVariant, Size, Checkbox, Slider and Select.
 
 // quick is ui's transition of a control's fill and edge between states.
 var quick = core.Transition{Duration: 120 * time.Millisecond, Easing: core.EaseOut,
@@ -269,4 +270,78 @@ func sliderMarks(cx *core.Scope, bounds func() (lo, hi float64), step func() flo
 		}
 		return core.Group(marks)
 	})
+}
+
+// textOf is fn's text when set, else s.
+func textOf(s string, fn func() string) string {
+	if fn != nil {
+		return fn()
+	}
+	return s
+}
+
+// pickerStyle splits a picker's Style as ui does: the height, padding and
+// type are the field's, the rest lays out the view around it, 200 pt wide
+// unless it says otherwise.
+func pickerStyle(s core.Style) (root, field core.Style) {
+	field = core.Style{Height: s.Height, MinHeight: s.MinHeight, MaxHeight: s.MaxHeight, Padding: s.Padding, FontSize: s.FontSize, LineHeight: s.LineHeight}
+	s.Padding, s.FontSize, s.LineHeight = core.Edges{}, 0, 0
+	return core.Style{Width: core.Pt(200), AlignSelf: core.AlignStart}.Merge(s), field
+}
+
+// clearStyle places a field's clear button over its end, before its mark.
+var clearStyle = core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Right: core.Pt(26), Width: core.Pt(20),
+	AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
+
+// menuRow is ui's menu row, a list's: 26 pt tall in a popup and 44 in a
+// sheet, lit by the highlight (Focus) and the choice (Selected), faded
+// while disabled.
+func menuRow(cx *core.Scope, sheet bool) (core.Style, func() core.Style) {
+	colors := ui.ColorsOf(cx)
+	s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Disabled: ui.Dimmed(),
+		MinHeight: core.Pt(26), Padding: core.Symmetric(0, 8), Gap: 6, CornerRadius: ui.RadiusControl - 2}
+	if sheet {
+		s.MinHeight, s.Padding, s.Gap, s.CornerRadius = core.Pt(44), core.Symmetric(0, 20), 12, 0
+	}
+	return s, func() core.Style {
+		return core.Style{Color: colors.Text(), Focus: &core.Style{Background: colors.Hover()},
+			Selected: &core.Style{Background: ui.Alpha(colors.Text(), 0.1)}}
+	}
+}
+
+// popupSurface is ui's menu popup, or its sheet along the window's bottom.
+func popupSurface(cx *core.Scope, sheet bool) func() core.Style {
+	colors := ui.ColorsOf(cx)
+	if !sheet {
+		return func() core.Style {
+			return ui.FinOf(cx).Menu().Over(core.Style{Padding: core.All(4), MinWidth: core.Pt(180), CornerRadius: ui.RadiusControl + 2,
+				BorderWidth: 1, Color: colors.Text()})
+		}
+	}
+	safe := core.Untracked(cx, cx.Env().SafeArea)
+	return func() core.Style {
+		return core.Style{Background: colors.Surface(), Color: colors.Text(), Shadows: ui.FinOf(cx).Menu().Shadows,
+			CornerRadii: core.Corners{TopLeft: 16, TopRight: 16},
+			Padding:     core.Edges{Top: 8, Bottom: 8 + safe.Bottom, Left: safe.Left, Right: safe.Right}}
+	}
+}
+
+// searchInput is ui.Input's look on in, a list's search field: 28 pt
+// tall, its rim the accent while focused.
+func searchInput(cx *core.Scope, in core.Input) core.Input {
+	colors := ui.ColorsOf(cx)
+	focused := core.NewSignal(cx, false)
+	in.OnFocus = primitive.Chain0(func() { focused.Set(true) }, in.OnFocus)
+	in.OnBlur = primitive.Chain0(func() { focused.Set(false) }, in.OnBlur)
+	in.Style = core.Style{Height: core.Pt(ui.ButtonHeight), Padding: core.Symmetric(0, 10), FontSize: 13, Margin: core.Edges{Bottom: 4}}.Merge(in.Style)
+	in.StyleFunc = func() core.Style {
+		s := core.Style{PlaceholderColor: colors.Faint(), SelectionColor: cx.Palette().Selection, CaretColor: colors.Accent(),
+			Color: colors.Text(), Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: ui.RadiusControl,
+			Hover: &core.Style{BorderColor: ui.Mix(colors.FieldBorder(), colors.Text(), 0.25)}}
+		if focused.Get() {
+			s.BorderColor, s.Hover = colors.Accent(), nil
+		}
+		return s
+	}
+	return in
 }

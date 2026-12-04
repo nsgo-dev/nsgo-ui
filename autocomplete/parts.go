@@ -1,7 +1,6 @@
 package autocomplete
 
 import (
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/internal/popuplist"
@@ -24,9 +23,10 @@ func (l Label) Render(cx *core.Scope) core.Node {
 	return primitive.Part{Slot: primitive.Slot("autocomplete", "label")}.Bind(v)
 }
 
-// Input is the text input, a base.ComboboxInput: a RoleCombobox named as
-// the autocomplete, holding the text. Its Ref is the Root's InputRef; the
-// Root owns View.Value. It shows "disabled", "readonly" and "invalid".
+// Input is the text input: a RoleCombobox named as the autocomplete,
+// holding the text, which keeps the keyboard while the list is open. Its
+// Ref is the Root's InputRef; the Root owns View.Value, and View.OnChange
+// runs after the Root has taken the text.
 type Input struct {
 	View core.Input
 }
@@ -34,56 +34,52 @@ type Input struct {
 // Render implements core.Node.
 func (i Input) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Input")
-	v := i.View
-	states := primitive.DataStates(func() []string {
-		var out []string
-		if r.disabled() {
-			out = append(out, primitive.DataDisabled)
-		}
-		if r.readOnly() {
-			out = append(out, primitive.DataReadOnly)
-		}
-		if r.comp.Invalid() {
-			out = append(out, primitive.DataInvalid)
-		}
-		return out
-	})
-	in, ok := base.ComboboxInput{Ref: r.input,
-		Hooks: base.Hooks{ClassFunc: v.ClassFunc, OnFocus: v.OnFocus, OnBlur: v.OnBlur, OnKeyDown: v.OnKeyDown,
-			PartStates: primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("autocomplete", "input")), states), v.PartStates)},
-		Placeholder: v.Placeholder, PlaceholderFunc: v.PlaceholderFunc,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID,
-	}.Render(cx).(core.Input)
-	if !ok {
-		panic("autocomplete.Input: base.ComboboxInput did not render a core.Input")
-	}
-	in.ReadonlyFunc = primitive.Any(in.ReadonlyFunc, r.readOnly)
-	in.LabelFunc, in.LabelledBy = v.LabelFunc, v.LabelledBy
-	if v.Label != "" {
-		in.Label = v.Label
-	}
-	if change := in.OnChange; change != nil {
-		in.OnChange = func(s string) {
-			if r.readOnly() {
-				return
+	in := i.View
+	in.Ref = r.input
+	in = r.comp.Field().Control(primitive.Part{
+		Role:      core.RoleCombobox,
+		LabelFunc: r.comp.Label,
+		Disabled:  r.disabled,
+		Invalid:   r.comp.Invalid,
+		ReadOnly:  r.readOnly,
+		Expanded:  r.popup.IsOpen,
+		OnFocus: func() {
+			r.focused.Set(true)
+			// A tap on the input opens the list on a touch screen, as the
+			// focus does with OpenOnFocus; with a keyboard typing or the
+			// arrow keys do.
+			desktop := core.Untracked(cx, cx.Env().Desktop)
+			if (r.cfg.OpenOnFocus || !desktop) && !r.popup.Refocusing() && !r.popup.IsOpenUntracked() {
+				reason := behavior.ReasonTriggerPress
+				if r.cfg.OpenOnFocus {
+					reason = behavior.ReasonFocus
+				}
+				r.popup.SetOpen(true, reason, popuplist.OpenByPress)
 			}
-			r.under(behavior.ReasonInputChange, func() { change(s) })
+		},
+		OnBlur: func() { r.focused.Set(false) },
+	}).BindInput(in)
+	in.NoAutoCorrect = true
+	in.Value = func() string { return r.state.Get() + r.popup.Completion() }
+	in.OnChange = primitive.Chain(func(s string) { primitive.KeyHandler(cx, func() { r.typed(s) })() }, in.OnChange)
+	// A platform that puts the caret after the typed text once the input
+	// shows the completion: it is selected again.
+	in.OnSelectionChange = primitive.Chain(func(t core.TextRange) {
+		if core.Untracked(cx, r.popup.Completion) != "" && t.Start == t.End && t.Start == len([]rune(r.state.Peek())) {
+			r.popup.SelectCompletion()
 		}
-	}
-	// End or Right taking the completion is an edit of the text.
-	if key := in.OnKeyDown; key != nil {
-		in.OnKeyDown = func(e core.KeyEvent) bool {
-			handled := false
-			r.under(behavior.ReasonInputChange, func() { handled = key(e) })
-			return handled
+	}, in.OnSelectionChange)
+	in.OnSubmit = primitive.Chain(func(text string) {
+		if !r.popup.IsOpenUntracked() {
+			r.submit(r.state.Peek())
 		}
-	}
+	}, in.OnSubmit)
 	return in
 }
 
-// Trigger is a button that opens and closes the list, a
-// base.ComboboxTrigger hidden from screen readers, as the input says
-// whether the list is open. It shows "popup-open" while it is.
+// Trigger is a button that opens and closes the list, hidden from screen
+// readers, as the input says whether the list is open, and taking no
+// keyboard focus. It shows "popup-open" while the list is open.
 type Trigger struct {
 	View core.View
 }
@@ -91,22 +87,32 @@ type Trigger struct {
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Trigger")
-	v := primitive.Part{
-		Slot: primitive.Slot("autocomplete", "trigger"),
+	return primitive.Pressable(primitive.Part{
+		Scope:    cx,
+		Slot:     primitive.Slot("autocomplete", "trigger"),
+		Role:     core.RoleButton,
+		NoFocus:  true,
+		Hidden:   func() bool { return true },
+		Disabled: r.disabled,
 		PartStates: primitive.DataStates(func() []string {
-			if r.open.Get() {
+			if r.popup.IsOpen() {
 				return []string{primitive.DataPopupOpen}
 			}
 			return nil
 		}),
-	}.Bind(t.View)
-	return base.ComboboxTrigger{Ref: v.Ref, Hooks: primitive.Hooks(v), Children: v.Children,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID}
+		OnPress: func(core.PressEvent) {
+			r.popup.Toggle()
+			if core.Untracked(cx, cx.Env().Desktop) {
+				r.input.Focus()
+			}
+		},
+	}.Bind(t.View))
 }
 
-// Clear is a button that empties the text, a base.ComboboxClear, for
-// ReasonClearPress. It is mounted while there is text and the
-// autocomplete is editable; base names it "Clear" unless View does.
+// Clear is a button that empties the text, for ReasonClearPress, taking
+// no keyboard focus and keeping it in the input. It is mounted while there
+// is text and the autocomplete is editable; it is named "Clear" unless
+// View says otherwise.
 type Clear struct {
 	View core.View
 }
@@ -114,18 +120,27 @@ type Clear struct {
 // Render implements core.Node.
 func (c Clear) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Clear")
-	v := primitive.Part{Slot: primitive.Slot("autocomplete", "clear")}.Bind(c.View)
-	return core.Show{When: r.editable, Then: func(*core.Scope) core.Node {
-		return base.ComboboxClear{Ref: v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, LabelFunc: v.LabelFunc, Children: v.Children,
-			Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID}
+	return core.Show{When: func() bool { return r.editable() && r.state.Get() != "" }, Then: func(cx *core.Scope) core.Node {
+		return primitive.Pressable(primitive.Part{
+			Scope:   cx,
+			Slot:    primitive.Slot("autocomplete", "clear"),
+			Role:    core.RoleButton,
+			Label:   "Clear",
+			NoFocus: true,
+			OnPress: func(core.PressEvent) {
+				r.state.Set("", ReasonClearPress)
+				r.input.Focus()
+			},
+		}.Bind(c.View))
 	}}
 }
 
-// Content is the popup, or the sheet, a base.SelectContent holding View:
-// its children mount while the list is open, from its first opening on
-// with the Root's KeepMounted. View shows "open" or "closed", "side",
-// "align" and "presentation=sheet", and its children read the
-// anchor-width / -height, available-width / -height and
+// Content is the popup, or the sheet, holding View: its children mount
+// while the list is open, from its first opening on with the Root's
+// KeepMounted. View is as wide as the Root's View unless its style says
+// otherwise, shows "open" or "closed", "starting-style" and
+// "ending-style", "side", "align" and "presentation=sheet", and its
+// children read the anchor-width / -height, available-width / -height and
 // transform-origin-x / -y variables (primitive.Var).
 type Content struct {
 	View core.View
@@ -137,8 +152,9 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	return popuplist.Content(cx, c.View)
 }
 
-// List is the rows of the items that match the text, a virtualized
-// base.SelectList in View's place: Item makes each item's row, an Item
+// List is the rows of the items that match the text, virtualized in
+// View's place, a listbox in a scroll view as tall as its rows up to the
+// popup's room: Item makes each item's row, an Item
 // with ItemText by default, and Group each group's header, a Group with a
 // GroupLabel by default. ItemOf and GroupOf read them.
 type List struct {
@@ -183,7 +199,7 @@ func GroupOf(cx *core.Scope) func() string {
 	return nil
 }
 
-// Item is an item's row, a base.SelectOption made by a List's Item:
+// Item is an item's row made by a List's Item:
 // an option the pointer highlights and a press chooses. It shows
 // "highlighted" and "disabled"; without children it shows an ItemText.
 type Item struct {
@@ -216,8 +232,7 @@ type ItemIcon struct {
 // Render implements core.Node.
 func (i ItemIcon) Render(cx *core.Scope) core.Node { return popuplist.ItemIcon(cx, i.View) }
 
-// Group is the header row of a group of items, a base.SelectGroupLabel
-// made by a List's Group; without children it shows a GroupLabel.
+// Group is the header row of a group of items made by a List's Group; without children it shows a GroupLabel.
 type Group struct {
 	View core.View
 }
@@ -234,8 +249,8 @@ type GroupLabel struct {
 // Render implements core.Node.
 func (g GroupLabel) Render(cx *core.Scope) core.Node { return popuplist.GroupLabel(cx, g.Text) }
 
-// Separator is a line between parts of the popup, a base.SelectSeparator
-// hidden from screen readers.
+// Separator is a line between parts of the popup, hidden from screen
+// readers.
 type Separator struct {
 	View core.View
 }
@@ -244,7 +259,7 @@ type Separator struct {
 func (s Separator) Render(cx *core.Scope) core.Node { return popuplist.Separator(cx, s.View) }
 
 // Empty shows View while no item matches the text and the items neither
-// load nor failed, a base.SelectEmpty.
+// load nor failed.
 type Empty struct {
 	View core.View
 }
@@ -254,7 +269,7 @@ func (e Empty) Render(cx *core.Scope) core.Node { return popuplist.Empty(cx, e.V
 
 // Status says the items load, showing Loading ("Loading" when nil), or
 // why they failed, showing Error's node for the message (the message when
-// nil): a base.SelectStatus, a status screen readers hear, showing
+// nil): a status screen readers hear, showing
 // "loading" or "error". It shows nothing otherwise.
 type Status struct {
 	View    core.View

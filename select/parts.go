@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/internal/popuplist"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -26,34 +25,24 @@ func (l Label) Render(cx *core.Scope) core.Node {
 	return primitive.Part{Slot: primitive.Slot("select", "label")}.Bind(v)
 }
 
-// Trigger is the button that opens and closes the list, a
-// base.SelectTrigger: a RoleCombobox named as the select, whose value is
-// the chosen labels. Its Ref is the Root's TriggerRef. It shows
-// "popup-open" while the list is open and "placeholder" while nothing is
-// chosen.
+// Trigger is the button that opens and closes the list: a RoleCombobox
+// named as the select, whose value is the chosen labels, which keeps the
+// keyboard while the list is open. Its Ref is the Root's TriggerRef. It
+// shows "popup-open" while the list is open and "placeholder" while
+// nothing is chosen.
 type Trigger struct {
 	View core.View
 }
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	r := use(cx, "Trigger")
-	v := t.View
-	v.Ref = r.triggerRef()
-	v = r.triggerStates(v)
-	out := primitive.Adopt(cx, base.SelectTrigger{Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID}, v)
-	if up := out.OnMouseUp; up != nil {
-		out.OnMouseUp = func(e core.MouseButtonEvent) { r.release(func() { up(e) }) }
-	}
-	return primitive.Part{Scope: cx}.Bind(out)
+	return use(cx, "Trigger").bindTrigger(cx, t.View)
 }
 
 // Value is the text of the chosen item's label, every chosen label joined
-// with ", " with Multiple, or Placeholder while nothing is chosen, a
-// base.SelectValue. With MaxLabels it shows that many labels and then
-// Overflow's text for the rest, "+2" by default. It shows "placeholder"
-// while nothing is chosen.
+// with ", " with Multiple, or Placeholder while nothing is chosen. With
+// MaxLabels it shows that many labels and then Overflow's text for the
+// rest, "+2" by default.
 type Value struct {
 	Text            core.Text
 	Placeholder     string
@@ -66,22 +55,10 @@ type Value struct {
 func (v Value) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Value")
 	t := v.Text
-	states := primitive.MergeStates(primitive.SlotStates(primitive.Slot("select", "value")), t.PartStates)
-	if v.MaxLabels <= 0 {
-		return base.SelectValue{Ref: t.Ref, Hooks: base.Hooks{ClassFunc: t.ClassFunc, PartStates: states},
-			Placeholder: v.Placeholder, PlaceholderFunc: v.PlaceholderFunc,
-			Class: t.Class, Style: t.Style, StyleFunc: t.StyleFunc, TestID: t.TestID}
-	}
 	overflow := v.Overflow
 	if overflow == nil {
 		overflow = func(n int) string { return fmt.Sprintf("+%d", n) }
 	}
-	t.PartStates = primitive.MergeStates(states, func() core.PartStates {
-		if !r.filled() {
-			return core.PartStates{Data: []string{primitive.DataPlaceholder}}
-		}
-		return core.PartStates{}
-	})
 	t.Content, t.ContentFunc = "", func() string {
 		labels := r.labels()
 		if len(labels) == 0 {
@@ -90,7 +67,7 @@ func (v Value) Render(cx *core.Scope) core.Node {
 			}
 			return v.Placeholder
 		}
-		if len(labels) <= v.MaxLabels {
+		if v.MaxLabels <= 0 || len(labels) <= v.MaxLabels {
 			return strings.Join(labels, ", ")
 		}
 		return strings.Join(labels[:v.MaxLabels], ", ") + " " + overflow(len(labels)-v.MaxLabels)
@@ -122,9 +99,9 @@ func (i ValueIcon) Render(cx *core.Scope) core.Node {
 	}.Bind(v)
 }
 
-// Clear is a button that empties the value, a base.SelectClear, for
-// ReasonClearPress. It is mounted while something is chosen and the
-// select is editable; base names it "Clear" unless View does.
+// Clear is a button that empties the value, for ReasonClearPress, which
+// takes no keyboard focus. It is mounted while something is chosen and the
+// select is editable; it is named "Clear" unless View says otherwise.
 type Clear struct {
 	View core.View
 }
@@ -132,18 +109,24 @@ type Clear struct {
 // Render implements core.Node.
 func (c Clear) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Clear")
-	v := primitive.Part{Slot: primitive.Slot("select", "clear")}.Bind(c.View)
-	return core.Show{When: r.editable, Then: func(*core.Scope) core.Node {
-		return base.SelectClear{Ref: v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, LabelFunc: v.LabelFunc, Children: v.Children,
-			Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID}
+	return core.Show{When: func() bool { return r.editable() && r.filled() }, Then: func(cx *core.Scope) core.Node {
+		return primitive.Pressable(primitive.Part{
+			Scope:   cx,
+			Slot:    primitive.Slot("select", "clear"),
+			Role:    core.RoleButton,
+			Label:   "Clear",
+			NoFocus: true,
+			OnPress: func(core.PressEvent) { r.clear() },
+		}.Bind(c.View))
 	}}
 }
 
-// Content is the popup, or the sheet, a base.SelectContent holding View:
-// its children mount while the list is open, from its first opening on
-// with the Root's KeepMounted. View shows "open" or "closed", "side",
-// "align" and "presentation=sheet", and its children read the
-// anchor-width / -height, available-width / -height and
+// Content is the popup, or the sheet, holding View: its children mount
+// while the list is open, from its first opening on with the Root's
+// KeepMounted. View is as wide as the trigger unless its style says
+// otherwise, shows "open" or "closed", "starting-style" and
+// "ending-style", "side", "align" and "presentation=sheet", and its
+// children read the anchor-width / -height, available-width / -height and
 // transform-origin-x / -y variables (primitive.Var).
 type Content struct {
 	View core.View
@@ -155,9 +138,10 @@ func (c Content) Render(cx *core.Scope) core.Node {
 	return popuplist.Content(cx, c.View)
 }
 
-// Input is the search field that filters the items by label, a
-// base.SelectSearch: place it in the Content. base names it "Search"
-// unless View does.
+// Input is the search field that filters the items by label: place it in
+// the Content. A desktop's popup focuses it as it opens, and the list's
+// keys work while it edits; each opening empties it. It is named "Search"
+// unless View says otherwise.
 type Input struct {
 	View core.Input
 }
@@ -165,16 +149,12 @@ type Input struct {
 // Render implements core.Node.
 func (i Input) Render(cx *core.Scope) core.Node {
 	use(cx, "Input")
-	in := i.View
-	return base.SelectSearch{Ref: in.Ref,
-		Hooks: base.Hooks{ClassFunc: in.ClassFunc, OnFocus: in.OnFocus, OnBlur: in.OnBlur, OnKeyDown: in.OnKeyDown,
-			PartStates: primitive.MergeStates(primitive.SlotStates(primitive.Slot("select", "input")), in.PartStates)},
-		Placeholder: in.Placeholder, PlaceholderFunc: in.PlaceholderFunc, Label: in.Label, LabelFunc: in.LabelFunc,
-		Class: in.Class, Style: in.Style, StyleFunc: in.StyleFunc, TestID: in.TestID}
+	return popuplist.Search(cx, i.View)
 }
 
-// List is the rows of the items that match the search, a virtualized
-// base.SelectList in View's place: Item makes each item's row, an Item
+// List is the rows of the items that match the search, virtualized in
+// View's place, a listbox in a scroll view as tall as its rows up to the
+// popup's room: Item makes each item's row, an Item
 // with ItemText by default, and Group each group's header, a Group with a
 // GroupLabel by default. ItemOf reads the row's item.
 type List struct {
@@ -214,8 +194,8 @@ func ItemOf[K comparable](cx *core.Scope) func() ItemState[K] {
 	}
 }
 
-// Item is an item's row, a base.SelectOption made by a List's Item: an
-// option the pointer highlights and a press chooses. It shows
+// Item is an item's row made by a List's Item: an option the pointer
+// highlights and a press chooses. It shows
 // "highlighted", "selected" and "disabled"; without children it shows an
 // ItemText.
 type Item struct {
@@ -270,8 +250,7 @@ func GroupOf(cx *core.Scope) func() string {
 	return nil
 }
 
-// Group is the header row of a group of items, a base.SelectGroupLabel
-// made by a List's Group; without children it shows a GroupLabel.
+// Group is the header row of a group of items made by a List's Group; without children it shows a GroupLabel.
 type Group struct {
 	View core.View
 }
@@ -288,8 +267,8 @@ type GroupLabel struct {
 // Render implements core.Node.
 func (g GroupLabel) Render(cx *core.Scope) core.Node { return popuplist.GroupLabel(cx, g.Text) }
 
-// Separator is a line between parts of the popup, a base.SelectSeparator
-// hidden from screen readers.
+// Separator is a line between parts of the popup, hidden from screen
+// readers.
 type Separator struct {
 	View core.View
 }
@@ -298,7 +277,7 @@ type Separator struct {
 func (s Separator) Render(cx *core.Scope) core.Node { return popuplist.Separator(cx, s.View) }
 
 // Empty shows View while no item matches the search and the items
-// neither load nor failed, a base.SelectEmpty.
+// neither load nor failed.
 type Empty struct {
 	View core.View
 }
@@ -308,7 +287,7 @@ func (e Empty) Render(cx *core.Scope) core.Node { return popuplist.Empty(cx, e.V
 
 // Status says the items load, showing Loading ("Loading" when nil), or
 // why they failed, showing Error's node for the message (the message when
-// nil): a base.SelectStatus, a status screen readers hear, showing
+// nil): a status screen readers hear, showing
 // "loading" or "error". It shows nothing otherwise.
 type Status struct {
 	View    core.View
@@ -322,10 +301,10 @@ func (s Status) Render(cx *core.Scope) core.Node {
 }
 
 // SelectAll is a checkbox in the popup of a Multiple select that chooses
-// every enabled item, or clears them once all are, for ReasonSelectAll, a
-// base.SelectAll: checked while all are chosen and indeterminate while
-// some are, as "checked", "unchecked" and "indeterminate" show. base
-// names it "Select all" unless View does.
+// every enabled item, or clears them once all are, for ReasonSelectAll:
+// checked while all are chosen and indeterminate while some are, as
+// "checked", "unchecked" and "indeterminate" show. It takes no keyboard
+// focus and is named "Select all" unless View says otherwise.
 type SelectAll struct {
 	View core.View
 }
@@ -333,25 +312,26 @@ type SelectAll struct {
 // Render implements core.Node.
 func (s SelectAll) Render(cx *core.Scope) core.Node {
 	r := use(cx, "SelectAll")
+	state := core.NewMemo(cx, func() [2]bool { all, some := r.allChosen(); return [2]bool{all, some} })
+	checked := func() bool { return state.Get()[0] }
+	mixed := func() bool { st := state.Get(); return st[1] && !st[0] }
 	v := primitive.Part{
-		Slot: primitive.Slot("select", "all"),
-		PartStates: primitive.DataStates(func() []string {
-			switch all, some := r.allChosen(); {
-			case all:
-				return []string{primitive.DataChecked}
-			case some:
-				return []string{primitive.DataIndeterminate}
-			}
-			return []string{primitive.DataUnchecked}
-		}),
+		Scope:      cx,
+		Role:       core.RoleCheckbox,
+		Label:      "Select all",
+		NoFocus:    true,
+		Checked:    checked,
+		PartStates: primitive.CheckStates{Checked: checked, Indeterminate: mixed}.States(primitive.Slot("select", "all")),
+		OnPress:    func(core.PressEvent) { r.selectAll() },
 	}.Bind(s.View)
-	return base.SelectAll{Ref: v.Ref, Hooks: primitive.Hooks(v), Label: v.Label, LabelFunc: v.LabelFunc, Children: v.Children,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, TestID: v.TestID}
+	v.Indeterminate = mixed
+	return primitive.Pressable(v)
 }
 
 // Arrow points from the popup at the trigger: place it in the Content. It
-// lies outside the popup's edge facing the trigger, centered on it, shows
-// "side", is hidden from assistive technology and hidden in a sheet.
+// lies outside the popup's edge facing the trigger, pointing at its
+// center, shows "side" and "clamped", is hidden from assistive technology
+// and hidden in a sheet.
 type Arrow struct {
 	View core.View
 }
