@@ -30,8 +30,7 @@
 // option reports its position and the set's size. Group and GroupLabel
 // group options; ItemIndicator and ItemIcon go inside an Option.
 //
-// The VirtualList renders base.List, without its selection and keys,
-// which stay nsgo-ui's. Every part shows its slot ("listbox",
+// Every part shows its slot ("listbox",
 // "listbox-item", "listbox-item-indicator", "listbox-item-icon",
 // "listbox-group", "listbox-group-label", "listbox-list"); the Root shows
 // "orientation", and an Option and the parts inside it "selected",
@@ -46,7 +45,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -729,35 +727,12 @@ func (l VirtualList[K]) Render(cx *core.Scope) core.Node {
 			s.virt.Set(nil)
 		}
 	})
-	return renderList(cx, v.List(l.View))
+	return renderList(v.List(l.View))
 }
 
-// renderList renders vl, the list the Virtualizer made, as a base.List
-// without a Selection, which holds no keys of its own: the listbox's keys,
-// selection and focus stay nsgo-ui's, whose options base.List cannot
-// disable, group or focus one by one. The fields of vl base.List takes no
-// field for (the viewable items, the load-more threshold, a horizontal
-// list) are adopted into the core.List it makes.
-func renderList(cx *core.Scope, vl core.List) core.Node {
-	out, ok := base.List{
-		Count: vl.Count, Key: vl.Key, Row: vl.Row, EstimatedSize: vl.EstimatedSize, Gap: vl.Gap,
-		Header: vl.Header, Footer: vl.Footer, Empty: vl.Empty, OnLoadMore: vl.OnLoadMore, Ref: vl.Ref,
-		ListClass: vl.Class, ListStyle: vl.Style, ListStyleFunc: vl.StyleFunc,
-		Style: core.Style{FlexShrink: core.Shrink(1)},
-		Hooks: base.Hooks{PartStates: primitive.SlotStates(primitive.Slot("listbox", "list"))},
-	}.Render(cx).(core.View)
-	if !ok || len(out.Children) == 0 {
-		panic("listbox: base.List did not render a view around its list")
-	}
-	inner, ok := out.Children[0].(core.List)
-	if !ok {
-		panic("listbox: base.List did not render a core.List")
-	}
-	// The visible rows are what a point of shows, as the Virtualizer
-	// reads them, not only those all in view.
-	inner.ViewabilityConfig = vl.ViewabilityConfig
-	inner = primitive.AdoptList(inner, vl, "Count", "Key", "Row", "EstimatedSize", "Gap", "Header", "Footer",
-		"Empty", "OnLoadMore", "Ref", "Class", "Style", "StyleFunc")
-	out.Children = append([]core.Node{inner}, out.Children[1:]...)
-	return out
+// renderList renders vl, the list the Virtualizer made, in a view with
+// the slot "listbox-list" that shrinks to the room it has: the listbox's
+// keys, selection and focus stay on its options.
+func renderList(vl core.List) core.Node {
+	return slot(core.View{Style: core.Style{FlexShrink: core.Shrink(1)}, Children: []core.Node{vl}}, "list")
 }

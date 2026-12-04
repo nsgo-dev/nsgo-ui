@@ -60,6 +60,6 @@ func TestListboxSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:b-mark", []string{"highlighted"})
 
 	if !app.Exists("id:scroller") || !app.Exists("id:v-x") || app.Find("id:scroller").Props.Role == core.RoleListbox {
-		t.Fatalf("the VirtualList renders its rows in a base.List, which holds no selection of its own\n%s", app.Dump())
+		t.Fatalf("the VirtualList renders its rows in a list that holds no selection of its own\n%s", app.Dump())
 	}
 }
