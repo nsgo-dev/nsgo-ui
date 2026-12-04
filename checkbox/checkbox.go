@@ -1,5 +1,4 @@
-// Package checkbox is a headless, unstyled checkbox built on base.Checkbox,
-// with an indeterminate state, a group of checkboxes and a parent checkbox
+// Package checkbox is a headless, unstyled checkbox built on core, with an indeterminate state, a group of checkboxes and a parent checkbox
 // that checks them all.
 //
 //	checkbox.Root{View: core.View{Label: "Accept terms", Children: ...}, Name: "terms"}
@@ -25,9 +24,8 @@
 // otherwise; it is checked while they all are and indeterminate while only
 // some are. Disabled checkboxes keep their state and do not count.
 //
-// Root renders a base.Checkbox without its indicator (NoIndicator), since
-// the Indicator part takes its place anywhere inside the Root. The parts show
-// the styling contract's states: their slot (checkbox, checkbox-indicator,
+// Root renders its View as the checkbox itself, and the Indicator part
+// goes anywhere inside it. The parts show the styling contract's states: their slot (checkbox, checkbox-indicator,
 // checkbox-group), "checked", "unchecked" or "indeterminate", "disabled",
 // "readonly", "required" and "invalid". Root registers a "checkbox"
 // component with the active agent.Bridge exposing "checked" with the
@@ -38,7 +36,6 @@ package checkbox
 import (
 	"slices"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -84,8 +81,9 @@ type Root struct {
 	UncheckedValue string
 	// Parent makes it a Group's select-all checkbox.
 	Parent bool
-	// As, when set, renders the bound view instead of a base.Checkbox, such
-	// as a styled checkbox made from one; the view's OnPress toggles it.
+	// As, when set, renders the bound view instead of the checkbox's own,
+	// such as a styled checkbox made from one; the view's OnPress toggles
+	// it.
 	As func(v core.View) core.Node
 }
 
@@ -194,28 +192,10 @@ func (c Root) Render(cx *core.Scope) core.Node {
 	return Base(cx, v)
 }
 
-// Base renders a checkbox's bound view as a base.Checkbox, its OnPress
-// taking each press, without base's indicator box.
-func Base(cx *core.Scope, v core.View) core.Node {
-	press := v.OnPress
-	v.OnPress = nil
-	b := base.Checkbox{
-		Ref: v.Ref, LabelledBy: v.LabelledBy, Hooks: primitive.Hooks(v),
-		Invalid: v.Invalid, Checked: v.Checked, Indeterminate: v.Indeterminate, Disabled: v.Disabled,
-		OnChangeEvent: func(_ bool, e core.PressEvent) {
-			if press != nil {
-				press(e)
-			}
-		},
-		Role:  v.Role,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		NoIndicator: true,
-		Children:    v.Children,
-		Label:       v.Label, LabelFunc: v.LabelFunc, Hint: v.Hint, HintFunc: v.HintFunc,
-		TestID: v.TestID, HitSlop: v.HitSlop, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}
-	return primitive.Adopt(cx, b, v)
-}
+// Base renders a checkbox's bound view, whose OnPress takes each press, as
+// the checkbox: a pressable view on core (primitive.Pressable). The name is
+// kept from when it rendered a base.Checkbox.
+func Base(_ *core.Scope, v core.View) core.Node { return primitive.Pressable(v) }
 
 type rootCtx struct {
 	checked, mixed, disabled, readOnly, invalid, required func() bool
@@ -226,32 +206,8 @@ var rootKey = core.NewKey[*rootCtx]("nsgo-ui/checkbox.Root", nil)
 // states returns the part states of a checkbox's part: its slot when set,
 // the checked state, "disabled", "readonly", "required" and "invalid".
 func (r *rootCtx) states(slot string) func() core.PartStates {
-	return func() core.PartStates {
-		var s core.PartStates
-		switch {
-		case r.mixed():
-			s.Indeterminate = true
-			s.Data = append(s.Data, primitive.DataIndeterminate)
-		case r.checked():
-			s.Checked = true
-			s.Data = append(s.Data, primitive.DataChecked)
-		default:
-			s.Data = append(s.Data, primitive.DataUnchecked)
-		}
-		if slot != "" {
-			s.Data = append(s.Data, primitive.DataValue(primitive.DataSlot, slot))
-		}
-		for _, st := range []struct {
-			on   func() bool
-			name string
-		}{{r.disabled, primitive.DataDisabled}, {r.readOnly, primitive.DataReadOnly}, {r.required, primitive.DataRequired}, {r.invalid, primitive.DataInvalid}} {
-			if st.on != nil && st.on() {
-				s.Data = append(s.Data, st.name)
-			}
-		}
-		s.Disabled = r.disabled()
-		return s
-	}
+	return primitive.CheckStates{Checked: r.checked, Indeterminate: r.mixed, Disabled: r.disabled,
+		ReadOnly: r.readOnly, Required: r.required, Invalid: r.invalid}.States(slot)
 }
 
 // Indicator is the mark inside a Root, as a check or a dash: it is mounted
