@@ -3,56 +3,27 @@
 package nsgoui
 
 import (
-	"fmt"
+	"cmp"
+	"math"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/button"
 	"github.com/oneo-me/nsgo-ui/checkbox"
 	"github.com/oneo-me/nsgo-ui/input"
 	"github.com/oneo-me/nsgo-ui/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/select"
 	"github.com/oneo-me/nsgo-ui/slider"
 	switchctl "github.com/oneo-me/nsgo-ui/switch"
 )
 
 func is(fn func() bool) bool { return fn != nil && fn() }
 
-// formValue registers a wrapper's value with its form and field: value is
-// what it submits, and a reset asks for the value it had as it mounted
-// through apply, for behavior.ReasonReset, unless it already holds it.
-func formValue[T comparable](cx *core.Scope, ref *core.Ref, disabled func() bool, value func() T, apply func(T, behavior.Reason)) *primitive.FormControl {
-	initial := core.Untracked(cx, value)
-	return primitive.RegisterValue(cx, primitive.FormValue{
-		Value:    func() any { return value() },
-		Ref:      ref,
-		Disabled: disabled,
-		Reset: func() bool {
-			if core.Untracked(cx, value) == initial {
-				return false
-			}
-			apply(initial, behavior.ReasonReset)
-			return true
-		},
-	})
-}
-
-// invalid adds a form control's shown validity to a wrapper's Invalid.
-func invalid(fn func() bool, fc *primitive.FormControl) func() bool {
-	if fc == nil {
-		return fn
-	}
-	return primitive.Any(fn, fc.Invalid)
-}
-
-// Button wraps ui.Button, with the same fields, and registers a semantic
-// "button" entry with "press". OnAction gives it an action that finishes
-// later (primitive.AsyncAction): until it does the button is busy, ignores
-// presses and stays focusable, screen readers hear PendingAnnouncement
-// ("Loading") after about a second, and a failure leaves the "error" state
-// agents read until the next press.
+// Button is ui.Button's look and fields on a button.Root, which registers
+// a semantic "button" entry with "press". OnAction gives it an action that
+// finishes later (primitive.AsyncAction): until it does the button is
+// busy, ignores presses and stays focusable, screen readers hear
+// PendingAnnouncement ("Loading") after about a second, and a failure
+// leaves the "error" state agents read until the next press.
 type Button struct {
 	Ref        *core.Ref
 	LabelledBy []*core.Ref
@@ -89,14 +60,7 @@ type Button struct {
 	NoPendingAnnouncement bool
 }
 
-func (b Button) ui() ui.Button {
-	return ui.Button{Ref: b.Ref, LabelledBy: b.LabelledBy, Text: b.Text, TextFunc: b.TextFunc, TextStyle: b.TextStyle,
-		Variant: b.Variant, Color: b.Color, Icon: b.Icon, Label: b.Label, LabelFunc: b.LabelFunc, Disabled: b.Disabled,
-		Busy: b.Busy, BusyLabel: b.BusyLabel, BusyLabelFunc: b.BusyLabelFunc, AutoFocus: b.AutoFocus, Flex: b.Flex,
-		Size: b.Size, Style: b.Style, Side: b.Side, IconSize: b.IconSize, Tint: b.Tint, TestID: b.TestID, OnPress: b.OnPress}
-}
-
-// Render implements core.Node: a button.Root rendered as the ui.Button.
+// Render implements core.Node: a button.Root in ui.Button's look.
 func (b Button) Render(cx *core.Scope) core.Node {
 	labelled := b.Label != "" || b.LabelFunc != nil || b.Text != "" || b.TextFunc != nil
 	view := core.View{
@@ -125,12 +89,30 @@ func (b Button) Render(cx *core.Scope) core.Node {
 		PendingAnnouncement:   b.PendingAnnouncement,
 		NoPendingAnnouncement: b.NoPendingAnnouncement,
 		As: func(v core.View) core.Node {
-			ub := b.ui()
-			ub.Ref, ub.LabelledBy, ub.Disabled, ub.Busy = v.Ref, v.LabelledBy, v.Disabled, v.Busy
-			if !labelled {
-				ub.LabelFunc = v.LabelFunc
+			// The look follows the button's busy state, OnAction's included.
+			look := b
+			look.Busy = v.Busy
+			var face core.Node
+			v.Style, v.StyleFunc, face = buttonLook(cx, look)
+			v.Children = []core.Node{face}
+			if v.Busy != nil && (b.BusyLabel != "" || b.BusyLabelFunc != nil) {
+				resting, restingFunc := v.Label, v.LabelFunc
+				v.Label, v.LabelFunc = "", func() string {
+					if busy := cmp.Or(call(b.BusyLabelFunc), b.BusyLabel); v.Busy() && busy != "" {
+						return busy
+					}
+					return cmp.Or(call(restingFunc), resting)
+				}
 			}
-			return uiButton{ui: ub, view: v}
+			if b.AutoFocus {
+				ref, disabled := v.Ref, v.Disabled
+				cx.Post(func() {
+					if ref != nil && !is(disabled) {
+						ref.Focus()
+					}
+				})
+			}
+			return primitive.Pressable(v)
 		},
 	}
 }
@@ -140,27 +122,6 @@ func call(fn func() string) string {
 		return ""
 	}
 	return fn()
-}
-
-// uiButton renders the base.Button a ui.Button makes with the handlers,
-// hooks and states of a button.Root's view.
-type uiButton struct {
-	ui   ui.Button
-	view core.View
-}
-
-// Render implements core.Node.
-func (u uiButton) Render(cx *core.Scope) core.Node {
-	v := u.view
-	u.ui.OnPress = func() {}
-	bb, ok := u.ui.Render(cx).(base.Button)
-	if !ok {
-		panic("nsgoui.Button: ui.Button did not render a base.Button")
-	}
-	bb.OnPress, bb.OnPressDown, bb.OnPressUp, bb.OnLongPress = v.OnPress, v.OnPressDown, v.OnPressUp, v.OnLongPress
-	bb.Hooks = primitive.Hooks(v)
-	bb.Invalid = v.Invalid
-	return primitive.Adopt(cx, bb, v)
 }
 
 // Input wraps ui.Input and registers a semantic "input" entry with "setValue",
@@ -185,81 +146,64 @@ func (in Input) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// Switch wraps ui.Switch and registers a semantic "switch" entry: a
-// switchctl.Root rendered as the ui.Switch.
+// Switch is ui.Switch's look and fields on a switchctl.Root, which
+// registers a semantic "switch" entry. ui.SwitchSystem renders the
+// platform's switch where there is one.
 type Switch ui.Switch
 
 // Render implements core.Node.
 func (s Switch) Render(cx *core.Scope) core.Node {
 	us := ui.Switch(s)
+	checked := func() bool { return is(us.Checked) }
+	look := ui.NewSwitchLook(cx, checked, us.Size)
+	// More to press on every side, without taking more room.
 	view := core.View{Ref: us.Ref, LabelledBy: us.LabelledBy, Label: us.Label, LabelFunc: us.LabelFunc,
-		Disabled: us.Disabled, Invalid: us.Invalid, TestID: us.TestID}
-	return switchctl.Root{
+		Disabled: us.Disabled, Invalid: us.Invalid, TestID: us.TestID,
+		Style: core.Style{Margin: core.All(-8), Padding: core.All(8)},
+		Children: []core.Node{core.View{StyleFunc: look.Track, Children: []core.Node{
+			switchctl.Thumb{View: core.View{StyleFunc: look.Thumb}},
+		}}}}
+	root := switchctl.Root{
 		View:    view,
-		Checked: func() bool { return is(us.Checked) },
+		Checked: checked,
 		OnCheckedChange: func(next bool, _ *primitive.Details) {
 			if us.OnChange != nil {
 				us.OnChange(next)
 			}
 		},
-		As: func(v core.View) core.Node { return uiSwitch{ui: us, view: v} },
 	}
-}
-
-// uiSwitch renders a ui.Switch with the states, hooks and press of a
-// switchctl.Root's view.
-type uiSwitch struct {
-	ui   ui.Switch
-	view core.View
-}
-
-// Render implements core.Node.
-func (u uiSwitch) Render(cx *core.Scope) core.Node {
-	v := u.view
-	us := u.ui
-	us.Ref, us.LabelledBy, us.Checked, us.Disabled, us.Invalid = v.Ref, v.LabelledBy, v.Checked, v.Disabled, v.Invalid
-	if v.Label != "" || v.LabelFunc != nil {
-		us.Label, us.LabelFunc = v.Label, v.LabelFunc
-	}
-	press := v.OnPress
 	if us.Variant == ui.SwitchSystem {
-		us.Variant = ui.SwitchDefault
-		system := us
-		system.OnChange = func(bool) {
-			if press != nil {
-				press(core.PressEvent{})
-			}
-		}
-		system.Variant = ui.SwitchSystem
-		return core.Show{When: func() bool { return core.SystemSwitchAvailable(cx) },
-			Then: func(cx *core.Scope) core.Node { return system.Render(cx) },
-			Else: func(cx *core.Scope) core.Node { return uiSwitch{ui: us, view: v} }}
-	}
-	us.OnChange = nil
-	bs, ok := us.Render(cx).(base.Switch)
-	if !ok {
-		panic("nsgoui.Switch: ui.Switch did not render a base.Switch")
-	}
-	bs.Ref, bs.LabelledBy, bs.Hooks = v.Ref, v.LabelledBy, primitive.Hooks(v)
-	bs.OnChange = nil
-	bs.OnChangeEvent = func(_ bool, e core.PressEvent) {
-		if press != nil {
-			press(e)
+		root.As = func(v core.View) core.Node {
+			press := v.OnPress
+			return core.Show{When: func() bool { return core.SystemSwitchAvailable(cx) },
+				Then: func(*core.Scope) core.Node {
+					return core.SystemSwitch{Checked: v.Checked, Label: v.Label, LabelFunc: v.LabelFunc, TestID: v.TestID,
+						Ref: v.Ref, LabelledBy: v.LabelledBy, Disabled: v.Disabled, Invalid: v.Invalid,
+						Size: pick(us.Size, "", "small", "large"),
+						OnChange: func(bool) {
+							if press != nil {
+								press(core.PressEvent{})
+							}
+						}}
+				},
+				Else: func(*core.Scope) core.Node { return switchctl.Base(cx, v) }}
 		}
 	}
-	v.OnPress = nil
-	return primitive.Adopt(cx, bs, v)
+	return root
 }
 
-// Checkbox wraps ui.Checkbox and registers a semantic "checkbox" entry: a
-// checkbox.Root rendered as the ui.Checkbox.
+// Checkbox is ui.Checkbox's look and fields on a checkbox.Root, which
+// registers a semantic "checkbox" entry.
 type Checkbox ui.Checkbox
 
 // Render implements core.Node.
 func (c Checkbox) Render(cx *core.Scope) core.Node {
 	uc := ui.Checkbox(c)
 	view := core.View{Ref: uc.Ref, LabelledBy: uc.LabelledBy, Disabled: uc.Disabled, Invalid: uc.Invalid,
-		Hint: uc.Hint, HintFunc: uc.HintFunc, TestID: uc.TestID}
+		Hint: uc.Hint, HintFunc: uc.HintFunc, TestID: uc.TestID,
+		Style:     selectionRow.Merge(uc.Style),
+		StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} },
+		Children:  append([]core.Node{checkboxBox(cx)}, selectionLabel(cx, uc.Text, uc.TextFunc, uc.Children)...)}
 	if uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil {
 		view.LabelFunc = func() string {
 			for _, s := range []string{call(uc.LabelFunc), uc.Label, call(uc.TextFunc), uc.Text} {
@@ -270,185 +214,43 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 			return ""
 		}
 	}
+	// press is the press under way, for OnChangeEvent.
 	var press core.PressEvent
 	return checkbox.Root{
 		View:          view,
 		Checked:       func() bool { return is(uc.Checked) },
 		Indeterminate: uc.Indeterminate,
 		OnCheckedChange: func(next bool, _ *primitive.Details) {
-			ev := press
-			press = core.PressEvent{}
 			switch {
 			case uc.OnChangeEvent != nil:
-				uc.OnChangeEvent(next, ev)
+				uc.OnChangeEvent(next, press)
 			case uc.OnChange != nil:
 				uc.OnChange(next)
 			}
 		},
-		As: func(v core.View) core.Node { return uiCheckbox{ui: uc, view: v, press: &press} },
-	}
-}
-
-// uiCheckbox renders the base.Checkbox a ui.Checkbox makes with the states,
-// hooks and press of a checkbox.Root's view.
-type uiCheckbox struct {
-	ui    ui.Checkbox
-	view  core.View
-	press *core.PressEvent
-}
-
-// Render implements core.Node.
-func (u uiCheckbox) Render(cx *core.Scope) core.Node {
-	v := u.view
-	press := v.OnPress
-	v.OnPress = nil
-	uc := u.ui
-	uc.OnChange, uc.OnChangeEvent = nil, nil
-	bc, ok := uc.Render(cx).(base.Checkbox)
-	if !ok {
-		panic("nsgoui.Checkbox: ui.Checkbox did not render a base.Checkbox")
-	}
-	bc.Ref, bc.LabelledBy, bc.Hooks = v.Ref, v.LabelledBy, primitive.Hooks(v)
-	bc.Invalid, bc.Checked, bc.Indeterminate, bc.Disabled = v.Invalid, v.Checked, v.Indeterminate, v.Disabled
-	if v.Label != "" || v.LabelFunc != nil {
-		bc.Label, bc.LabelFunc = v.Label, v.LabelFunc
-	}
-	bc.OnChange = nil
-	bc.OnChangeEvent = func(_ bool, e core.PressEvent) {
-		*u.press = e
-		if press != nil {
-			press(e)
-		}
-	}
-	return primitive.Adopt(cx, bc, v)
-}
-
-// Select wraps ui.Select[T] and registers a semantic "select" entry: a
-// select.Root (selectctl) rendered as the ui.Select.
-type Select[T comparable] ui.Select[T]
-
-// Render implements core.Node.
-func (s Select[T]) Render(cx *core.Scope) core.Node {
-	us := ui.Select[T](s)
-	field := primitive.FieldOf(cx)
-	options := func() []ui.Option[T] {
-		if us.OptionsFunc != nil {
-			return us.OptionsFunc()
-		}
-		return us.Options
-	}
-	items := func() []selectctl.Option[T] {
-		opts := options()
-		out := make([]selectctl.Option[T], len(opts))
-		for i, o := range opts {
-			out[i] = selectctl.Option[T]{Value: o.Value, Label: optionLabel(o), Disabled: is(o.Disabled), Group: o.Group}
-		}
-		return out
-	}
-	view := core.View{Disabled: us.Disabled, LabelFunc: func() string {
-		for _, l := range []string{call(us.LabelFunc), us.Label, field.LabelText()} {
-			if l != "" {
-				return l
+		As: func(v core.View) core.Node {
+			toggle := v.OnPress
+			v.OnPress = func(e core.PressEvent) {
+				press = e
+				defer func() { press = core.PressEvent{} }()
+				toggle(e)
 			}
-		}
-		return us.Placeholder
-	}}
-	return selectctl.Root[T]{
-		View:       view,
-		ItemsFunc:  items,
-		TriggerRef: us.Ref,
-		Value: func() []T {
-			if us.Value == nil {
-				return nil
-			}
-			v := us.Value()
-			for _, o := range options() {
-				if o.Value == v {
-					return []T{v}
-				}
-			}
-			return nil
-		},
-		OnValueChange: func(next []T, d *primitive.Details) {
-			switch {
-			case len(next) > 0 && us.OnChange != nil:
-				us.OnChange(next[0])
-			case len(next) == 0 && us.OnClear != nil:
-				us.OnClear()
-			default:
-				d.Cancel()
-			}
-		},
-		As: func(bs base.Select) core.Node {
-			return uiSelect[T]{ui: us, state: bs, labelled: field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil)}
+			return checkbox.Base(cx, v)
 		},
 	}
 }
 
-// optionLabel is what an option of a ui.Select shows.
-func optionLabel[T comparable](o ui.Option[T]) string {
-	if l := call(o.LabelFunc); l != "" {
-		return l
-	}
-	if o.Label != "" {
-		return o.Label
-	}
-	return fmt.Sprint(o.Value)
-}
-
-// uiSelect renders the base.Select a ui.Select makes with the value,
-// items, open state and hooks of a select.Root's base.Select.
-type uiSelect[T comparable] struct {
-	ui       ui.Select[T]
-	state    base.Select
-	labelled []*core.Ref
-}
-
-// Render implements core.Node.
-func (u uiSelect[T]) Render(cx *core.Scope) core.Node {
-	us := u.ui
-	invalid := us.Invalid
-	us.OnChange, us.OnClear = nil, nil
-	if u.ui.OnClear != nil {
-		us.OnClear = func() {}
-	}
-	b, ok := us.Render(cx).(base.Select)
-	if !ok {
-		panic("nsgoui.Select: ui.Select did not render a base.Select")
-	}
-	st := u.state
-	b.Ref, b.Hooks, b.LabelledBy = st.Ref, st.Hooks, u.labelled
-	b.Items, b.Value, b.ValueTitle = st.Items, st.Value, st.ValueTitle
-	// ui's chevron follows its own open state, kept in step.
-	turned := b.OnOpenChange
-	b.Open, b.OnChange = st.Open, st.OnChange
-	b.OnOpenChange = func(open bool, r base.Reason) {
-		st.OnOpenChange(open, r)
-		if turned != nil && core.Untracked(cx, st.Open) == open {
-			turned(open, r)
-		}
-	}
-	b.Disabled, b.Invalid = st.Disabled, primitive.Any(invalid, st.Invalid)
-	b.Label, b.LabelFunc = "", st.LabelFunc
-	b.OnPosition = st.OnPosition
-	return b
-}
-
-// Slider wraps ui.Slider and registers a semantic "slider" entry: a
-// slider.Root rendered as the ui.Slider. A range (High set) reports both
-// values.
+// Slider is ui.Slider's look and fields on a slider.Root, which registers
+// a semantic "slider" entry. A range (High set) reports both values.
 type Slider ui.Slider
 
 // Render implements core.Node.
 func (s Slider) Render(cx *core.Scope) core.Node {
 	us := ui.Slider(s)
+	colors := ui.ColorsOf(cx)
 	ranged := us.High != nil
-	read := func(fn func() float64, lo float64) float64 {
-		if fn == nil {
-			return lo
-		}
-		return fn()
-	}
+	// Axis is base.Axis, whose Horizontal is 0.
+	vertical := us.Axis != 0
 	bounds := func() (lo, hi float64) {
 		lo, hi = us.Min, us.Max
 		if us.MaxFunc == nil && !(hi > lo) {
@@ -462,28 +264,106 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		}
 		return lo, hi
 	}
-	value := func() []float64 {
-		lo, _ := bounds()
-		if ranged {
-			return []float64{read(us.Value, lo), read(us.High, lo)}
+	step := func() float64 {
+		if us.StepFunc != nil {
+			return us.StepFunc()
 		}
-		return []float64{read(us.Value, lo)}
+		return us.Step
 	}
-	view := core.View{Ref: us.ThumbRef, LabelledBy: us.LabelledBy, Label: us.Label, LabelFunc: us.LabelFunc,
-		Disabled: us.Disabled, Invalid: us.Invalid, TestID: us.TestID}
-	root := slider.Root{
-		View:    view,
-		Value:   value,
-		Min:     us.Min,
-		Max:     us.Max,
-		Step:    us.Step,
-		MinFunc: us.MinFunc, MaxFunc: us.MaxFunc,
-		StepFunc: func() float64 {
-			if us.StepFunc != nil {
-				return us.StepFunc()
+	read := func(fn func() float64) float64 {
+		if fn == nil {
+			lo, _ := bounds()
+			return lo
+		}
+		return fn()
+	}
+	value := func() []float64 {
+		if ranged {
+			return []float64{read(us.Value), read(us.High)}
+		}
+		return []float64{read(us.Value)}
+	}
+
+	const height = sliderKnobH + 4
+	box := core.Style{MinWidth: core.Pt(80)}
+	control := core.Style{Height: core.Pct(100)}
+	rail := core.Style{Position: core.Relative, Height: core.Pt(sliderTrack), Margin: core.Edges{Top: (height - sliderTrack) / 2, Left: sliderKnobW / 2, Right: sliderKnobW / 2}}
+	knobW, knobH := sliderKnobW, sliderKnobH
+	orientation := primitive.Horizontal
+	if vertical {
+		orientation = primitive.Vertical
+		box = core.Style{MinHeight: core.Pt(80)}
+		control = core.Style{FlexGrow: 1, Direction: core.Row}
+		rail = core.Style{Position: core.Relative, Width: core.Pt(sliderTrack), Margin: core.Edges{Left: (height - sliderTrack) / 2, Top: sliderKnobW / 2, Bottom: sliderKnobW / 2}}
+		knobW, knobH = sliderKnobH, sliderKnobW
+	}
+	rail.CornerRadius = sliderTrack / 2
+	thumbStyle := core.Style{Width: core.Pt(knobW), Height: core.Pt(knobH), CornerRadius: sliderKnobH / 2,
+		Transition: core.Transition{Duration: quick.Duration, Easing: core.EaseOut, Properties: core.TransitionTransform}}
+	thumbLook := func() core.Style {
+		return ui.FinOf(cx).Knob().Over(core.Style{Background: colors.Knob(), BorderWidth: 1, BorderColor: colors.Border(), FocusVisible: ui.FocusRing(cx, 2),
+			Active: &core.Style{Transform: core.Transform{Scale: 1.3, TranslateXPercent: -50, TranslateYPercent: -50}, Shadows: []core.BoxShadow{ui.Shadow(0, 6, 14, -3, ui.Black(0.18))}}})
+	}
+	thumb := func(i int, ref *core.Ref, suffix string, suffixFunc func() string, testID string) core.Node {
+		v := core.View{Ref: ref, TestID: testID, Style: thumbStyle, StyleFunc: thumbLook}
+		if ranged {
+			v.LabelFunc = func() string {
+				return cmp.Or(call(us.LabelFunc), us.Label) + " " + cmp.Or(call(suffixFunc), suffix)
 			}
-			return us.Step
-		},
+		} else if us.Label != "" || us.LabelFunc != nil {
+			v.LabelFunc = func() string { return cmp.Or(call(us.LabelFunc), us.Label) }
+		}
+		return slider.Thumb{Index: i, View: v}
+	}
+	flipped := func() bool {
+		if vertical {
+			return !us.Inverted
+		}
+		return cx.Env().RTL() != us.Inverted
+	}
+	track := []core.Node{sliderMarks(cx, bounds, step, vertical, flipped),
+		slider.Indicator{View: core.View{Style: core.Style{CornerRadius: sliderTrack / 2}, StyleFunc: ui.Filled(colors.AccentFill)}}}
+	thumbID := func(suffix string) string {
+		if us.TestID == "" {
+			return ""
+		}
+		return us.TestID + suffix
+	}
+	if ranged {
+		track = append(track,
+			thumb(0, us.StartThumbRef, us.LowLabel, us.LowLabelFunc, thumbID("-low")),
+			thumb(1, us.ThumbRef, us.HighLabel, us.HighLabelFunc, thumbID("-high")))
+	} else {
+		track = append(track, thumb(0, us.ThumbRef, "", nil, thumbID("-thumb")))
+	}
+	tall := func() core.Style {
+		size := core.Points(height)
+		if st := step(); st > 0 && !math.IsInf(st, 0) {
+			size += 8
+		}
+		if vertical {
+			return core.Style{Width: core.Pt(size)}.Merge(us.Style)
+		}
+		return core.Style{Height: core.Pt(size)}.Merge(us.Style)
+	}
+	view := core.View{LabelledBy: us.LabelledBy, Label: us.Label, LabelFunc: us.LabelFunc,
+		Disabled: us.Disabled, Invalid: us.Invalid, TestID: us.TestID,
+		Style:     box.Merge(core.Style{Disabled: ui.Dimmed()}).Merge(us.Style),
+		StyleFunc: tall,
+		Children: []core.Node{slider.Control{View: core.View{Style: control, Children: []core.Node{
+			slider.Track{View: core.View{Style: rail, StyleFunc: ui.Filled(colors.Line), Children: track}},
+		}}}}}
+	root := slider.Root{
+		View:        view,
+		Value:       value,
+		Min:         us.Min,
+		Max:         us.Max,
+		Step:        us.Step,
+		MinFunc:     us.MinFunc,
+		MaxFunc:     us.MaxFunc,
+		StepFunc:    step,
+		Orientation: orientation,
+		Inverted:    us.Inverted,
 		OnValueChange: func(next []float64, _ *primitive.Details) {
 			now := core.Untracked(cx, value)
 			if len(next) > 0 && next[0] != now[0] && us.OnChange != nil {
@@ -493,37 +373,9 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 				us.OnHighChange(next[1])
 			}
 		},
-		As: func(b slider.Bound) core.Node { return uiSlider{ui: us, bound: b} },
+	}
+	if us.ValueText != nil {
+		root.GetValueLabel = func(_ string, v float64, _ int) string { return us.ValueText(v) }
 	}
 	return root
-}
-
-// uiSlider renders the base.Slider a ui.Slider makes from a slider.Root's
-// Bound state: a drag's changes are one interaction, committed as it ends.
-type uiSlider struct {
-	ui    ui.Slider
-	bound slider.Bound
-}
-
-// Render implements core.Node.
-func (u uiSlider) Render(cx *core.Scope) core.Node {
-	b, v, us := u.bound, u.bound.View, u.ui
-	us.ThumbRef, us.LabelledBy, us.Disabled, us.Invalid = v.Ref, v.LabelledBy, v.Disabled, v.Invalid
-	if v.Label != "" || v.LabelFunc != nil {
-		us.Label, us.LabelFunc = v.Label, v.LabelFunc
-	}
-	ranged := us.High != nil
-	us.Value = func() float64 { return b.Value()[0] }
-	us.OnChange = func(x float64) { b.OnChange(0, x) }
-	if ranged {
-		us.High = func() float64 { return b.Value()[len(b.Value())-1] }
-		us.OnHighChange = func(x float64) { b.OnChange(1, x) }
-	}
-	bs, ok := us.Render(cx).(base.Slider)
-	if !ok {
-		panic("nsgoui.Slider: ui.Slider did not render a base.Slider")
-	}
-	bs.Hooks = primitive.Hooks(v)
-	bs.OnChangeEnd = func(base.SliderValue) { b.OnChangeEnd() }
-	return bs
 }
