@@ -163,24 +163,6 @@ func (p *Panel) length(along func(core.Size) core.Points) core.Length {
 	return core.Pt(along(p.measured.Get()))
 }
 
-// EndingStyle returns the style the bound view closes to: zero along the
-// Size it animates while it has a transition, none otherwise. A base
-// panel taking it as its ending part stays shown until that transition
-// ends, as the Panel does. Call it after Bind.
-func (p *Panel) EndingStyle() core.Style {
-	if !p.presence.animated {
-		return core.Style{}
-	}
-	var s core.Style
-	if p.size != PanelWidth {
-		s.Height = core.Pt(0)
-	}
-	if p.size != PanelHeight {
-		s.Width = core.Pt(0)
-	}
-	return s
-}
-
 // Ref returns the bound view's Ref.
 func (p *Panel) Ref() *core.Ref { return p.ref }
 
