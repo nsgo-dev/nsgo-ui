@@ -191,21 +191,6 @@ func Adopt(cx *core.Scope, part core.Node, v core.View) core.View {
 	return b
 }
 
-// AdoptList returns l, the core.List a base component made, with what
-// mine sets as Adopt does for a view, but for the fields named in took,
-// which the base component took from mine.
-func AdoptList(l, mine core.List, took ...string) core.List {
-	skip := map[string]bool{}
-	for _, name := range took {
-		skip[name] = true
-	}
-	if mine.Ref != nil && !skip["Ref"] {
-		l.Ref = mine.Ref
-	}
-	adopt(reflect.ValueOf(&l).Elem(), reflect.ValueOf(mine), skip)
-	return l
-}
-
 // adopt merges mine into the struct dst as Adopt says, but for the
 // fields in skip.
 func adopt(dst, mine reflect.Value, skip map[string]bool) {
