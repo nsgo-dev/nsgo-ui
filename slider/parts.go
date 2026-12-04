@@ -2,13 +2,13 @@ package slider
 
 import (
 	"fmt"
-	"slices"
+	"math"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/value/number"
 )
 
 // Value shows the formatted values, a single value or the values joined
@@ -24,7 +24,7 @@ func (p Value) Render(cx *core.Scope) core.Node {
 	if len(v.Children) == 0 {
 		v.Children = []core.Node{core.Text{ContentFunc: r.text}}
 	}
-	return primitive.Part{Slot: primitive.Slot("slider", "value"), PartStates: r.states("", false)}.Bind(v)
+	return primitive.Part{Slot: primitive.Slot("slider", "value"), PartStates: r.states(false)}.Bind(v)
 }
 
 // text is every thumb's value text, joined by " – ".
@@ -37,227 +37,305 @@ func (r *rootCtx) text() string {
 	return strings.Join(parts, " – ")
 }
 
-// Control is the area that takes the pointer, base.Slider's track:
-// pressing it moves the nearest thumb there, and dragging moves it on. It
-// is a child of the Root and holds the Track; its View gives the part its
-// Ref, Class, Style and hooks.
+// Control is the area that takes the pointer: pressing it moves the
+// nearest thumb there and focuses it, and dragging moves it on. Its length
+// along the slider is the range from Min to Max. It is not a Tab stop; the
+// thumbs are.
 type Control struct {
 	View core.View
 }
 
-// Render implements core.Node; a Control is rendered by its Root.
-func (Control) Render(*core.Scope) core.Node {
-	panic("slider.Control must be a child of slider.Root's View")
+// Render implements core.Node.
+func (c Control) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Control")
+	v := c.View
+	v.Ref = primitive.RefOr(v.Ref)
+	r.control = v.Ref
+	if v.Focusable == nil {
+		v.NoFocus = true
+	}
+	if v.PanActivation == (core.PanActivation{}) {
+		if r.vertical {
+			v.PanActivation = core.PanActivation{ActiveOffsetY: 1}
+		} else {
+			v.PanActivation = core.PanActivation{ActiveOffsetX: 1}
+		}
+	}
+	press := v.OnPress
+	v.OnPress = func(ev core.PressEvent) {
+		if !ev.Keyboard && r.editable() {
+			if val, ok := r.at(ev.Position); ok {
+				i := r.nearest(val)
+				r.focusThumb(i)
+				r.setThumb(i, val, behavior.ReasonTrackPress)
+			}
+		}
+		if press != nil {
+			press(ev)
+		}
+	}
+	v.OnPan = primitive.Chain(r.pan, v.OnPan)
+	v = primitive.Part{Slot: primitive.Slot("slider", "control"), PartStates: r.states(false)}.Bind(v)
+	return primitive.TrackInput(cx, v)
 }
 
-// Track is the rail the values map onto, base.Slider's indicator: a child
-// of the Control holding the Indicator, the Thumbs and the app's marks,
-// placed in percents of its length. Its View gives the part its Ref,
-// Class, Style, StyleFunc and hooks.
+// Track is the rail the Indicator and the Thumbs are placed on, in percent
+// of its length; give it a position for them to be placed against.
 type Track struct {
 	View core.View
 }
 
-// Render implements core.Node; a Track is rendered by its Root.
-func (Track) Render(*core.Scope) core.Node {
-	panic("slider.Track must be a child of slider.Control's View")
+// Render implements core.Node.
+func (t Track) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Track")
+	return primitive.Part{Slot: primitive.Slot("slider", "track"), PartStates: r.states(false)}.Bind(t.View)
 }
 
-// Indicator is the filled part of the Track, base.Slider's range: from Min
-// to a single thumb, or between the first and last thumbs. It is a child of
-// the Track; without one the slider has no range.
+// Indicator is the filled part of the Track: from Min to a single thumb,
+// or between the first and last thumbs. It places itself with an absolute
+// position across the track; its own StyleFunc wins.
 type Indicator struct {
 	View core.View
 }
 
-// Render implements core.Node; an Indicator is rendered by its Root.
-func (Indicator) Render(*core.Scope) core.Node {
-	panic("slider.Indicator must be a child of slider.Track's View")
+// Render implements core.Node.
+func (i Indicator) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Indicator")
+	v := i.View
+	own := v.StyleFunc
+	v.StyleFunc = func() core.Style {
+		start, size := r.indicator()
+		s := core.Style{Position: core.Absolute}
+		from := r.flipped()
+		if from {
+			start = 100 - start - size
+		}
+		if r.vertical {
+			s.Left, s.Right = core.Pt(0), core.Pt(0)
+			s.Top, s.Height = core.Pct(float32(start)), core.Pct(float32(size))
+		} else {
+			s.Top, s.Bottom = core.Pt(0), core.Pt(0)
+			s.Left, s.Width = core.Pct(float32(start)), core.Pct(float32(size))
+		}
+		if own != nil {
+			s = s.Merge(own())
+		}
+		return s
+	}
+	return primitive.Part{Slot: primitive.Slot("slider", "indicator"), NoFocus: true, Hidden: func() bool { return true }, PartStates: r.states(false)}.Bind(v)
 }
 
-// Thumb is the handle of value Index, a child of the Track: a Tab stop of
-// RoleAdjustable taking the slider's keys. Its View.Label names it, the
-// slider's label (with its number among several thumbs) when empty, and
-// its View gives it a Ref, TestID, Class and hooks; the thumbs share the
-// first one's Style and StyleFunc.
+// Thumb is the handle of value Index, a Tab stop of RoleAdjustable taking
+// the slider's keys. Its View.Label names it, the slider's label (with its
+// number among several thumbs) when empty. It centers itself on its value
+// with an absolute position; its own StyleFunc wins. The views inside it
+// read its position as "slider-thumb-position".
 type Thumb struct {
 	View  core.View
 	Index int
 }
 
-// Render implements core.Node; a Thumb is rendered by its Root.
-func (Thumb) Render(*core.Scope) core.Node {
-	panic("slider.Thumb must be a child of slider.Track's View")
+// Render implements core.Node.
+func (t Thumb) Render(cx *core.Scope) core.Node {
+	r := use(cx, "Thumb")
+	i := t.Index
+	v := t.View
+	v.Ref = primitive.RefOr(v.Ref)
+	r.thumbs[i] = v.Ref
+	ref := v.Ref
+	cx.Cleanup(func() {
+		if r.thumbs[i] == ref {
+			delete(r.thumbs, i)
+		}
+	})
+	value := func() float64 {
+		if vals := r.values(); i < len(vals) {
+			return vals[i]
+		}
+		return r.rng().Min
+	}
+	position := func() float64 { return r.fraction(value()) * 100 }
+	primitive.ProvideVars(cx, primitive.Vars{"slider-thumb-position": position})
+	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
+		v.LabelFunc = func() string {
+			label := r.comp.Label()
+			if len(r.values()) > 1 {
+				return fmt.Sprintf("%s %d", label, i+1)
+			}
+			return label
+		}
+	}
+	if v.AccessibilityValue == nil {
+		v.AccessibilityValue = func() core.AccessibilityValue {
+			vals := r.values()
+			if i >= len(vals) {
+				rng := r.rng()
+				return core.AccessibilityValue{Min: float32(rng.Min), Max: float32(rng.Max), Now: float32(rng.Min)}
+			}
+			lo, hi := r.limits(vals, i)
+			return core.AccessibilityValue{Min: float32(lo), Max: float32(hi), Now: float32(vals[i]), Text: r.format(vals[i], i)}
+		}
+	}
+	if v.AccessibilityActions == nil && v.AccessibilityActionsFunc == nil {
+		v.AccessibilityActions = []core.AccessibilityAction{{Name: core.ActionIncrement}, {Name: core.ActionDecrement}}
+	}
+	action := v.OnAccessibilityAction
+	v.OnAccessibilityAction = func(name string) {
+		if r.editable() {
+			switch name {
+			case core.ActionIncrement:
+				r.move(i, number.Move{Steps: 1}, behavior.ReasonIncrementPress)
+			case core.ActionDecrement:
+				r.move(i, number.Move{Steps: -1}, behavior.ReasonDecrementPress)
+			}
+		}
+		if action != nil {
+			action(name)
+		}
+	}
+	if v.Focusable == nil {
+		v.Focusable = func() bool { return !r.comp.Disabled() }
+	}
+	own := v.StyleFunc
+	v.StyleFunc = func() core.Style {
+		pos := float32(position())
+		if r.flipped() {
+			pos = 100 - pos
+		}
+		s := core.Style{Position: core.Absolute, Transform: core.Transform{TranslateXPercent: -50, TranslateYPercent: -50}}
+		if r.vertical {
+			s.Left, s.Top = core.Pct(50), core.Pct(pos)
+		} else {
+			s.Top, s.Left = core.Pct(50), core.Pct(pos)
+		}
+		if own != nil {
+			s = s.Merge(own())
+		}
+		return s
+	}
+	v = primitive.Part{
+		Slot:       primitive.Slot("slider", "thumb"),
+		Scope:      cx,
+		Role:       core.RoleAdjustable,
+		Disabled:   r.comp.Disabled,
+		ReadOnly:   r.comp.ReadOnly,
+		PartStates: r.states(true, i),
+		OnKeyDown: func(ev core.KeyEvent) bool {
+			if r.dragging.GetUntracked() >= 0 {
+				return false
+			}
+			m, ok := number.StepFromKey(ev, number.KeyOptions{RTL: !r.vertical && r.mirrored()})
+			if !ok {
+				return false
+			}
+			if r.editable() {
+				r.move(i, m, behavior.ReasonStepKey)
+			}
+			return true
+		},
+	}.Bind(v)
+	v.Accessible = true
+	return v
 }
 
-// hooks are base hooks for a part's bound view with its static Class
-// joined to its ClassFunc, as base gives every thumb one class.
-func hooks(v core.View) base.Hooks {
-	h := primitive.Hooks(v)
-	if v.Class != "" {
-		own, class := h.ClassFunc, v.Class
-		h.ClassFunc = func() string {
-			if own == nil {
-				return class
-			}
-			return class + " " + own()
-		}
-	}
-	return h
-}
+// mirrored reports whether a horizontal slider runs from right to left:
+// in RTL, or Inverted, not both.
+func (r *rootCtx) mirrored() bool { return core.Untracked(r.cx, r.cx.Env().RTL) != r.inverted }
 
-// render renders the Root's bound view v as a base.Slider, its parts from
-// the Control, Track, Indicator and Thumbs among its children.
-func (r *rootCtx) render(cx *core.Scope, v core.View) core.Node {
-	var (
-		control, track, indicator *core.View
-		thumbs                    []*core.View
-		marks, children           []core.Node
-	)
-	for _, n := range v.Children {
-		if c, ok := n.(Control); ok && control == nil {
-			control = &c.View
-			continue
-		}
-		children = append(children, n)
-	}
-	if control != nil {
-		for _, n := range control.Children {
-			if t, ok := n.(Track); ok && track == nil {
-				track = &t.View
-			}
-		}
-	}
-	if track != nil {
-		for _, n := range track.Children {
-			switch p := n.(type) {
-			case Indicator:
-				if indicator == nil {
-					indicator = &p.View
-					continue
-				}
-			case Thumb:
-				if p.Index >= 0 {
-					for len(thumbs) <= p.Index {
-						thumbs = append(thumbs, nil)
-					}
-					thumbs[p.Index] = &p.View
-					continue
-				}
-			}
-			marks = append(marks, n)
-		}
-	}
-
-	b := base.Slider{
-		ViewRef: v.Ref, Hooks: primitive.Hooks(v),
-		Invalid: v.Invalid, Disabled: v.Disabled,
-		Value: func() base.SliderValue { return base.SliderValue(r.values()) },
-		Min:   func() float64 { return r.rng().Min },
-		Max:   func() float64 { return r.rng().Max },
-		Step:  func() float64 { return r.rng().Step },
-		LargeStep: func() float64 {
-			if r.large > 0 {
-				return r.large
-			}
-			return 10 * r.rng().Step
-		},
-		MinStepsBetweenThumbs: r.minSteps,
-		LabelledBy:            v.LabelledBy,
-		LabelFunc:             r.comp.Label,
-		OnChange:              r.change,
-		OnChangeEnd: func(base.SliderValue) {
-			reason := behavior.ReasonDrag
-			if r.key {
-				reason = behavior.ReasonStepKey
-			}
-			r.key = false
-			// The thumb the pointer moved takes the focus once it lets go.
-			if i := r.dragging.GetUntracked(); i >= 0 {
-				if ref := r.thumbs[i]; ref != nil && !ref.HoldsFocus() {
-					ref.Focus()
-				}
-			}
-			r.dragging.Set(-1)
-			r.state.Commit(reason)
-		},
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc,
-		ValueText: func(x float64) string {
-			vals := core.Untracked(cx, r.values)
-			return r.format(x, max(slices.Index(vals, x), 0))
-		},
-		Marks:    marks,
-		Children: children,
-		TestID:   v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}
+// flipped reports whether Min is at the end the layout places last: the
+// right of a horizontal slider running from right to left, or the bottom
+// of a vertical one unless Inverted. Tracked.
+func (r *rootCtx) flipped() bool {
 	if r.vertical {
-		b.Axis = base.Vertical
+		return !r.inverted
 	}
-	part := func(slot string, view core.View) core.View {
-		return primitive.Part{Slot: primitive.Slot("slider", slot), PartStates: r.states("", false)}.Bind(view)
-	}
-	if control != nil {
-		c := part("control", *control)
-		b.TrackClass, b.TrackStyle, b.TrackRef, b.TrackHooks = c.Class, c.Style, c.Ref, primitive.Hooks(c)
-	} else {
-		b.NoTrack = true
-	}
-	if track != nil {
-		t := part("track", *track)
-		b.IndicatorClass, b.IndicatorStyle, b.IndicatorStyleFunc, b.IndicatorRef, b.IndicatorHooks = t.Class, t.Style, t.StyleFunc, t.Ref, primitive.Hooks(t)
-	}
-	if indicator != nil {
-		in := part("indicator", *indicator)
-		b.RangeClass, b.RangeStyle, b.RangeStyleFunc, b.RangeRef, b.RangeHooks = in.Class, in.Style, in.StyleFunc, in.Ref, primitive.Hooks(in)
-	} else {
-		b.NoRange = true
-	}
-	for i := range max(len(thumbs), 1) {
-		var tv core.View
-		if i < len(thumbs) && thumbs[i] != nil {
-			tv = *thumbs[i]
-		}
-		if i == 0 {
-			b.ThumbStyle, b.ThumbStyleFunc = tv.Style, tv.StyleFunc
-		}
-		tv.Ref = primitive.RefOr(tv.Ref)
-		r.thumbs[i] = tv.Ref
-		if tv.Label == "" && tv.LabelFunc == nil {
-			index := i
-			tv.LabelFunc = func() string {
-				label := r.comp.Label()
-				if len(r.values()) > 1 {
-					return fmt.Sprintf("%s %d", label, index+1)
-				}
-				return label
-			}
-		}
-		tv = primitive.Part{
-			Slot: primitive.Slot("slider", "thumb"), Scope: cx, PartStates: r.states("", true, i),
-			ReadOnly: r.comp.ReadOnly,
-			// A key the thumb takes moves it a step, not a drag.
-			OnKeyDown: func(core.KeyEvent) bool { r.key = true; return false },
-		}.Bind(tv)
-		b.Thumbs = append(b.Thumbs, base.SliderThumb{Ref: tv.Ref, Hooks: hooks(tv), Label: tv.Label, LabelFunc: tv.LabelFunc, TestID: tv.TestID})
-	}
-	return b
+	return r.cx.Env().RTL() != r.inverted
 }
 
-// change takes the values base.Slider asks for, one interaction until
-// OnChangeEnd.
-func (r *rootCtx) change(next base.SliderValue) {
-	cur := r.peek()
-	reason := behavior.ReasonDrag
-	if r.key {
-		reason = behavior.ReasonStepKey
+// at returns the value under p, a point in the Control.
+func (r *rootCtx) at(p core.Point) (float64, bool) {
+	if r.control == nil {
+		return 0, false
+	}
+	b, ok := r.control.Bounds()
+	if !ok {
+		return 0, false
+	}
+	var f float64
+	if r.vertical {
+		if b.Size.Height <= 0 {
+			return 0, false
+		}
+		f = float64(p.Y / b.Size.Height)
 	} else {
-		for i := range min(len(cur), len(next)) {
-			if cur[i] != next[i] {
-				r.dragging.Set(i)
-				break
-			}
+		if b.Size.Width <= 0 {
+			return 0, false
+		}
+		f = float64(p.X / b.Size.Width)
+	}
+	if core.Untracked(r.cx, r.flipped) {
+		f = 1 - f
+	}
+	f = math.Max(0, math.Min(1, f))
+	rng := core.Untracked(r.cx, r.rng)
+	return r.snap(number.ValueAt(f, rng.Min, rng.Max, number.Scale{})), true
+}
+
+// nearest returns the thumb nearest v: of thumbs at one value, the last
+// when v is above them and the first otherwise, so they come apart.
+func (r *rootCtx) nearest(v float64) int {
+	vals := r.peek()
+	best := 0
+	for i, x := range vals {
+		d, bd := math.Abs(x-v), math.Abs(vals[best]-v)
+		if d < bd || d == bd && x < v {
+			best = i
 		}
 	}
-	r.state.Begin()
-	r.state.Set(slices.Clone([]float64(next)), reason)
+	return best
+}
+
+func (r *rootCtx) focusThumb(i int) {
+	if ref := r.thumbs[i]; ref != nil && !ref.HoldsFocus() {
+		ref.Focus()
+	}
+}
+
+// pan drags the thumb nearest where it began, one interaction committed
+// as it ends; a canceled drag puts the values back.
+func (r *rootCtx) pan(ev core.PanEvent) {
+	switch ev.Phase {
+	case core.GestureBegan:
+		if !r.editable() || r.dragging.GetUntracked() >= 0 {
+			return
+		}
+		v, ok := r.at(ev.Position)
+		if !ok {
+			return
+		}
+		i := r.nearest(v)
+		r.start = r.peek()
+		r.dragging.Set(i)
+		r.state.Begin()
+		r.focusThumb(i)
+		r.setThumb(i, v, behavior.ReasonDrag)
+	case core.GestureChanged, core.GestureEnded:
+		i := r.dragging.GetUntracked()
+		if i < 0 {
+			return
+		}
+		if v, ok := r.at(ev.Position); ok {
+			r.setThumb(i, v, behavior.ReasonDrag)
+		}
+		if ev.Phase == core.GestureEnded {
+			r.dragging.Set(-1)
+			r.state.Commit(behavior.ReasonDrag)
+		}
+	case core.GestureCancelled:
+		if r.dragging.GetUntracked() >= 0 {
+			r.dragging.Set(-1)
+			r.state.Set(r.start, behavior.ReasonDrag)
+			r.state.Commit(behavior.ReasonDrag)
+		}
+	}
 }
