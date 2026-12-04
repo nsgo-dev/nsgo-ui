@@ -26,6 +26,9 @@
 //   - Part binds a component part's Ref, role, label, state and handlers onto
 //     a user-supplied core.View (Bind) or core.Input (BindInput) without
 //     clobbering the user's own callbacks.
+//   - Pressable makes a bound view a button-like part on core, a press
+//     target and Tab stop, and CheckStates gives a checkbox's or switch's
+//     parts their checked, unchecked or indeterminate and field states.
 //   - Component registers the control with the agent.Bridge active on its
 //     scope (a no-op when none is mounted), exposes State values (as they
 //     are with Expose, or converted for agents with ExposeAs), Items,
