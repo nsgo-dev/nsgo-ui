@@ -18,9 +18,9 @@
 // neighbors leave it. Pressing the Control moves the nearest thumb there
 // for behavior.ReasonTrackPress and focuses it, and dragging moves it on;
 // a drag reports each change for behavior.ReasonDrag and OnValueCommit
-// once, as it ends, and Escape puts the values back. A key reports
-// behavior.ReasonStepKey. Vertical sliders have Min at the bottom, and
-// Inverted puts Min at the other end.
+// once, as it ends; a drag the platform cancels puts the values back. A
+// key reports behavior.ReasonStepKey. Vertical sliders have Min at the
+// bottom, and Inverted puts Min at the other end.
 //
 // Format and Locale write the values, as value/number.FormatNumber does,
 // for assistive technology, agents and the Value part; GetValueLabel
