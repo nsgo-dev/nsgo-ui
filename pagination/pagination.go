@@ -16,11 +16,8 @@
 // first page, Next and Last on the last; ellipses are hidden from assistive
 // technology.
 //
-// Root renders base.Pagination with its parts placed by the app, which
-// gives it its role, label, hooks and a row of its children, and every
-// button and Ellipsis base.PaginationControl, which presses it and
-// disables it at the end it moves to; the page range of Pages, with
-// Siblings, stays nsgo-ui's. Every part shows its slot
+// Root lays its children out in a row unless its Style says otherwise.
+// Every part shows its slot
 // ("pagination", "pagination-previous", "pagination-next",
 // "pagination-first", "pagination-last", "pagination-page",
 // "pagination-ellipsis"); a button shows "disabled" while disabled and a
@@ -37,7 +34,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -200,14 +196,8 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		return r.act(core.Untracked(cx, r.count))
 	})
 	rootKey.Provide(cx, r)
-	out := primitive.Adopt(cx, base.Pagination{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Parts: true,
-		Page: r.page, TotalPages: r.count, Disabled: r.comp.Disabled,
-		OnChange: func(page int) { r.goTo(page, behavior.ReasonItemPress) },
-		Class:    v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		Label: v.Label, TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
-	return r.comp.Root(out)
+	v.Style = core.Style{Direction: core.Row}.Merge(v.Style)
+	return r.comp.Root(v)
 }
 
 // argPage reads a whole page number given as a number or numeric text.
@@ -262,36 +252,83 @@ func (r *rootCtx) itemRole() core.Role {
 	return core.RoleButton
 }
 
-// control renders v, the part named part, as a base.PaginationControl of
-// kind, labelled label unless v says otherwise: base presses it, moving to
-// its page through Root's OnChange, and disables it at the end it moves
-// to. It shows "disabled" while disabled and the data states more returns;
-// onPress runs before base's press.
-func (r *rootCtx) control(cx *core.Scope, v core.View, kind base.PaginationItemKind, page int, part, label string, more func() []string, onPress func(core.PressEvent)) core.View {
+// kind is what a button of the pagination moves to.
+type kind uint8
+
+const (
+	kindPage kind = iota
+	kindPrevious
+	kindNext
+	kindFirst
+	kindLast
+	kindEllipsis
+)
+
+// target is the page a button of kind moves to: a step's, the current
+// page at its end, or page for a Page.
+func (r *rootCtx) target(k kind, page int) int {
+	switch k {
+	case kindPrevious:
+		return max(r.page()-1, 1)
+	case kindNext:
+		return min(r.page()+1, r.count())
+	case kindFirst:
+		return 1
+	case kindLast:
+		return r.count()
+	}
+	return page
+}
+
+// control binds v, the part named part, as a button of kind, labelled
+// label unless v says otherwise: pressing it moves to its page, and it is
+// disabled at the end it moves to, or with the Root. It shows "disabled"
+// while disabled and the data states more returns; onPress runs before
+// the move. An Ellipsis is no button: it takes no focus and is hidden from
+// assistive technology.
+func (r *rootCtx) control(cx *core.Scope, v core.View, k kind, page int, part, label string, more func() []string, onPress func(core.PressEvent)) core.View {
+	slot := primitive.Slot("pagination", part)
+	if k == kindEllipsis {
+		return primitive.Part{Slot: slot, NoFocus: true, Hidden: func() bool { return true }}.Bind(v)
+	}
 	if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 		v.Label = label
 	}
-	out := primitive.Adopt(cx, base.PaginationControl{
-		Ref: v.Ref, Hooks: primitive.Hooks(v), Kind: kind, Page: page,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		Label: v.Label, TestID: v.TestID,
-	}, v)
-	switch {
-	case v.Role != core.RoleNone:
-		out.Role = v.Role
-	case kind != base.PaginationEllipsis:
-		out.Role = r.itemRole()
+	if v.Role == core.RoleNone {
+		v.Role = r.itemRole()
 	}
-	out = primitive.Part{
-		Slot:     primitive.Slot("pagination", part),
+	atEnd := func() bool {
+		switch k {
+		case kindPrevious, kindFirst:
+			return r.page() <= 1
+		case kindNext, kindLast:
+			return r.page() >= r.count()
+		}
+		return page < 1 || page > r.count()
+	}
+	disabled := primitive.Any(r.comp.Disabled, atEnd)
+	if own := v.Disabled; own != nil {
+		disabled = primitive.Any(disabled, own)
+	}
+	bound := primitive.Part{
+		Slot:     slot,
 		Scope:    cx,
-		Disabled: v.Disabled,
-		OnPress:  onPress,
-	}.Bind(out)
-	if kind != base.PaginationEllipsis {
-		out.PartStates = primitive.MergeStates(out.PartStates, states(out.Disabled, more))
+		Disabled: disabled,
+		OnPress: func(e core.PressEvent) {
+			if onPress != nil {
+				onPress(e)
+			}
+			if !core.Untracked(cx, disabled) {
+				r.goTo(core.Untracked(cx, func() int { return r.target(k, page) }), behavior.ReasonItemPress)
+			}
+		},
+		PartStates: states(disabled, more),
 	}
-	return out
+	if k == kindPage {
+		bound.Selected = func() bool { return r.page() == page }
+	}
+	v.Disabled = nil
+	return primitive.Pressable(bound.Bind(v))
 }
 
 // states returns the part states of a button showing "disabled" while
@@ -318,7 +355,7 @@ type Previous struct {
 // Render implements core.Node.
 func (b Previous) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Previous")
-	return r.control(cx, b.View, base.PaginationPrevious, 0, "previous", "Previous page", nil, nil)
+	return r.control(cx, b.View, kindPrevious, 0, "previous", "Previous page", nil, nil)
 }
 
 // Next moves to the next page. Its View defaults to RoleButton labelled
@@ -330,7 +367,7 @@ type Next struct {
 // Render implements core.Node.
 func (b Next) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Next")
-	return r.control(cx, b.View, base.PaginationNext, 0, "next", "Next page", nil, nil)
+	return r.control(cx, b.View, kindNext, 0, "next", "Next page", nil, nil)
 }
 
 // First moves to the first page. Its View defaults to RoleButton labelled
@@ -341,7 +378,7 @@ type First struct {
 
 // Render implements core.Node.
 func (b First) Render(cx *core.Scope) core.Node {
-	return use(cx, "First").control(cx, b.View, base.PaginationFirst, 0, "first", "First page", nil, nil)
+	return use(cx, "First").control(cx, b.View, kindFirst, 0, "first", "First page", nil, nil)
 }
 
 // Last moves to the last page. Its View defaults to RoleButton labelled
@@ -353,7 +390,7 @@ type Last struct {
 // Render implements core.Node.
 func (b Last) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Last")
-	return r.control(cx, b.View, base.PaginationLast, 0, "last", "Last page", nil, nil)
+	return r.control(cx, b.View, kindLast, 0, "last", "Last page", nil, nil)
 }
 
 // Pages renders the entries behavior.PageRange gives for the current page,
@@ -405,7 +442,7 @@ func (b Page) Render(cx *core.Scope) core.Node {
 			delete(r.pageRefs, b.Page)
 		}
 	})
-	return r.control(cx, v, base.PaginationPage, b.Page, "page", fmt.Sprintf("Page %d", b.Page), func() []string {
+	return r.control(cx, v, kindPage, b.Page, "page", fmt.Sprintf("Page %d", b.Page), func() []string {
 		if r.page() == b.Page {
 			return []string{primitive.DataCurrent}
 		}
@@ -426,5 +463,5 @@ func (e Ellipsis) Render(cx *core.Scope) core.Node {
 	v := e.View
 	v.ImportantForAccessibility = core.ImportantNoHideDescendants
 	v.NoFocus = true
-	return use(cx, "Ellipsis").control(cx, v, base.PaginationEllipsis, 0, "ellipsis", "", nil, nil)
+	return use(cx, "Ellipsis").control(cx, v, kindEllipsis, 0, "ellipsis", "", nil, nil)
 }
