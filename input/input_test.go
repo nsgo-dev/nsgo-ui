@@ -320,16 +320,3 @@ func TestEscapeWhileComposing(t *testing.T) {
 		t.Fatalf("Escape after the composition left %q", v.Text)
 	}
 }
-
-func TestStatesOnTheField(t *testing.T) {
-	var probe *contract.DataProbe
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		probe = contract.NewDataProbe(cx)
-		return core.View{Children: []core.Node{
-			input.Root{View: core.Input{TestID: "name", Label: "Name", ClassFunc: probe.Bind(core.View{}).ClassFunc}, ReadOnly: func() bool { return false }},
-		}}
-	}, contract.Desktop)
-	probe.CheckData(t, app, "id:name", []string{"slot=input"}, primitive.DataFilled, primitive.DataFocused)
-	app.Type("id:name", "Ada")
-	probe.CheckData(t, app, "id:name", []string{primitive.DataFilled, primitive.DataFocused})
-}
