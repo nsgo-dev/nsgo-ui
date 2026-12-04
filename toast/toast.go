@@ -29,11 +29,10 @@
 //	...
 //	toasts.Add(toast.Message{Title: "Saved", Action: &toast.MessageAction{Label: "Undo", OnPress: undo}})
 //
-// Every Toast renders base/toast's Toast, and the Action, Close and Cancel
-// buttons base.Button. The swipe stays nsgo-ui's behavior.Swipe, whose
-// movement the toast-swipe-movement variables read (base keeps it in
-// animated values on the platform's side), and so do the Toaster and the
-// Manager, whose timers hold per toast and by reason. Every part shows its slot ("toaster",
+// A Toast is a polite status that the Toaster reads out by priority; the
+// swipe is behavior.Swipe, whose movement the toast-swipe-movement
+// variables read, and the Manager's timers hold per toast and by reason.
+// Every part shows its slot ("toaster",
 // "toast", "toast-title", "toast-description", "toast-action",
 // "toast-close", "toast-cancel"); a Toast shows "swiping" while it is
 // swiped. Inside a Toast, primitive.Var reads the "toast-index",
@@ -54,7 +53,6 @@ import (
 	"slices"
 	"time"
 
-	basetoast "github.com/nsgo-dev/nsgo/base/toast"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
@@ -578,16 +576,6 @@ func (t Toast) Render(cx *core.Scope) core.Node {
 		version = ver
 		cx.Untrack(func() { behavior.Announce(cx, spoken(msg), behavior.Assertive) })
 	})
-	// base's Toast, a polite status reading itself out no more, as nsgo-ui
-	// announces by priority, with nsgo-ui's swipe: its movement is what the
-	// toast-swipe-movement variables read, which base keeps on the
-	// platform's side.
-	v = primitive.Adopt(cx, basetoast.Toast{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Polite: true, NoAnnounce: true, SwipeOnRoot: true, SwipeDirection: basetoast.SwipeOff,
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children,
-		TestID: v.TestID, OnLayout: v.OnLayout, Tooltip: v.Tooltip,
-	}, v)
 	return primitive.Part{
 		Slot:        primitive.Slot("toast", ""),
 		Role:        core.RoleStatus,
@@ -757,12 +745,12 @@ func (a Action) Render(cx *core.Scope) core.Node {
 		Then: func(*core.Scope) core.Node {
 			v := textOf(a.View, label)
 			id := core.Untracked(cx, it.msg).ID
-			return it.r.actions[id].Bind(primitive.Part{
+			return primitive.Pressable(it.r.actions[id].Bind(primitive.Part{
 				Slot:      primitive.Slot("toast", "action"),
 				Scope:     cx,
 				LabelFunc: label,
 				OnPress:   func(core.PressEvent) { _, _ = it.r.act(id) },
-			}.Bind(primitive.Button(cx, v)))
+			}.Bind(v)))
 		},
 	}
 }
@@ -806,7 +794,7 @@ func (c Close) Render(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return it.msg().dismissible() },
 		Then: func(*core.Scope) core.Node {
-			return action.Bind(primitive.Part{
+			return primitive.Pressable(action.Bind(primitive.Part{
 				Slot:  primitive.Slot("toast", "close"),
 				Scope: cx,
 				Label: "Dismiss",
@@ -816,7 +804,7 @@ func (c Close) Render(cx *core.Scope) core.Node {
 					}
 					dismiss()
 				},
-			}.Bind(primitive.Button(cx, v)))
+			}.Bind(v)))
 		},
 	}
 }
@@ -838,12 +826,12 @@ func (c Cancel) Render(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return it.msg().Cancel != nil },
 		Then: func(*core.Scope) core.Node {
-			return primitive.Part{
+			return primitive.Pressable(primitive.Part{
 				Slot:      primitive.Slot("toast", "cancel"),
 				Scope:     cx,
 				LabelFunc: label,
 				OnPress:   func(core.PressEvent) { _, _ = it.r.cancel(it.id) },
-			}.Bind(primitive.Button(cx, textOf(c.View, label)))
+			}.Bind(textOf(c.View, label)))
 		},
 	}
 }

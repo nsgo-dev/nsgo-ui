@@ -57,7 +57,7 @@ func TestToastSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:"+older+"-close", []string{"slot=toast-close"})
 	for _, part := range []string{"-action", "-cancel", "-close"} {
 		if v := app.Find("id:" + older + part); v.Props.Role != core.RoleButton {
-			t.Fatalf("%s, a base.Button, has role %v", part, v.Props.Role)
+			t.Fatalf("%s has role %v", part, v.Props.Role)
 		}
 	}
 	read := func(id, name string) (v float64) {
