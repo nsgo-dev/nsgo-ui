@@ -18,11 +18,9 @@
 // StateOf gives parts inside Root reactive signals for Value, Max, Fraction,
 // Status (Indeterminate, Progressing or Complete) and ValueText.
 //
-// Root renders base.Progress, which gives it its role, label and hooks;
-// base.Progress's own track and indicator give way to the Track and
-// Indicator parts, placed by the app. Every part shows its slot
-// ("progress", "progress-label", "progress-track", "progress-indicator")
-// and the status ("indeterminate", "progressing" or "complete") as data
+// Every part shows its slot
+// ("progress", "progress-label", "progress-track", "progress-indicator",
+// "progress-value") and the status ("indeterminate", "progressing" or "complete") as data
 // states; inside the Root, primitive.Var reads the "progress-value"
 // variable, the percent done (0 while indeterminate).
 //
@@ -140,6 +138,15 @@ func (p Root) Render(cx *core.Scope) core.Node {
 		rng:      behavior.NumberRange{Max: gauge.Max(p.Max)},
 		labelRef: new(core.Ref),
 	}
+	if l, ok := gauge.FindLabel(v.Children, func(n core.Node) (core.View, bool) {
+		l, ok := n.(Label)
+		return l.View, ok
+	}); ok {
+		if l.Ref != nil {
+			r.labelRef = l.Ref
+		}
+		r.labelText = gauge.LabelText(l)
+	}
 	r.value = func() float64 {
 		if p.Value == nil {
 			return math.NaN()
@@ -242,7 +249,7 @@ type Track struct {
 // Render implements core.Node.
 func (t Track) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Track")
-	return gauge.Track(cx, t.View, primitive.Slot("progress", "track"), r.states)
+	return gauge.Track(t.View, primitive.Slot("progress", "track"), r.states)
 }
 
 // Indicator is the filled share of the bar: its View's width is set to the
@@ -255,10 +262,15 @@ type Indicator struct {
 // Render implements core.Node.
 func (i Indicator) Render(cx *core.Scope) core.Node {
 	r := use(cx, "Indicator")
-	return gauge.Fill(cx, i.View, primitive.Slot("progress", "indicator"), r.states)
+	return gauge.Fill(i.View, primitive.Slot("progress", "indicator"), func() (float64, bool) {
+		value := r.value()
+		return r.rng.Fraction(value), !math.IsNaN(value)
+	}, r.states)
 }
 
-// Value shows the value text in its Text, empty while indeterminate.
+// Value shows the value text in its Text, empty while indeterminate. The
+// Text sits in a view showing the part's slot and states, which a
+// core.Text does not take.
 type Value struct {
 	Text core.Text
 }
