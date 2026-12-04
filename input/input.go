@@ -1,5 +1,5 @@
 // Package input is a headless, unstyled single-line text input built on
-// base.Input, with an optional Group around it and a Clear button.
+// core.Input, with an optional Group around it and a Clear button.
 //
 //	input.Group{View: core.View{Style: row, Children: []core.Node{
 //		input.Root{View: core.Input{Label: "Search", Placeholder: "Search"}, ClearOnEscape: true},
@@ -16,17 +16,18 @@
 // the refused edit, as it does when a controlled Value does not follow.
 //
 // With ClearOnEscape, Escape empties a filled input that has the focus
-// (in its View.OnKeyDown, after the caller's), before an enclosing dialog
-// or popover hears it, so a second Escape closes them. While an input
-// method composes text, Escape is the input method's. Enter in the input
-// runs View.OnSubmit and then submits an enclosing form.Root.
+// (a key binding it holds while it has the focus), before an enclosing
+// dialog or popover hears it, so a second Escape closes them. While an
+// input method composes text, Escape is the input method's. Enter in the
+// input runs View.OnSubmit and then submits an enclosing form.Root.
 //
-// The input shows data-slot "input" and the data states "filled",
-// "focused", "disabled", "readonly", "required" and "invalid" or "valid".
-// A Group holds the input and its adornments, such as an icon, and shows
-// the same states as "input-group", for the box drawn around them. A Clear
-// inside the Group is mounted only while the input is filled and editable;
-// pressing it empties the input and gives it back the focus.
+// A core.Input takes no data states, so the input shows none itself. A
+// Group holds the input and its adornments, such as an icon, and shows
+// data-slot "input-group" and the input's data states, "filled",
+// "focused", "disabled", "readonly", "required" and "invalid" or "valid",
+// for the box drawn around them. A Clear inside the Group is mounted only
+// while the input is filled and editable; pressing it empties the input
+// and gives it back the focus.
 //
 // Inside a field.Root the input takes the field's label, description,
 // disabled, read-only, required and invalid states and validates against its
@@ -47,7 +48,7 @@ import (
 var ReasonClearPress = behavior.NewReason("clearPress")
 
 // Root is a single-line text input. Its View is the platform field
-// (base.Input); View.Label names it (the enclosing field's label, else its
+// (core.Input); View.Label names it (the enclosing field's label, else its
 // placeholder, when empty), View.Disabled disables it and View.Masked hides
 // its characters and its value from agents. The Root owns View.Value and
 // View.DefaultValue; View.OnChange runs after the Root took the text.
@@ -92,7 +93,6 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	}
 	f := textfield.New(cx, textfield.Options{
 		Kind:          "input",
-		Slot:          primitive.Slot("input", ""),
 		Input:         in,
 		Value:         r.Value,
 		DefaultValue:  r.DefaultValue,
@@ -126,12 +126,12 @@ func (r Root) Render(cx *core.Scope) core.Node {
 	if r.As != nil {
 		out = r.As(in)
 	}
-	return out
+	return f.Render(out)
 }
 
 // Group holds a Root and its adornments, such as an icon and a Clear
-// button, and shows its own slot ("input-group") and the input's states. Style it
-// as the field's box.
+// button, and shows its own slot ("input-group") and the input's states.
+// Style it as the field's box.
 type Group struct {
 	View core.View
 }
@@ -184,7 +184,7 @@ func (c Clear) Render(cx *core.Scope) core.Node {
 					}
 				},
 			}.Bind(v)
-			return primitive.Button(cx, v)
+			return primitive.Pressable(v)
 		},
 	}
 }
