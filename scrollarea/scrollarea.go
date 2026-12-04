@@ -37,12 +37,11 @@
 // "hovering"; a Scrollbar and its Thumb show their orientation, Presence's
 // "starting-style" and "ending-style", and the Thumb "dragging".
 //
-// A Scrollbar renders base.Scrollbar, mounted while it shows by Type, and
-// its Thumb base.ScrollbarThumb, which shows "dragging" while dragged; the
-// ScrollToEnd button renders base.Button. Every part shows its slot
-// ("scroll-area", "scroll-area-viewport", "scroll-area-content",
-// "scroll-area-scrollbar", "scroll-area-thumb", "scroll-area-corner",
-// "scroll-area-scroll-to-end");
+// Every part but the Viewport shows its slot ("scroll-area",
+// "scroll-area-content", "scroll-area-scrollbar", "scroll-area-thumb",
+// "scroll-area-corner", "scroll-area-scroll-to-end"): the Viewport is a
+// core.Scroll, which takes no part states, so the Root and the Content
+// show the area's data states around and inside it;
 // a Scrollbar and its Thumb show the "orientation" data state. Inside the
 // Root, primitive.Var reads the "scroll-area-corner-width" and "-height"
 // variables, the thickness of the vertical and the horizontal Scrollbar,
@@ -60,7 +59,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/primitive"
@@ -163,6 +161,7 @@ type rootCtx struct {
 	scrolling *core.Signal[bool]
 	hovering  *core.Signal[bool]
 	hoverShow *core.Signal[bool]
+	thumbing  *core.Signal[int]
 	axes      *core.Signal[axes]
 	bars      *core.Signal[core.Size] // the vertical bar's width, the horizontal one's height
 	vRef      *core.Ref
@@ -264,9 +263,9 @@ func (r *rootCtx) visible(o primitive.Orientation) bool {
 	case TypeAuto:
 		return r.Overflow(o)
 	case TypeScroll:
-		return r.Overflow(o) && r.scrolling.Get()
+		return r.Overflow(o) && (r.scrolling.Get() || r.thumbing.Get() != 0)
 	}
-	return r.Overflow(o) && (r.hoverShow.Get() || r.scrolling.Get())
+	return r.Overflow(o) && (r.hoverShow.Get() || r.scrolling.Get() || r.thumbing.Get() != 0)
 }
 
 // scrolled follows a scroll event of the viewport along the axes it moves.
@@ -371,6 +370,7 @@ func (a Root) Render(cx *core.Scope) core.Node {
 		scrolling: core.NewSignal(cx, false),
 		hovering:  core.NewSignal(cx, false),
 		hoverShow: core.NewSignal(cx, false),
+		thumbing:  core.NewSignal(cx, 0),
 		axes:      core.NewSignal(cx, axes{y: true}),
 		bars:      core.NewSignal(cx, core.Size{}),
 	}
@@ -466,8 +466,6 @@ func (vp Viewport) Render(cx *core.Scope) core.Node {
 	}
 	r.axes.Set(axes{x: horizontal || vp.Both, y: !horizontal})
 	sc.HideIndicator = true
-	sc.PartStates = primitive.MergeStates(primitive.MergeStates(primitive.SlotStates(primitive.Slot("scroll-area", "viewport")),
-		func() core.PartStates { return core.PartStates{Data: r.data()} }), sc.PartStates)
 	content := core.View{
 		Style: core.Style{FlexShrink: core.NoShrink, AlignSelf: core.AlignStart},
 		OnLayout: func(b core.Bounds) {
@@ -632,21 +630,25 @@ func (s Scrollbar) Render(cx *core.Scope) core.Node {
 					}
 					return core.PartStates{Data: data}
 				},
-			}.Bind(v)
-			// base.Scrollbar is always shown: the area's Type decides when
-			// it mounts, and Presence its motion.
-			v = primitive.Adopt(cx, base.Scrollbar{
-				Ref: v.Ref, Hooks: primitive.Hooks(v),
-				Scroll: func() *core.Ref {
+				OnPress: func(ev core.PressEvent) {
+					at := ev.Position.Y
 					if s.Orientation == primitive.Horizontal {
-						return r.hRef
+						at = ev.Position.X
 					}
-					return r.vRef
+					var pos, length, off, view core.Points
+					cx.Untrack(func() {
+						pos, length = b.thumb()
+						off, view, _ = r.along(s.Orientation)
+					})
+					animated := !cx.Env().ReduceMotion()
+					switch {
+					case at < pos:
+						r.scrollTo(s.Orientation, off-view, animated)
+					case at > pos+length:
+						r.scrollTo(s.Orientation, off+view, animated)
+					}
 				},
-				Horizontal: s.Orientation == primitive.Horizontal, ForceMount: true, Parts: true, PageOnTrackPress: true,
-				MinThumbLength: func() core.Points { return minThumb },
-				Children:       v.Children, Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Label: v.Label, TestID: v.TestID,
-			}, v)
+			}.Bind(v)
 			if !s.ForceMount {
 				v = presence.Bind(cx, v)
 			}
@@ -655,10 +657,9 @@ func (s Scrollbar) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// Thumb is the part of a Scrollbar showing where the viewport is, a
-// base.ScrollbarThumb: as long as the share of the content it shows, at
-// least 18 points, and placed along the track as far as the area is
-// scrolled. Dragging it scrolls; Escape during a drag puts the area back.
+// Thumb is the part of a Scrollbar showing where the viewport is: as long
+// as the share of the content it shows, at least 18 points, and placed
+// along the track as far as the area is scrolled. Dragging it scrolls.
 type Thumb struct {
 	View core.View
 }
@@ -669,17 +670,63 @@ func (t Thumb) Render(cx *core.Scope) core.Node {
 	if b == nil {
 		panic("scrollarea.Thumb must be rendered inside scrollarea.Scrollbar")
 	}
-	v := primitive.Part{
-		Slot:       primitive.Slot("scroll-area", "thumb"),
-		NoFocus:    true,
-		PartStates: primitive.DataStates(func() []string { return []string{orientation(b.o)} }),
-	}.Bind(t.View)
-	// base.ScrollbarThumb places the thumb on a view of its own around it
-	// and shows "dragging" while it is dragged.
-	return base.ScrollbarThumb{
-		Ref: v.Ref, Hooks: primitive.Hooks(v),
-		Class: v.Class, Style: v.Style, StyleFunc: v.StyleFunc, Children: v.Children, TestID: v.TestID,
+	r := b.r
+	var start, ratio core.Points
+	id := 1
+	if b.o == primitive.Horizontal {
+		id = 2
 	}
+	drag := behavior.NewDrag(cx, behavior.DragOptions{
+		Threshold: 1,
+		OnStart: func(behavior.DragEvent) {
+			cx.Untrack(func() {
+				start, _, _ = r.along(b.o)
+				_, length := b.thumb()
+				ratio = 0
+				if room := b.track.Get() - length; room > 0 {
+					ratio = r.end(b.o) / room
+				}
+			})
+			r.thumbing.Set(id)
+		},
+		OnMove: func(ev behavior.DragEvent) {
+			d := ev.Offset.Y
+			if b.o == primitive.Horizontal {
+				d = ev.Offset.X
+			}
+			r.scrollTo(b.o, start+d*ratio, false)
+		},
+		OnEnd:    func(behavior.DragEvent) { r.thumbing.Set(0) },
+		OnCancel: func(behavior.DragEvent) { r.thumbing.Set(0); r.scrollTo(b.o, start, false) },
+	})
+	v := t.View
+	own, ownFunc := v.Style, v.StyleFunc
+	v.StyleFunc = func() core.Style {
+		s := own
+		if ownFunc != nil {
+			s = s.Merge(ownFunc())
+		}
+		pos, length := b.thumb()
+		s.Position = core.Absolute
+		if b.o == primitive.Horizontal {
+			s.Left, s.Width = core.Pt(pos), core.Pt(length)
+		} else {
+			s.Top, s.Height = core.Pt(pos), core.Pt(length)
+		}
+		return s
+	}
+	v = primitive.Part{
+		Slot:    primitive.Slot("scroll-area", "thumb"),
+		NoFocus: true,
+		PartStates: func() core.PartStates {
+			data := []string{orientation(b.o)}
+			if r.thumbing.Get() == id {
+				data = append(data, "dragging")
+			}
+			return core.PartStates{Data: data}
+		},
+	}.Bind(v)
+	return core.Group{drag.Bind(v, id), drag.Keys()}
 }
 
 // Corner is the square where a vertical and a horizontal Scrollbar meet,
@@ -732,11 +779,11 @@ func (s ScrollToEnd) Render(cx *core.Scope) core.Node {
 			if v.Label == "" && v.LabelFunc == nil && len(v.LabelledBy) == 0 {
 				v.Label = "Scroll to end"
 			}
-			return primitive.Part{
+			return primitive.Pressable(primitive.Part{
 				Slot:    primitive.Slot("scroll-area", "scroll-to-end"),
 				Scope:   cx,
 				OnPress: func(core.PressEvent) { r.toEnd(r.opts.Animated) },
-			}.Bind(primitive.Button(cx, v))
+			}.Bind(v))
 		},
 	}
 }
