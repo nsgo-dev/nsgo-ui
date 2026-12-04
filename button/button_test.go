@@ -340,7 +340,7 @@ func TestAs(t *testing.T) {
 			As: func(v core.View) core.Node {
 				v.Role = core.RoleLink
 				v.Children = text("Open")
-				return primitive.Button(cx, v)
+				return primitive.Pressable(v)
 			},
 		}
 	}, contract.Desktop)
