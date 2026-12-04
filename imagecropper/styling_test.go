@@ -22,7 +22,7 @@ func TestImageCropperSlotsStatesAndVars(t *testing.T) {
 	btn := core.Style{Height: core.Pt(20)}
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		probe = contract.NewDataProbe(cx)
-		return imagecropper.Root{AspectRatio: 1.5, Shape: image.Circle, Controller: ctl, View: probe.Bind(core.View{TestID: "root", Label: "Photo", Children: []core.Node{
+		return imagecropper.Root{AspectRatio: 1.5, Shape: image.Circle, Controller: ctl, View: probe.Bind(core.View{TestID: "root", Label: "Photo", Class: "[&_[data-slot=image-cropper-image]]:opacity-5", Children: []core.Node{
 			imagecropper.Viewport{View: probe.Bind(core.View{TestID: "viewport", Style: core.Style{Width: core.Pt(400), Height: core.Pt(300)}, Children: []core.Node{
 				imagecropper.Image{View: core.Image{TestID: "image", Source: core.Src("photo.png")}},
 				imagecropper.Selection{View: probe.Bind(core.View{TestID: "selection", Children: []core.Node{
@@ -50,6 +50,11 @@ func TestImageCropperSlotsStatesAndVars(t *testing.T) {
 	probe.CheckData(t, app, "id:zoom", []string{"slot=image-cropper-zoom"}, "disabled")
 	probe.CheckData(t, app, "id:rotate", []string{"slot=image-cropper-rotate"})
 	probe.CheckData(t, app, "id:flip", []string{"slot=image-cropper-flip"}, "pressed")
+	// A core.Image shows no part states: the view holding the picture
+	// shows the Image's slot.
+	if p := app.FindMounted("id:image").Parent; p == nil || p.Style.Opacity != 0.05 {
+		t.Error("the view around the Image does not show data-slot=image-cropper-image")
+	}
 	for _, id := range []string{"id:zoom", "id:rotate", "id:flip"} {
 		if v := app.FindMounted(id); v.Props.Role != core.RoleButton {
 			t.Fatalf("%s role = %v, want a button", id, v.Props.Role)

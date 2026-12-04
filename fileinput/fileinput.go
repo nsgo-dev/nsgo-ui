@@ -61,7 +61,8 @@
 // "file-input-trigger", "file-input-dropzone", "file-input-list"
 // (with "orientation=vertical" or "orientation=horizontal"),
 // "file-input-item" (with "selected" and "disabled") and
-// "file-input-item-remove". The Trigger and ItemRemove are base.Buttons.
+// "file-input-item-remove". The Trigger and ItemRemove are pressable
+// buttons on core.
 //
 // Agents read "value", the files' relative paths, and the files as Items,
 // and act with "remove" (one path or several) and "clear". They cannot add

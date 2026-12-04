@@ -69,8 +69,9 @@ func (p Viewport) Render(cx *core.Scope) core.Node {
 	}.Bind(v)
 }
 
-// Image is the picture, placed, turned and mirrored as the crop says. It
-// is hidden from screen readers unless it has a label. Without
+// Image is the picture, placed, turned and mirrored as the crop says, in
+// a view as large as the Viewport that shows the part's slot. It is
+// hidden from screen readers unless it has a label. Without
 // Root.ImageSize the size it loads is the image's.
 type Image struct {
 	View core.Image
@@ -121,8 +122,12 @@ func (p Image) Render(cx *core.Scope) core.Node {
 		}
 		return s
 	}
-	v.PartStates = primitive.MergeStates(primitive.SlotStates(primitive.Slot("image-cropper", "image")), v.PartStates)
-	return v
+	// The picture sits in a view as large as the Viewport, which shows the
+	// part's slot, as a core.Image shows no part states.
+	return primitive.Part{Slot: primitive.Slot("image-cropper", "image")}.Bind(core.View{
+		Style:    core.Style{Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0)},
+		Children: []core.Node{v},
+	})
 }
 
 // selectionRect returns the Selection's box in Viewport points. Tracked.
@@ -450,7 +455,7 @@ func (r *rootCtx) partData() []string {
 	return data
 }
 
-// button renders v as the cropper's part, a base.Button labeled label
+// button renders v as the cropper's part, a pressable button labeled label
 // unless v says otherwise, pressing it running fn.
 func (r *rootCtx) button(cx *core.Scope, v core.View, part, label string, disabled func() bool, pressed func() bool, fn func()) core.View {
 	off := primitive.Any(r.disabled, disabled)
@@ -475,7 +480,7 @@ func (r *rootCtx) button(cx *core.Scope, v core.View, part, label string, disabl
 				fn()
 			}
 		},
-	}.Bind(primitive.Button(cx, v))
+	}.Bind(primitive.Pressable(v))
 }
 
 // Zoom is a button zooming in by Root.ZoomStep, or out with Out, labeled

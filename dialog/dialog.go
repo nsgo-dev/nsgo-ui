@@ -12,7 +12,7 @@
 //		}}},
 //	}}
 //
-// Trigger and Close render base.Button. Every part shows its slot
+// Trigger and Close are pressable buttons on core. Every part shows its slot
 // ("dialog-trigger", "dialog-backdrop", "dialog-content", "dialog-title",
 // "dialog-description", "dialog-close"); the Trigger shows "popup-open"
 // while the dialog is open, and the Backdrop and Content "open" or
@@ -156,7 +156,7 @@ type Trigger struct {
 
 // Render implements core.Node.
 func (t Trigger) Render(cx *core.Scope) core.Node {
-	v := primitive.Button(cx, slot(t.View, "trigger"))
+	v := primitive.Pressable(slot(t.View, "trigger"))
 	return use(cx).TriggerPart(cx, v, overlay.TriggerOptions{Payload: t.Payload, Shortcut: t.Shortcut})
 }
 
@@ -247,6 +247,6 @@ type Close struct {
 
 // Render implements core.Node.
 func (c Close) Render(cx *core.Scope) core.Node {
-	v, _ := use(cx).ClosePart(cx, primitive.Button(cx, slot(c.View, "close")), behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
+	v, _ := use(cx).ClosePart(cx, primitive.Pressable(slot(c.View, "close")), behavior.ReasonClosePress, c.ReturnValue, overlay.Action(cx, primitive.ActionOptions{Run: c.OnAction, PendingAnnouncement: c.PendingAnnouncement, NoPendingAnnouncement: c.NoPendingAnnouncement}))
 	return v
 }

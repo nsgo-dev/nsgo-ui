@@ -34,7 +34,7 @@
 // the next submit.
 //
 // The parts show their slot as data-slot: "form", "form-submit" and
-// "form-reset"; Submit and ResetButton are base.Buttons.
+// "form-reset"; Submit and ResetButton are pressable buttons on core.
 //
 // Root registers a "form" component agents act on with "submit", "reset"
 // and "validate"; its controls report "invalid" with their "validity" keys
@@ -266,12 +266,12 @@ func (b ResetButton) Render(cx *core.Scope) core.Node {
 	return button(cx, b.View, "reset", func() { f.Reset() })
 }
 
-// button renders v, the form's part, as a base.Button running run when
-// pressed.
+// button renders v, the form's part, as a pressable button running run
+// when pressed.
 func button(cx *core.Scope, v core.View, part string, run func()) core.Node {
 	return primitive.Part{
 		Slot:    primitive.Slot("form", part),
 		Scope:   cx,
 		OnPress: func(core.PressEvent) { run() },
-	}.Bind(primitive.Button(cx, v))
+	}.Bind(primitive.Pressable(v))
 }
