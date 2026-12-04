@@ -75,6 +75,12 @@ func picker(r datepicker.Root, o opts) datepicker.Root {
 var env = []nsgotest.Option{nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
 	nsgotest.WallTime(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC))}
 
+// pressOutside presses the page beside the popup, which lies over the
+// middle of the view "outside".
+func pressOutside(app *nsgotest.App) {
+	app.PressAt(id("outside"), core.Point{X: 380, Y: 8})
+}
+
 func start(t *testing.T, r datepicker.Root) *nsgotest.App {
 	t.Helper()
 	return nsgotest.Start(t, func(*core.Scope) core.Node {
@@ -181,7 +187,7 @@ func TestRangeStaysOpenAfterTheStart(t *testing.T) {
 	if !app.Exists(id("content")) || len(log) != 0 {
 		t.Fatalf("the start of a range closed the popup or changed the value: %v", log)
 	}
-	app.Press(id("outside"))
+	pressOutside(app)
 	if !app.Exists(id("content")) || !slices.Equal(attempts, []string{"outsidePress"}) {
 		t.Fatalf("an incomplete range was dismissed: %v", attempts)
 	}
@@ -295,7 +301,7 @@ func TestEscapeDropsTheStartThenCloses(t *testing.T) {
 	app.Press(id("trigger"))
 	app.Focus(day("2026-11-25"))
 	app.Key("enter")
-	app.Press(id("outside"))
+	pressOutside(app)
 	if !app.Exists(id("content")) {
 		t.Fatal("an incomplete range was dismissed")
 	}
@@ -304,7 +310,7 @@ func TestEscapeDropsTheStartThenCloses(t *testing.T) {
 	if !app.Exists(id("content")) {
 		t.Fatal("the first Escape closed the popup instead of dropping the start")
 	}
-	app.Press(id("outside"))
+	pressOutside(app)
 	if app.Exists(id("content")) {
 		t.Fatal("the popup stayed once the start was dropped")
 	}
