@@ -58,7 +58,7 @@ func TestScrollAreaSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:corner", []string{"slot=scroll-area-corner"})
 	probe.CheckData(t, app, "id:to-end", []string{"slot=scroll-area-scroll-to-end"})
 	if v := app.Find("id:to-end"); v.Props.Role != core.RoleButton || v.Props.Label != "Scroll to end" {
-		t.Fatalf("ScrollToEnd, a base.Button, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("ScrollToEnd has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 	if cornerW == nil || thumbH == nil || hThumbWidth == nil {
 		t.Fatal("the scroll-area variables are not provided")
