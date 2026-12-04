@@ -3,7 +3,6 @@ package contract_test
 import (
 	"testing"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	nsgoui "github.com/oneo-me/nsgo-ui"
@@ -15,6 +14,7 @@ import (
 	"github.com/oneo-me/nsgo-ui/menu"
 	"github.com/oneo-me/nsgo-ui/popover"
 	"github.com/oneo-me/nsgo-ui/segmented"
+	"github.com/oneo-me/nsgo-ui/tabs"
 )
 
 // roving is a composite of role holding buttons whose arrow keys move the
@@ -36,16 +36,14 @@ func (r roving) Render(cx *core.Scope) core.Node {
 }
 
 func TestStricterPatternChecks(t *testing.T) {
-	tab := func(id string, sel *core.Signal[string]) base.Tab {
-		return base.Tab{TestID: id, Label: id,
-			Selected: func() bool { return sel.Get() == id },
-			OnPress:  func(core.PressEvent) { sel.Set(id) },
-			Children: text(id)}
+	tab := func(id string) core.Node {
+		return tabs.Tab{Value: id, View: core.View{TestID: id, Label: id, Children: text(id)}}
 	}
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		sel := core.NewSignal(cx, "a")
 		return core.View{Style: core.Style{Width: core.Pt(400), Height: core.Pt(400)}, Children: []core.Node{
-			base.Tabs{Children: []core.Node{tab("a", sel), tab("b", sel)}},
+			tabs.Root{DefaultValue: "a", View: core.View{Children: []core.Node{
+				tabs.List{View: core.View{Children: []core.Node{tab("a"), tab("b")}}},
+			}}},
 			roving{role: core.RoleToolbar, ids: []string{"x", "y", "z"}},
 			popover.Root{Label: "Info", Children: []core.Node{
 				popover.Trigger{View: core.View{TestID: "trigger", Children: text("Info")}},
