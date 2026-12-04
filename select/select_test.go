@@ -415,3 +415,61 @@ func TestReadOnlyAndSheet(t *testing.T) {
 	app.Press(id("trigger"))
 	probe.CheckData(t, app, id("content"), []string{"presentation=sheet", "open"})
 }
+
+// windowFrame is v's frame in the window.
+func windowFrame(v *nsgotest.View) core.Bounds {
+	b := v.Frame
+	for p := v.Parent; p != nil; p = p.Parent {
+		b.Origin.X += p.Frame.Origin.X
+		b.Origin.Y += p.Frame.Origin.Y
+	}
+	return b
+}
+
+func TestPlacement(t *testing.T) {
+	for _, itemAlign := range []bool{false, true} {
+		app := nsgotest.Start(t, func(*core.Scope) core.Node {
+			return core.View{Children: []core.Node{
+				core.View{Style: core.Style{Height: core.Pt(300)}},
+				fill(selectctl.Root[string]{NoItemAlign: !itemAlign, DefaultValue: []string{"plum"}}, opts{}),
+			}}
+		}, desktop)
+		app.Press(id("trigger"))
+		app.Settle()
+		trigger, content, row := windowFrame(app.Find(id("trigger"))), windowFrame(app.Find(id("content"))), windowFrame(app.Find(id("row-plum")))
+		if content.Size.Width != trigger.Size.Width {
+			t.Errorf("the popup is %v wide, the trigger %v", content.Size.Width, trigger.Size.Width)
+		}
+		if !itemAlign {
+			if content.Origin.Y != trigger.Origin.Y+trigger.Size.Height {
+				t.Errorf("the popup at y %v is not below the trigger ending at %v", content.Origin.Y, trigger.Origin.Y+trigger.Size.Height)
+			}
+			continue
+		}
+		if mid, want := row.Origin.Y+row.Size.Height/2, trigger.Origin.Y+trigger.Size.Height/2; mid < want-1 || mid > want+1 {
+			t.Errorf("the chosen row's middle is at y %v, the trigger's at %v", mid, want)
+		}
+	}
+}
+
+func TestOpenListKeys(t *testing.T) {
+	var log []change
+	var probe *contract.DataProbe
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		probe = contract.NewDataProbe(cx)
+		return fill(selectctl.Root[string]{NoItemAlign: true, OnValueChange: recorder(&log)}, opts{probe: probe})
+	}, desktop)
+	app.Focus(id("trigger"))
+	app.Key("up")
+	probe.CheckData(t, app, id("row-cherry"), []string{"highlighted"})
+	app.Key("home")
+	probe.CheckData(t, app, id("row-apple"), []string{"highlighted"})
+	// Letters jump the highlight in a list without a search field, past
+	// the disabled Pear.
+	app.Key("p")
+	probe.CheckData(t, app, id("row-plum"), []string{"highlighted"})
+	app.Key("space")
+	if got := last(t, log); got.value != "plum" || got.reason != "keyboard/keyboard" {
+		t.Fatalf("Space: %v", got)
+	}
+}
