@@ -40,10 +40,10 @@ func TestPaginationSlotsAndStates(t *testing.T) {
 	probe.CheckData(t, app, "id:p2", []string{"slot=pagination-page"}, "current")
 	probe.CheckData(t, app, "id:gap", []string{"slot=pagination-ellipsis"})
 	if v := app.Find("id:root"); v.Props.Role != core.RoleNavigation {
-		t.Fatalf("the root, a base.Pagination, has role %v", v.Props.Role)
+		t.Fatalf("the root has role %v", v.Props.Role)
 	}
 	if v := app.Find("id:next"); v.Props.Role != core.RoleButton || v.Props.Label != "Next page" {
-		t.Fatalf("Next, a base.Button, has role %v and label %q", v.Props.Role, v.Props.Label)
+		t.Fatalf("Next has role %v and label %q", v.Props.Role, v.Props.Label)
 	}
 
 	app.Press("id:p2")
