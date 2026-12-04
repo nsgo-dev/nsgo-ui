@@ -40,6 +40,10 @@ type RovingOptions struct {
 	RememberLast bool
 	// Manual moves focus without calling an item's Activate callback on arrow keys.
 	Manual bool
+	// EveryStop leaves every item a Tab stop of its own, as an accordion's
+	// triggers are, the keys still moving between them: Bind leaves the
+	// item's Focusable as it is.
+	EveryStop bool
 	// Preferred reports whether the item bound with ref takes the Tab stop
 	// where an item's Current would: the selected tab, the checked radio.
 	// It is read in a reactive computation; call Check after outside state
@@ -260,7 +264,8 @@ func (g *RovingFocus) Items() []*core.Ref {
 }
 
 // Bind enrolls v into the roving focus group for cx's lifetime, setting its
-// Focusable getter and wrapping its OnFocus and OnBlur callbacks.
+// Focusable getter (unless RovingOptions.EveryStop) and wrapping its
+// OnFocus and OnBlur callbacks.
 func (g *RovingFocus) Bind(cx *core.Scope, v core.View, item RovingItem) core.View {
 	if v.Ref == nil {
 		v.Ref = new(core.Ref)
@@ -313,7 +318,9 @@ func (g *RovingFocus) Bind(cx *core.Scope, v core.View, item RovingItem) core.Vi
 		})
 	})
 
-	v.Focusable = entry.stop.Get
+	if !g.opts.EveryStop {
+		v.Focusable = entry.stop.Get
+	}
 	onFocus, onBlur := v.OnFocus, v.OnBlur
 	v.OnFocus = func() {
 		g.focus.Set(entry)
