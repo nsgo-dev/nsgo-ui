@@ -22,7 +22,9 @@ const (
 // focus. It does nothing when no view holds the focus as it is called or
 // the focused view outlives the change, as when an agent or a shortcut
 // moves another item, and gives up once the focus is on another view:
-// the user moved it.
+// the user moved it. On macOS, clicking a native button does not move
+// keyboard focus to it by default, so KeepFocus takes effect on keyboard
+// activation there and on both mouse and keyboard on Linux and Windows.
 func KeepFocus(cx *core.Scope, find func() *core.Ref) {
 	from := core.FocusedRef(cx)
 	if from == nil || find == nil {
