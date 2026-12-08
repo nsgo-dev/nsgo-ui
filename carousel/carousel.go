@@ -14,8 +14,10 @@
 //
 // The Content is a native scroll view along the axis that snaps to the
 // pages, so a swipe, a fling, the wheel and the touchpad follow the
-// platform; a carousel that loops lays the slides around it seamlessly
-// while they span it and one slide more. A Viewport around the Content is
+// platform (touch drag and fling on touch devices; wheel/touchpad,
+// Previous/Next, Indicator tabs and arrow keys on desktop scroll views,
+// which do not scroll on mouse click-drag); a carousel that loops lays
+// the slides around it seamlessly while they span it and one slide more. A Viewport around the Content is
 // optional: it sizes and clips it, the Content filling it. The Root is a
 // Tab stop: while it has the focus the arrows along the axis, swapped
 // right to left, and Home and End move.
