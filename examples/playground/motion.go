@@ -7,8 +7,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // motionSection shows the motion and gesture behaviors: a panel growing

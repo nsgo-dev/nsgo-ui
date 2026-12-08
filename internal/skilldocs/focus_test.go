@@ -6,8 +6,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 // Sheet renders Visible of its Rows rows: the keys move through every

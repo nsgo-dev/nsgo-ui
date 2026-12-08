@@ -7,8 +7,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 // Mail is a list whose rows swipe open: Archive behind each row's end,

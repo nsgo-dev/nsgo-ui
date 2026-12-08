@@ -5,8 +5,8 @@ package datelink
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/value/date"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // Link is what a date picker gives the calendar in its content.

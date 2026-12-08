@@ -6,14 +6,14 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/field"
-	"github.com/oneo-me/nsgo-ui/form"
-	"github.com/oneo-me/nsgo-ui/numberinput"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/radiogroup"
+	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/field"
+	"github.com/oneo-me/nsgo-ui/pkg/form"
+	"github.com/oneo-me/nsgo-ui/pkg/numberinput"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/radiogroup"
 )
 
 var created form.Values

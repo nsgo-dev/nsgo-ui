@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oneo-me/nsgo-ui/value/date"
+	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // MonthHeadings returns a calendar's title and weekday columns for the

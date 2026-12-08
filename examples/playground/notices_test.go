@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundNotices(t *testing.T) {

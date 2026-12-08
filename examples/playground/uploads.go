@@ -5,10 +5,10 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/field"
-	"github.com/oneo-me/nsgo-ui/fileinput"
-	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/field"
+	"github.com/oneo-me/nsgo-ui/pkg/fileinput"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // uploadsSection shows fileinput: attachments chosen with the picker or

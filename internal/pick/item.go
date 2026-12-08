@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/value/text"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // Item is what the parts inside an option read of it: whether it is

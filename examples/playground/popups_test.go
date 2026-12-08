@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundPopups(t *testing.T) {

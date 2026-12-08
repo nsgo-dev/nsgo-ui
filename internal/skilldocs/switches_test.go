@@ -7,15 +7,15 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/form"
-	"github.com/oneo-me/nsgo-ui/menu"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/segmented"
-	"github.com/oneo-me/nsgo-ui/tabs"
-	"github.com/oneo-me/nsgo-ui/toggle"
-	"github.com/oneo-me/nsgo-ui/toolbar"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/form"
+	"github.com/oneo-me/nsgo-ui/pkg/menu"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/segmented"
+	"github.com/oneo-me/nsgo-ui/pkg/tabs"
+	"github.com/oneo-me/nsgo-ui/pkg/toggle"
+	"github.com/oneo-me/nsgo-ui/pkg/toolbar"
 )
 
 // EditorChrome is a tab strip with a sliding underline, a formatting

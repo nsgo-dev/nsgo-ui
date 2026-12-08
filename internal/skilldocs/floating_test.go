@@ -7,10 +7,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/hovercard"
-	"github.com/oneo-me/nsgo-ui/popover"
-	"github.com/oneo-me/nsgo-ui/tooltip"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/hovercard"
+	"github.com/oneo-me/nsgo-ui/pkg/popover"
+	"github.com/oneo-me/nsgo-ui/pkg/tooltip"
 )
 
 // Formatting is an icon button its tooltip names, with its shortcut, a
