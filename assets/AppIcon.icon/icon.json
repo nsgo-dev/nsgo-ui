@@ -1,0 +1,42 @@
+{
+  "fill": {
+    "automatic-gradient": "display-p3:0.05,0.22,0.40,1"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "01-agent-spark.svg",
+          "name": "01-agent-spark"
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "image-name": "02-front-sheet.svg",
+          "name": "02-front-sheet"
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "image-name": "03-mid-sheet.svg",
+          "name": "03-mid-sheet"
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "image-name": "04-back-sheet.svg",
+          "name": "04-back-sheet"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

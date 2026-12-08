@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Smooth rounded four-point semantic spark centered at (512, 596) with soft tips -->
+  <path d="M 512 464
+           C 526 464, 534 522, 558 548
+           C 584 574, 644 582, 644 596
+           C 644 610, 584 618, 558 644
+           C 534 670, 526 728, 512 728
+           C 498 728, 490 670, 466 644
+           C 440 618, 380 610, 380 596
+           C 380 582, 440 574, 466 548
+           C 490 522, 498 464, 512 464 Z"
+        fill="#0284C7"/>
+</svg>
