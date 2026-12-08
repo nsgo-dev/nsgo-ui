@@ -64,6 +64,16 @@
 // "file-input-item-remove". The Trigger and ItemRemove are pressable
 // buttons on core.
 //
+// Desktops deliver dropped files only at the drop, so while they are
+// dragged "accept" and "reject" say whether the input can take more (it is
+// not full or read-only), never whether these files fit: their types,
+// sizes and count are checked once they drop, and refused files show
+// "rejected". A folder dropped or pasted on an input without Directory is
+// refused as RejectFileType. Pasted images arrive as "image.png" (macOS's
+// TIFF copies converted). On Windows, nsgo's announcements do not reach
+// screen readers yet: a change there is said by nothing but the List and
+// the app's own text.
+//
 // Agents read "value", the files' relative paths, and the files as Items,
 // and act with "remove" (one path or several) and "clear". They cannot add
 // files: only a person chooses what leaves their disk.
@@ -71,6 +81,7 @@ package fileinput
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -99,7 +110,8 @@ type RejectReason string
 
 // The reasons the input itself refuses a file for; Validate returns its own.
 const (
-	// RejectFileType is a file Accept does not match.
+	// RejectFileType is a file Accept does not match, or a folder dropped
+	// or pasted on an input without Directory.
 	RejectFileType RejectReason = "file-type"
 	// RejectTooLarge is a file over MaxSize bytes.
 	RejectTooLarge RejectReason = "file-too-large"
@@ -368,9 +380,11 @@ func (r *root) register() {
 			}
 			next = slices.Delete(next, i, i+1)
 		}
+		r.rejected.Set(nil)
 		return names, r.set(next, behavior.ReasonImperative)
 	})
 	r.comp.Action("clear", func([]any) (any, error) {
+		r.rejected.Set(nil)
 		return nil, r.set([]File{}, behavior.ReasonImperative)
 	})
 }
@@ -482,7 +496,13 @@ func (r *root) check(f File, files []File) []RejectReason {
 // change, reporting the others to OnReject. A file already held at the same
 // path is skipped.
 func (r *root) add(files []File, reason behavior.Reason) error {
-	if len(files) == 0 {
+	return r.addRefusing(files, nil, reason)
+}
+
+// addRefusing is add with refused, files the input refused before checking
+// them, reported along with the others.
+func (r *root) addRefusing(files []File, refused []Rejection, reason behavior.Reason) error {
+	if len(files) == 0 && len(refused) == 0 {
 		return nil
 	}
 	if err := primitive.Blocked(r.comp, r.state, reason); err != nil {
@@ -493,7 +513,7 @@ func (r *root) add(files []File, reason behavior.Reason) error {
 		base = slices.Clone(r.state.Peek())
 	}
 	limit := r.limit()
-	var rejected []Rejection
+	rejected := slices.Clone(refused)
 	for _, f := range files {
 		if f.Path != "" && slices.ContainsFunc(base, func(g File) bool { return g.Path == f.Path && g.RelativePath == f.RelativePath }) {
 			continue
@@ -530,10 +550,10 @@ func (r *root) removeAt(i int, reason behavior.Reason) error {
 }
 
 // read reads dirs and paths, folders, off the UI goroutine and adds their
-// files after files for reason.
-func (r *root) read(files []File, dirs []core.Directory, paths []string, reason behavior.Reason) {
+// files after files for reason, reporting refused with the files refused.
+func (r *root) read(files []File, refused []Rejection, dirs []core.Directory, paths []string, reason behavior.Reason) {
 	if len(dirs) == 0 && len(paths) == 0 {
-		_ = r.add(files, reason)
+		_ = r.addRefusing(files, refused, reason)
 		return
 	}
 	r.loading.Set(r.loading.GetUntracked() + 1)
@@ -549,17 +569,19 @@ func (r *root) read(files []File, dirs []core.Directory, paths []string, reason 
 		r.cx.Post(func() {
 			agent.WithSource(r.cx, src, func() {
 				r.loading.Set(r.loading.GetUntracked() - 1)
-				_ = r.add(append(files, found...), reason)
+				_ = r.addRefusing(append(files, found...), refused, reason)
 			})
 		})
 	}()
 }
 
-// drop takes the URLs of files and folders dropped on a Dropzone.
+// drop takes the URLs of files and folders dropped on a Dropzone; without
+// Directory, folders are refused as RejectFileType.
 func (r *root) drop(uris []string, reason behavior.Reason) {
 	var (
-		files []File
-		dirs  []string
+		files   []File
+		refused []Rejection
+		dirs    []string
 	)
 	for _, u := range uris {
 		f, err := core.FileFromURL(u)
@@ -567,14 +589,18 @@ func (r *root) drop(uris []string, reason behavior.Reason) {
 			files = append(files, File{File: f})
 			continue
 		}
-		if !r.opts.Directory {
+		p := localPath(u)
+		if p == "" || !isDir(p) {
 			continue
 		}
-		if p := localPath(u); p != "" {
+		if r.opts.Directory {
 			dirs = append(dirs, p)
+			continue
 		}
+		dir := File{File: core.File{Name: filepath.Base(p), Path: p}}
+		refused = append(refused, Rejection{File: dir, Reasons: []RejectReason{RejectFileType}})
 	}
-	r.read(files, nil, dirs, reason)
+	r.read(files, refused, nil, dirs, reason)
 }
 
 // paste adds the files on the clipboard, or else its image, for
@@ -623,7 +649,7 @@ func (r *root) open(cx *core.Scope, capture bool, photo core.PhotoOptions) {
 			if len(dirs) == 0 || err != nil {
 				return
 			}
-			after(func() { r.read(nil, dirs, nil, ReasonPicker) })
+			after(func() { r.read(nil, nil, dirs, nil, ReasonPicker) })
 		})
 	default:
 		o := r.opts.Picker
