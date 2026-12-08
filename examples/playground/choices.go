@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/button"
 	"github.com/oneo-me/nsgo-ui/checkbox"
@@ -78,6 +79,7 @@ func choices(cx *core.Scope) core.Node {
 
 			labelled(t, "Price (two thumbs, at least 10 apart)", slider.Root{
 				Name: "price", DefaultValue: []float64{20, 60}, Max: 100, MinStepsBetweenThumbs: 10, LargeStep: 10,
+				Locale:        i18n.Language(cx),
 				GetValueLabel: func(text string, _ float64, _ int) string { return "$" + text },
 				View: core.View{TestID: "ch-price", Label: "Price", Style: core.Style{Gap: 6, Width: core.Pt(240)}, Children: []core.Node{
 					slider.Value{View: core.View{TestID: "ch-price-value", Style: t.caption()}},

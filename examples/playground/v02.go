@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 	nsgoui "github.com/oneo-me/nsgo-ui"
 	"github.com/oneo-me/nsgo-ui/agent"
@@ -121,7 +122,8 @@ func controlsSection(t theme, s *state) core.Node {
 			hstack(16,
 				core.View{Style: core.Style{Width: core.Pt(220), Gap: 6}, Children: []core.Node{
 					progress.Root{
-						Value: s.deploy.Get,
+						Value:  s.deploy.Get,
+						Locale: i18n.Language(t.cx),
 						GetValueLabel: func(formatted string, raw float64) string {
 							return fmt.Sprintf("%s (%g/100)", formatted, raw)
 						},
@@ -137,6 +139,7 @@ func controlsSection(t theme, s *state) core.Node {
 				core.View{Style: core.Style{Width: core.Pt(220), Gap: 6}, Children: []core.Node{
 					meter.Root{
 						Value: s.storage.Get, Max: 50, High: new(40.0), Optimum: new(0.0),
+						Locale: i18n.Language(t.cx),
 						GetValueLabel: func(formatted string, raw float64) string {
 							return fmt.Sprintf("%s (%g / 50 GB)", formatted, raw)
 						},

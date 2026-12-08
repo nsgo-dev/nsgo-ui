@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
 	"github.com/oneo-me/nsgo-ui/calendar"
@@ -111,7 +112,7 @@ func dateTimes(cx *core.Scope) core.Node {
 			labelled(t, "Stay (range, open until it ends)", datepicker.Root{
 				Mode: datepicker.Range, Min: today, NoDismissWhileIncomplete: true, Presentation: behavior.PresentAuto,
 				View: core.View{Label: "Stay", TestID: "staypicker", Style: core.Style{Gap: 4}, Children: pickerParts(t, "staypicker", true, []core.Node{
-					preset("staypicker", "This week", today, date.EndOfWeek(today, date.FirstDayOfWeek("en-US"))),
+					preset("staypicker", "This week", today, date.EndOfWeek(today, date.FirstDayOfWeek(i18n.Language(cx)))),
 					preset("staypicker", "Next 7 days", today, date.AddDays(today, 6)),
 				})},
 			}),
