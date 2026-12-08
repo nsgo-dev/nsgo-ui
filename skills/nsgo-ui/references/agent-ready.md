@@ -143,6 +143,8 @@ The prompt's Approve and Deny buttons send `true` or `false` on `Answer`. Severa
 failed := history.UndoSource(agent.SourceAgent) // a person's changes stay
 ```
 
+To step through the history one entry at a time, `history.Seek(history.Position() - 1)` goes back and `+ 1` forward again; the playground's Agent Console does this with Step back and Step forward and lists `DescribeEntry` for each entry.
+
 ## Stage changes
 
 `agent.StageChanges(ctx, bridge, changes)` tries values on the real controls, as a preview: each `StageChange{Ref, Key, Value}` runs the component's `set<Key>` action as an `Act` step (`Key` defaults to the main key), so `Allow` and change callbacks apply; what cannot be set is skipped. `Staged.Applied` lists the values set and those they replaced, and `Revert(ctx)` puts them back newest first, once, returning what it could not.

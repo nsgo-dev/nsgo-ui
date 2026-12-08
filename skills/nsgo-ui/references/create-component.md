@@ -26,18 +26,18 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Arrows by on-screen position (cards, free layouts) | `RovingOptions{Move: behavior.SpatialMove(behavior.SpatialOptions{})}`, Home/End by order; `behavior.NearestInDirection(from, rects, dir)` for your own |
 | Keep the focus through a change that rebuilds the focused view | `behavior.KeepFocus(cx, func() *core.Ref { return newRef })` as the change is made; it does nothing once the user moved the focus |
 | Tell screen-reader users what changed | `behavior.Announce(cx, text, behavior.Polite)` (after the event, the last of a burst) or `behavior.Assertive` (at once) |
-| Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`) |
-| Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` |
-| Type-to-jump, focus after delete, selection, shortcuts, input history | `Typeahead`, `FocusRecovery`, `Selection[K]`, `Shortcuts`, `InputHistory` |
+| Trigger and panel | `behavior.NewDisclosure` (`BindTrigger`, `BindPanel`, `Panel(render)` mounts it while open or hides it with `KeepMounted`) |
+| Popup, Escape and outside press, focus trap | `behavior.NewPopup`, `behavior.NewDismiss`, `LayerStack` (see "Keys, popups and layers" below) |
+| Type-to-jump, focus after delete, selection, shortcuts, input history | `NewTypeahead`, `NewFocusRecovery`, `NewSelection[K]`, `NewShortcut` / `ShortcutsOf`, `NewInputHistory` (see "Keys, popups and layers" below) |
 | Select items: one, toggled, ranges, all | `behavior.NewSelectionWith(cx, SelectionOptions[K]{Multiple, Selectable})`: `Set` for a press, `Toggle` for Mod+press, `SelectRange` for Shift, `AddRange` for Mod+Shift (adds to what was selected as the anchor was set), `ToggleAll` for Mod+A, `Anchor` / `SetAnchor` / `ClearAnchor`, `AllSelected` |
 | Select what a rectangle drawn on a surface touches | `behavior.NewLasso[K]`: `Surface(view)`, `Bind` each item, `Keys`, `LassoRect`; `Hit(key)` and the `lassoed` data state while drawn, one `OnChange(LassoChange{Keys, Added, Reason: ReasonLasso})` as it is let go (below) |
 | Select rectangles of cells; copy and paste them | `behavior.NewCellRange` over its own `GridFocus` (`Bind` each cell, `Keys`): `Area()`, `Bounds()`, `Selected(p)`, `Edges(p)` and the `range-top` / `range-bottom` / `range-start` / `range-end` data states, `Select`, `SelectRows`, `SelectColumns`, `SelectAll`, `Clear`, `Text(read)`; `behavior.CellsToText` / `TextToCells` (below) |
 | Numeric value: clamp, step, keys, fraction, format and parse | `behavior.NumberRange` (`Snap`, `StepBy`, `Key`, `Fraction`, `FromFraction`), `behavior.NumberFormat`; for small steps, snap points, scrubbing, log scales and a language's digits, `value/number` (see below) |
 | Stepper button that repeats while held | `behavior.NewRepeat` (`Bind` the button): a mouse steps as it goes down, a finger as it lifts or once held, a scroll never; Space and Enter repeat while held; a held mouse off the button pauses |
 | Hold to confirm, long press | `behavior.NewHold` (`Bind`): `Delay` (500 ms), `Repeat`, `Tolerance` (10 points), `OnPress` / `OnHold(HoldEvent{Input, Count})` / `OnEnd(HoldEnd{Held, Canceled, Reason})`; Space or Enter on the focused view, Escape, a scroll or the focus leaving cancel; `holding` / `held` data states |
-| Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent` — the popup stays open while the pointer or the focus is inside it — `Keys`), `behavior.NewHoverGroup` |
+| Tooltip or hover card timing, one open at a time | `behavior.NewHoverIntent` (`BindTrigger`, `BindContent` — the popup stays open while the pointer or the focus is inside it — `Keys`), `behavior.NewHoverGroup` (provided to the subtree, `HoverGroupOf(cx)`; while one member is open or just closed the next opens at once) |
 | Submenu kept open while the pointer travels to it | `behavior.NewSafeArea` (`Start(exit, submenuBounds)`, `Contains(p)`, `Stop`, `OnExpire` after `Timeout`, 300 ms), `behavior.InSafeArea` |
-| Filter items by a query, pagination pages | `behavior.NewFilter` / `FilterItems`, `behavior.PageRange`; rank and highlight matches with `value/text` (see below) |
+| Filter items by a query, pagination pages | `behavior.NewFilter` (`Matches`, `Has`, `Empty`) / `FilterItems`, `MatchText`, `MatchRanges` and `FoldText` (`value/text`'s `Match`, `MatchRanges` and `Fold`); `behavior.PageRange(page, count, siblings, boundaries)` and `PageCount(total, size)`; rank and highlight matches with `value/text` (see below) |
 | Color math for a picker or swatch, cropping an image | `value/color`, `value/image` (see "Colors and cropped images") |
 | Calendar grids, date math, dates and times in a locale's way | `value/date` (see "Dates and times") |
 | Options with groups, filtering and a highlight; real or virtual focus | `behavior.NewListbox[K]` (`Item`, `Host` / `HostInput`, `Keys`), `behavior.ListRows` (see "Lists, virtualized rows and tree data" below) |
@@ -48,6 +48,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Move items between lists (a board's columns) | `behavior.NewTransfer[K, L]`: `BindList` each list, `Bind` each item, render `tr.Items(list)`; `Accepts(item, list)`; Left/Right change the list; `tr.Target()` and the list's `drop-target` state during a pointer drag |
 | Mark a drop target and leave items in place until the drop (before / after / inside) | `behavior.NewDragDrop[K]` (`Bind` each item last, add `dd.Keys()`, commit in `OnDrop`), as `tree` does |
 | Follow a pointer drag yourself; a copy under the pointer; scroll near the edges | `behavior.NewDrag` (`Bind(v, tag)`, `Keys`; 3-point threshold, `OnMove` once a frame, Escape cancels), `behavior.DragPreview{Drag, Content}` (hidden from screen readers), `behavior.NewAutoScroll` (`Follow(at)`, `Stop`) |
+| What screen readers hear for each drag step | the defaults `DefaultDragMessage`, `ReorderMessage`, `TreeReorderMessage`, `TransferMessage`, `MoveMessage`, `ResizeMessage`, `SpansMessage` and `UndoMessage`; pass a `Message` of your own that falls back on them |
 | Show a value the app has not stored yet | `behavior.NewSettleDraft(cx, SettleDraftOptions{Value, Equal, Timeout})`: `Set(draft)`, `Get()` shows it until `Value` catches up |
 | Drag a handle, swipe to dismiss | `behavior.NewMove` (`Bind`, `Keys`; `Scale` for a zoom, `AltArrows` to leave the plain arrows to the focus), `behavior.NewSwipe` (`Bind`; `SwipeEvent.Projected` is where a release would coast) |
 | Move notes or nodes on a board or canvas | `behavior.NewMoveItems[K]`: render each at `m.Position(key)`, `Bind` it, add `m.Keys()`; `Value`/`Default` positions + `OnChange(MoveChange{Positions, Keys, Delta, Reason})`, `Group` (the selection moves together), `Step` grid, `Scale` (zoom), `Bounds`, `Disabled`; Alt+arrows nudge, Escape puts a drag back, `MoveTo` / `MoveBy` for agents, `MoveMessage` announces |
@@ -62,6 +63,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | A canvas that pans and zooms | `behavior.NewViewport`: `Bind` the frame, `vp.Place(rect)` each node, `BindNode` to reveal it on focus; wheel pans, Control or Command with it and a pinch zoom, a drag on empty space pans and coasts, `+` `−` `0` and the arrows on the focused frame; `Fit`, `Reveal`, `ZoomBy`, `ZoomTo`, `ZoomAt`, `PanBy`, `Set`, `ToCanvas`, `ToScreen`, `Visible`, `Rect`; `MinZoom` / `MaxZoom` (0.1 and 4), `Message` (`ZoomMessage`); reasons `ReasonWheel`, `ReasonDrag`, `ReasonPinch`, `ReasonZoomKey`, `ReasonKeyboard`, `ReasonFocus` |
 | Connect ports by pointer or keyboard | `behavior.NewConnect[K]`: `BindPort`, `Keys()`, `Draft()` for the line, `Role(port)`; `Connect(from, to, reason)`, `CanConnect`, `Radius` (28 screen points), `Point` (to canvas units), `Label`, `Message` (`DefaultConnectMessage`); `Start` / `Target` / `Commit` / `Cancel` from a key or an agent |
 | Undo and redo inside one component | `behavior.NewUndoStack[T]`: `Record(state, label)` after each committed change, `RecordGroup` merges within `MergeWithin`; `Undo`, `Redo`, `OnRestore(state, ReasonUndo or ReasonRedo)`, `CanUndo`, `UndoLabel`, `Keys()` for Mod+Z and Mod+Shift+Z (Control+Y off Apple platforms) |
+| Whether a view's style or classes animate it | `behavior.Animates(cx, view)`: a `Transition` with a duration, or a transition, duration or animate class |
 | Panel that grows open and shrinks closed | `behavior.NewPanel` (`Bind` the panel view with a layout transition; `Height`/`Width` are 0 closed, measured while growing, auto open; `Settled(open)`, `Exited()`, `OnOpenChangeComplete`; `Trigger` gets the focus back); pair it with `DisclosureOptions.Shown: panel.Mounted` |
 | View that enters and exits with transitions | `behavior.NewPresence` (mount while `Mounted()`, `Bind` the view; `data-starting-style` / `data-ending-style` classes, `OnComplete`, `Done()` for spring-driven motion); no phases under reduced motion |
 | An indicator sliding under the selected item (tabs, a segmented thumb) | `primitive.NewIndicator(cx, IndicatorOptions{Container, Selected})`: `BindItem` each item (layout and hover), `BindContainer` the list, `Bind(view, followHover)` the indicator; `Rect`, `HoverRect`, `Shown`, `Direction` (`ActivationLeft` ... `ActivationDown`, `Data()` for `data-activation-direction`; `Vars(prefix)` for its rectangle as styling variables); `Provide(cx)` and `primitive.IndicatorOf(cx)` for the views inside |
@@ -471,6 +473,45 @@ func Flow(cx *core.Scope, nodes []node) core.Node {
 
 The arrows pick a port by where it shows, Enter or Space connects, Escape or Tab drops the connection, and each step is announced; give `Label` readable port names, and describe a node's connections in its label, as lines say nothing to a screen reader. Register a component for agents as for direct manipulation: expose the zoom and the edges, emit `OnCommit` and each connection, and act through `Fit`, `ZoomTo`, `Start` + `Target` + `Commit`, `Undo` and `Redo`.
 
+## Keys, popups and layers
+
+The shipped overlays, menus and lists are built on these blocks; use them for a popup or a list of your own.
+
+- **Popup and dismiss.** `behavior.NewPopup(cx, PopupOptions{Open, DefaultOpen, OnOpenChange, OnOpen, OnClose, OnCancel})` owns the open state: `Set(open, reason)`, `Toggle`, `Cancel(reason, keepOpen)`, `Lifecycle(cx, mounted)` for `OnOpen` after the commit and `OnClose` once unmounted. `behavior.NewDismiss(cx, DismissOptions{Popup, Trigger, Panel, InitialFocus, ReturnFocus, Modal, Shield, Dismissible, Allow, NoCloseOnEscape, NoCloseOnOutsidePress, OnDismiss, OnDismissAttempt})` adds the layer: `BindTrigger`, `BindPanel(cx, v)` (focus kept inside a modal layer), `BindOverlay(o)` on a `core.Overlay` so its presses outside and Escape reach the stack, and `BindBackdrop`. Escape and outside presses dismiss the top layer only, and the focus goes back to the trigger.
+- **Layers.** Each `Dismiss` is a `Layer` in the scope tree's `LayerStack` (`behavior.LayersOf(cx)`: `Len`, `Top`, `Active`, `HasBlocking`; `NewLayerStack` for a separate tree). A layer opened inside another nests under it, so a press in the child does not close the parent; `NewLayer(cx, LayerOptions{Active, Modal, Blocking, Shield, Parent})` registers one by hand and `NewPersistentLayer(cx, refs...)` marks views (a toaster) that outside presses pass through.
+- **Shortcuts.** `behavior.NewShortcut(cx, ShortcutOptions{Key, OnTrigger, Scope, Layer, Enabled, AllowInInput, Repeat, OverModals, Description})` registers a chord until the scope ends; `Key` is normalized (`NormalizeShortcut`: `"Ctrl+Shift+P"`, `"mod+k"`), and `sc.Label(cx)` / `FormatShortcut(cx, key)` write it the platform's way ("⌘K", "Ctrl+K"). Shortcuts skip text fields unless `AllowInInput`, pause under a modal layer unless `OverModals`, and with `Scope` run only while `ShortcutsOf(cx).SetScope(name, true)`; `List(cx)` feeds a help screen; `NewShortcuts(cx)` gives a subtree a registry of its own.
+- **Typeahead.** `behavior.NewTypeahead(cx, TypeaheadOptions{Timeout})`: in a list's `OnKeyDown`, `ch, ok := behavior.IsTypeaheadKey(ev)`, then `ta.Match(ch, count, label, disabled, current)` gives the item whose label starts with what was typed within the timeout (1 s); the same letter again cycles.
+- **Focus after a delete.** `behavior.NewFocusRecovery(cx, RecoveryOptions{Fallback})`: `Bind(cx, item)` each item, and when the focused one leaves or is disabled the focus moves to the next, the previous, then `Fallback`.
+- **Selection.** `behavior.NewSelection[K](cx, multiple)` is `NewSelectionWith` without `Selectable` (see the Building blocks table).
+- **Input history.** `behavior.NewInputHistory(behavior.HistoryOptions{Initial, Max})`: `Push(line)` on submit, `Prev(draft)` and `Next()` on Up and Down, keeping the unsent draft.
+- **Placement.** `behavior.SideOf(placement)` turns a `core.Placement` into a `Side`; `AnchorRef(ref)` anchors a popup at a view.
+
+```go
+// QuickNote opens a note under its trigger: Escape or a press outside
+// closes it and gives the focus back to the trigger.
+func QuickNote(cx *core.Scope) core.Node {
+	trigger, panel, done := new(core.Ref), new(core.Ref), new(core.Ref)
+	pop := behavior.NewPopup(cx, behavior.PopupOptions{})
+	dismiss := behavior.NewDismiss(cx, behavior.DismissOptions{
+		Popup: pop, Trigger: trigger, Panel: panel,
+		InitialFocus: func() *core.Ref { return done },
+	})
+	return core.View{Children: []core.Node{
+		dismiss.BindTrigger(core.View{Ref: trigger, Role: core.RoleButton, Label: "Quick note",
+			Expanded: pop.Open, ShowsExpanded: true, Children: text("Note"),
+			OnPress: func(core.PressEvent) { pop.Toggle(behavior.ReasonTriggerPress) }}),
+		core.Show{When: pop.Open, Then: func(cx *core.Scope) core.Node {
+			return dismiss.BindOverlay(core.Overlay{Ref: new(core.Ref), Placement: core.PlaceBottom, Children: []core.Node{
+				dismiss.BindPanel(cx, core.View{Ref: panel, Role: core.RoleDialog, Label: "Quick note", Children: []core.Node{
+					core.View{Ref: done, Role: core.RoleButton, Label: "Done", Children: text("Done"),
+						OnPress: func(core.PressEvent) { pop.Set(false, behavior.ReasonClosePress) }},
+				}}),
+			}})
+		}},
+	}}
+}
+```
+
 ## A container agents can reveal
 
 The panel's own scope calls `comp.Region`, so while it is hidden, agents treat the controls inside as not visible. `OnReveal` opens the panel when an agent acts on one of them:
@@ -640,9 +681,9 @@ func (u Upload) Render(cx *core.Scope) core.Node {
 - `number.Range{Min, Max, Step, LargeStep, SmallStep, Snap}` is a control's value shape. Step 0 is no grid; LargeStep defaults to 10 steps and SmallStep to 1; `Snap{Points, Threshold}` pulls values near a mark onto it.
 - `number.StepFromKey(ev, KeyOptions{Arrows, RTL, Composing})` maps a key to a `Move`: arrows, Shift for the large step, Alt for the small one, PageUp/PageDown, Home/End as a `Bound`. It takes no key with Control or the platform key held, or while an input method composes. `number.StepBy(v, move, shape, StepOptions{})` applies it: an off-grid value lands on the grid ahead, and a step stops at the first snap point on its way. Use `StepValue` for whole steps.
 - `number.ScrubTo(v, shape, ScrubOptions{NoSnap, Ease})` places a dragged or typed value on the grid or onto a snap point. With `Ease: number.EaseLinear` (or a curve of your own) the value moves toward the point instead of jumping. Show `Value` while dragging, and commit `Committed()` on release.
-- `number.FractionOf` / `ValueAt` map a value to a track position and back, with `number.Scale{}` (linear), `number.Log` or a `Scale{To, From}` of your own. `Clamp`, `RoundTo`, `Wrap` (hues, angles) and `DecimalsOf` round out the math.
+- `number.FractionOf` / `ValueAt` map a value to a track position and back, with `number.Scale{}` (linear), `number.Log` or a `Scale{To, From}` of your own. `Clamp`, `RoundTo`, `Wrap` (hues, angles) and `DecimalsOf` round out the math; `shape.MaxOnGrid()` is the highest value a step reaches (9 for 1 to 10 by 2).
 - `number.FormatNumber(v, i18n.Language(cx), FormatOptions{Decimals, Percent, NoGrouping, Func})` writes a value the way the app's language does. `FormatRange` writes a range, and `FormatParts` splits a value into typed parts you can style. `ParseNumber` reads typed text back and `IsPartialNumber` accepts text still being typed, such as a lone "-". Language "" means ASCII digits with no grouping.
-- `text.Match(query, label, mode)` filters in `text.Contains`, `StartsWith` or `Fuzzy` mode. Rank fuzzy matches by `text.FuzzyScore`. `text.MatchRanges` returns byte ranges of the original label, accents included, and `text.MatchSegments` splits the label at them for highlighting.
+- `text.Match(query, label, mode)` filters in `text.Contains`, `StartsWith` or `Fuzzy` mode. Rank fuzzy matches by `text.FuzzyScore`. `text.MatchRanges` returns byte ranges of the original label, accents included, and `text.MatchSegments` splits the label at them for highlighting. `text.Fold` is the lowercased, accent-free form matching compares ("Crème" is "creme").
 
 ```go
 // Volume is a slider the keys step, snapping to its middle mark and saying
@@ -694,12 +735,12 @@ func Highlight(query, label string) core.Node {
 
 `value/color` and `value/image` are plain functions, with no scope and only the standard library, for color pickers, swatches and image croppers. Import `value/image` under another name, such as `crop`, since it shares the standard library's `image`.
 
-- `color.ParseColor(text)` reads CSS colors: hex, names, `transparent`, `rgb()` / `hsl()` (also the legacy comma syntax), `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `color()` in `srgb`, `srgb-linear`, `display-p3` and `xyz`. A `Color` is a `Space` and three channels in that space's units (`color.Channels(space)` gives names and picker ranges; sRGB runs 0 to 1, hues are degrees); a NaN channel is `none`. Build one with `color.New(space, c0, c1, c2)`, which is opaque.
+- `color.ParseColor(text)` reads CSS colors: hex, names, `transparent`, `rgb()` / `hsl()` (also the legacy comma syntax), `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` and `color()` in `srgb`, `srgb-linear`, `display-p3` and `xyz`. A `Color` is a `Space` and three channels in that space's units (`color.Channels(space)` gives names and picker ranges; sRGB runs 0 to 1, hues are degrees); a NaN channel is `none` (`color.IsNone(v)`). Build one with `color.New(space, c0, c1, c2)`, which is opaque, and `c.WithAlpha(a)` for another alpha.
 - `color.ConvertColor(c, space)` converts between `SRGB`, `SRGBLinear`, `DisplayP3`, `HSL`, `HWB`, `HSV`, `Lab`, `LCH`, `OKLab`, `OKLCH`, `XYZD65` and `XYZD50`. A gray converted to a space with a hue gets a missing hue: keep the hue a picker showed yourself.
 - `color.FormatColor(c, FormatOptions{Precision, Hex, Legacy})` writes CSS text in the color's space that `ParseColor` reads back; `Precision` is significant digits (default 5), and HSV is written as `color(--hsv h s v)`.
 - `color.IsInGamut(c, color.SRGB)` checks a display gamut, and `color.ToGamut(c, space)` maps a color into it by lowering its Oklch chroma, keeping lightness and hue. `Color` is an `image/color.Color` (mapped into sRGB), and `color.FromImageColor` reads one.
 - `color.MixColor(a, b, amount, MixOptions{Space, Hue})` mixes with premultiplied alpha in Oklab by default; `Hue` is `Shorter`, `Longer`, `Increasing` or `Decreasing`, and a missing channel takes the other color's. `color.ContrastRatio` is the WCAG 2 ratio (1 to 21) and `color.ColorDistance` the Oklab distance (about 0.02 is just noticeable).
-- A `crop.Region{X, Y, Width, Height, Rotation, FlipX, FlipY}` is a rectangle in pixels of the image as the cropper shows it: the source turned clockwise by `Rotation` (0, 90, 180 or 270), then mirrored. `crop.Fit(size, aspect, orient)` gives the largest centered region, and `Clamp`, `WithAspect`, `Rotate(quarterTurns, size)` and `Flip(horizontal, size)` keep the rectangle on the same pixels as the person moves, turns or mirrors the image. `ToSource` / `FromSource` map points and `SourceRect` the rectangle to source pixels; `crop.OrientedSize` is the shown image's size.
+- A `crop.Region{X, Y, Width, Height, Rotation, FlipX, FlipY}` is a rectangle in pixels of the image as the cropper shows it: the source turned clockwise by `Rotation` (0, 90, 180 or 270), then mirrored. `crop.Fit(size, aspect, orient)` gives the largest centered region, and `Clamp`, `WithAspect`, `Rotate(quarterTurns, size)` and `Flip(horizontal, size)` keep the rectangle on the same pixels as the person moves, turns or mirrors the image. `ToSource` / `FromSource` map points and `SourceRect` the rectangle to source pixels; `crop.OrientedSize` is the shown image's size, and `opts.OutputSize(region)` the size a crop comes out at.
 - `crop.CropImage(source, region, CropOptions{Width, Height, Shape, Format, Quality, Background})` returns PNG or JPEG bytes (`WriteCrop` writes to an `io.Writer`, `Crop` returns the `*image.RGBA`). One of `Width` / `Height` follows the region's aspect; `crop.Circle` makes the corners transparent. JPEG has no transparency, so those corners, and any transparent source pixels, take `Background` (white by default): write round crops as PNG.
 
 ```go
@@ -733,13 +774,13 @@ func Avatar(photo image.Image) ([]byte, error) {
 
 `value/date` is plain functions, with no scope, for calendars and date and time inputs. A locale is a BCP 47 tag, usually `i18n.Language(cx)`; `""` writes and reads `YYYY-MM-DD` and `HH:mm`, with weeks starting on Monday.
 
-- `date.ISODate{Year, Month, Day}` is a date with no time or zone, written `YYYY-MM-DD` (`String`, `ParseISO`, `IsValidISO`, `MustParseISO`, `New`, `FromTime`, `Time(loc)`, `Compare` / `Before` / `After`); the zero value is no date. `date.Today(timeZone)` reads the clock (`""` local, an IANA name otherwise).
+- `date.ISODate{Year, Month, Day}` is a date with no time or zone, written `YYYY-MM-DD` (`String`, `ParseISO`, `IsValidISO`, `MustParseISO`, `New`, `FromTime`, `Time(loc)`, `Compare` / `Before` / `After`, `IsSameDay`); the zero value is no date (`IsZero`), and `IsValid` checks a date `YYYY-MM-DD` can write. `date.Today(timeZone)` reads the clock (`""` local, an IANA name otherwise).
 - `AddDays`, `AddMonths` (the day clamped to the month's last: January 31 + 1 month is February's last day), `AddYears` (February 29 becomes 28), `DaysBetween`, `Weekday`, `StartOfWeek` / `EndOfWeek(d, weekStartsOn)`, `StartOfMonth` / `EndOfMonth`, `DaysInMonth`, `ClampDate(d, lo, hi)` (a zero bound is open), `IsSameMonth`.
 - `date.MonthGrid(d, weekStartsOn, fixedWeeks)` returns the weeks a calendar shows, the days of the months around it filling the first and last weeks; pass `true` for a steady 6 weeks. `date.FirstDayOfWeek(locale)` is CLDR's first day for the locale's region (`-u-fw-` overrides it); prefer `time.Weekday(i18n.Regional(cx).FirstDayOfWeek % 7)`, the user's own setting, in an app. `MonthNames` / `WeekdayNames(locale, Wide | Abbreviated | ShortWidth | Narrow)` are the stand-alone names, weekdays indexed by `time.Weekday`.
 - `date.FormatDate(d, locale, FormatOptions{Style, Skeleton})` writes `Short`, `Medium` (default), `Long` or `Full`, or the fields of a CLDR skeleton (`"MMMMy"` for a calendar's title, `"yMMMd"`). `FormatDateToParts` splits it into `PartYear` / `PartMonth` / `PartDay` / `PartWeekday` / `PartLiteral`; `FormatDateRange` writes shared fields once where the month is a word ("Nov 25 – 28, 2026").
 - `date.ParseDate(text, locale, reference)` reads `YYYY-MM-DD`, the locale's numeric order with any separators, digits alone in its order ("11252026", "112526"), or month names (the locale's or English); a missing year is the reference's, a two-digit year falls from 80 years before it to 19 after (`TwoDigitYearPast`), and impossible dates such as "2/30" fail. `date.DatePattern(locale)` gives a date input's `Fields` order, `Separator`, `Parts` / `Placeholder` ("MM/DD/YYYY") and `Example`.
 - `date.LocalizeDigits(s, locale)` writes ASCII digits in the locale's own ("٢٠٢٦" in `ar-EG`).
-- `date.TimeOfDay{Hour, Minute, Second}` is `HH:mm[:ss]` (`ParseTimeOfDay`, `String`, `ISO(seconds)`, `On(d, loc)`). `HourCycleOf(locale)` is `H11`, `H12`, `H23` or `H24`; `DisplayHour` / `HourFrom` convert between 0–23 and what a 12- or 24-hour field shows. `FormatTime(t, locale, TimeOptions{Seconds, HourCycle})` and `ParseTime(text, locale)` ("1:04 pm", "下午1:04", "13.04").
+- `date.TimeOfDay{Hour, Minute, Second}` is `HH:mm[:ss]` (`ParseTimeOfDay`, `TimeOf(t)`, `String`, `ISO(seconds)`, `On(d, loc)`). `HourCycleOf(locale)` is `H11`, `H12`, `H23` or `H24`; `DisplayHour` / `HourFrom` convert between 0–23 and what a 12- or 24-hour field shows. `FormatTime(t, locale, TimeOptions{Seconds, HourCycle})` and `ParseTime(text, locale)` ("1:04 pm", "下午1:04", "13.04").
 
 ```go
 // MonthHeadings returns a calendar's title and weekday columns for the
