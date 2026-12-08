@@ -12,9 +12,10 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 - The Go source matching the module version is the truth; read a package's doc before using it rather than guessing fields:
   ```sh
   go doc -all github.com/oneo-me/nsgo-ui/tabs        # any package: tabs, primitive, agent, contract, ...
-  go list -m -f '{{.Dir}}' github.com/oneo-me/nsgo-ui # examples/playground uses every component
+  go list -m -f '{{.Dir}}' github.com/oneo-me/nsgo-ui # examples/playground uses every package
   ```
 - For NSGo itself (`core.View`, `core.Style`, signals, `nsgotest`, `nsgo dev`), use the NSGo skill or `skills/nsgo` in the nsgo module.
+- `examples/playground` (in that directory) is a working example of every component, `behavior` primitive and `value` package, grouped as forms, navigation, overlays, collections, dates, display and layout, specialist controls and behaviors; its `console.go` drives them through `agent.Bridge` (approval, history, staged changes, slow actions). Each section has a headless test beside it.
 - Read only the reference your task needs.
 
 ## Pick your path
