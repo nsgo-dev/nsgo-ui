@@ -2,5 +2,9 @@ name: UI SDK Playground
 id: dev.oneo.nsgoui.playground
 version: 0.1.0
 
+icon:
+  apple: ../../assets/AppIcon.icon
+  png: ../../assets/icon.png
+
 dev:
   target: native
