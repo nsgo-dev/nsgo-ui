@@ -45,7 +45,7 @@ func behaviorsSection(t theme) core.Node {
 				labelled(t, "Pages — behavior.PageRange, PageCount", core.Func(pagesDemo)),
 			),
 			hstack(24,
-				labelled(t, "Queue — behavior.DragDrop, SettleDraft", core.Func(queueDemo)),
+				labelled(t, "Queue — behavior.DragDrop, AutoScroll, SettleDraft", core.Func(queueDemo)),
 				labelled(t, "Splitter — behavior.Move", core.Func(splitterDemo)),
 			),
 		},
@@ -347,7 +347,10 @@ func queueDemo(cx *core.Scope) core.Node {
 	draft := behavior.NewSettleDraft(cx, behavior.SettleDraftOptions[[]string]{
 		Value: stored.Get, Equal: slices.Equal[[]string], Timeout: 2 * time.Second,
 	})
+	scroll := new(core.Ref)
 	dd := behavior.NewDragDrop(cx, behavior.DragDropOptions[string]{
+		// A drag held near the list's top or bottom scrolls it (AutoScroll).
+		Scroll: scroll,
 		OnDrop: func(d behavior.Drop[string]) {
 			order := slices.DeleteFunc(slices.Clone(draft.Get()), func(k string) bool { return k == d.From })
 			at := slices.Index(order, d.To.Key)
@@ -360,7 +363,7 @@ func queueDemo(cx *core.Scope) core.Node {
 		},
 	})
 	return core.View{Style: core.Style{Gap: 6, Width: core.Pt(200)}, Children: []core.Node{
-		core.View{Label: "Queue", Role: core.RoleGroup, Style: t.list(), Children: []core.Node{
+		core.Scroll{Ref: scroll, Style: core.Style{MaxHeight: core.Pt(120)}, Children: []core.Node{core.View{Label: "Queue", Role: core.RoleGroup, Style: t.list(), Children: []core.Node{
 			core.Each(draft.Get, func(k string) string { return k }, func(cx *core.Scope, k func() string, _ func() int) core.Node {
 				job := k()
 				return dd.Bind(cx, core.View{
@@ -376,7 +379,7 @@ func queueDemo(cx *core.Scope) core.Node {
 				}, behavior.DragItem[string]{Key: job})
 			}),
 			dd.Keys(),
-		}},
+		}}}},
 		core.Text{TestID: "queue-state", Style: t.caption(), ContentFunc: func() string {
 			if draft.Settling() {
 				return "Saving…"

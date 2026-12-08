@@ -12,8 +12,8 @@ import (
 )
 
 // motionSection shows the motion and gesture behaviors: a panel growing
-// open, a view entering and exiting, a fling with a rubber band and a
-// radial pick.
+// open, a view entering and exiting, a fling with a rubber band, a
+// radial pick and a toss measured by hand.
 func motionSection(t theme) core.Node {
 	return agent.Section{
 		Label: "Motion and Gestures",
@@ -24,6 +24,7 @@ func motionSection(t theme) core.Node {
 			labelled(t, "Badge — behavior.Presence", core.Func(badge)),
 			labelled(t, "Fling — behavior.Swipe, RubberBand, ProjectDistance", core.Func(fling)),
 			labelled(t, "Dial — behavior.SectorOf", core.Func(dial)),
+			labelled(t, "Toss — behavior.VelocityTracker, ProjectDistance, SolveSpring", core.Func(toss)),
 		},
 	}
 }
@@ -160,5 +161,37 @@ func dial(cx *core.Scope) core.Node {
 			}
 			return "Nothing picked"
 		}, Style: ui.TypeBody},
+	}}
+}
+
+// toss is a puck whose pan the app measures itself: a VelocityTracker
+// follows the drag, and on release ProjectDistance says how far the speed
+// would carry it and SolveSpring how a spring would bring it back.
+func toss(cx *core.Scope) core.Node {
+	t := newTheme(cx)
+	tracker := behavior.NewVelocityTracker(behavior.VelocityTrackerOptions{})
+	var began time.Time
+	result := core.NewSignal(cx, "Toss the puck")
+	return core.View{Style: core.Style{Direction: core.Row, Gap: 12, AlignItems: core.AlignCenter}, Children: []core.Node{
+		core.View{
+			TestID: "puck", Label: "Puck",
+			Style: t.control().Merge(core.Style{Width: core.Pt(44), Height: core.Pt(44), CornerRadius: 22}),
+			OnPan: func(ev core.PanEvent) {
+				if ev.Phase == core.GestureBegan {
+					began = cx.Now()
+					tracker.Reset()
+				}
+				now := cx.Now().Sub(began)
+				tracker.Add(now, ev.Translation)
+				if ev.Phase != core.GestureEnded {
+					return
+				}
+				v := tracker.Velocity(now).X
+				coast := behavior.ProjectDistance(v, behavior.DecelerationNormal)
+				back, _ := behavior.SolveSpring(300*time.Millisecond, 1, float64(ev.Translation.X+coast), 0).At(150 * time.Millisecond)
+				result.Set(fmt.Sprintf("Released at %.0f pt/s, would coast %.0f pt; a spring brings it back to %.0f pt in 150 ms", float64(v), float64(coast), back))
+			},
+		},
+		core.Text{TestID: "toss-result", ContentFunc: result.Get, Style: t.caption()},
 	}}
 }
