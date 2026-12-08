@@ -74,9 +74,11 @@ type ViewportOptions struct {
 
 // Viewport pans and zooms a canvas inside a frame: the wheel pans, and
 // zooms with Control or Command held; a pinch zooms around the fingers
-// and pans with them; a drag on the frame's empty space pans; on the
-// focused frame +, − and 0 zoom in, out and to 100%, announced, and the
-// arrows pan. A pan or a pinch coasts on after the fingers lift.
+// and pans with them (on touch screens and precision touchpads; mouse-only
+// desktops zoom with Control/Command + wheel or +, − and 0); a drag on the
+// frame's empty space pans; on the focused frame +, − and 0 zoom in, out
+// and to 100%, announced, and the arrows pan. A pan or a pinch coasts on
+// after the fingers lift.
 // Fit, Reveal, ZoomBy, ZoomTo and PanBy move it from code, and ToCanvas
 // and ToScreen convert between frame points and canvas units. A node
 // bound with BindNode comes into view as it takes the focus.
