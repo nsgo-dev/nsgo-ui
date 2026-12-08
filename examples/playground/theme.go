@@ -372,6 +372,25 @@ func (t theme) row() core.Style {
 	}
 }
 
+// navItem is a catalog group entry in the left sidebar.
+func (t theme) navItem() core.Style {
+	tk := t.tokens()
+	return core.Style{
+		Direction:    core.Row,
+		AlignItems:   core.AlignCenter,
+		MinHeight:    core.Pt(sizeItem),
+		Padding:      core.Symmetric(6, 10),
+		CornerRadius: radiusRow,
+		Color:        tk.muted,
+		FontSize:     textSM,
+		FontWeight:   core.FontWeightMedium,
+		LineHeight:   textLeading,
+		Hover:        &core.Style{Background: tk.tint, Color: tk.ink},
+		Selected:     &core.Style{Background: tk.ink, Color: tk.paper},
+		FocusVisible: t.focusRing(),
+	}
+}
+
 // list frames a listbox, a menu or a popup list.
 func (t theme) list() core.Style {
 	tk := t.tokens()
@@ -441,7 +460,7 @@ func labelled(t theme, caption string, control core.Node) core.Node {
 	return core.View{
 		Style: core.Style{Gap: space1},
 		Children: []core.Node{
-			core.Text{Content: caption, Style: t.caption()},
+			core.Text{Content: caption, StyleFunc: t.caption},
 			control,
 		},
 	}
