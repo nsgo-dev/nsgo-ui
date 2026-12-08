@@ -1,4 +1,10 @@
-<h1 align="center">nsgo-ui</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/banner/zh-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset=".github/banner/zh-light.webp">
+    <img alt="nsgo-ui — 面向 NSGo 的无头 UI 组件、交互原语与语义 Agent 桥接" src=".github/banner/zh-light.webp" width="100%">
+  </picture>
+</p>
 
 <p align="center">
   <a href="README.md">English</a> |
