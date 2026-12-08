@@ -40,10 +40,10 @@ func menus(cx *core.Scope) core.Node {
 			Style: t.panel().Merge(core.Style{Width: core.Pt(220), Padding: core.All(4), Gap: 0}), Children: children}
 	}
 	sheetPanel := func(id string, children ...core.Node) core.View {
-		return core.View{TestID: id, Style: t.panel().Merge(core.Style{Padding: core.All(12), Gap: 0, CornerRadius: 12}), Children: children}
+		return core.View{TestID: id, Style: t.panel().Merge(core.Style{Padding: core.All(space3), Gap: 0, CornerRadius: radiusPopup}), Children: children}
 	}
 	line := func() core.View {
-		return core.View{Style: core.Style{Height: core.Pt(1), Background: t.Border(), Margin: core.Symmetric(4, 0)}}
+		return core.View{Style: core.Style{Height: core.Pt(1), Background: t.LineFaint(), Margin: core.Symmetric(space1, 0)}}
 	}
 	row := func(id, label string, more ...core.Node) core.View {
 		return core.View{TestID: id, Label: label, Class: "data-destructive:text-red-600 data-pending:opacity-60",

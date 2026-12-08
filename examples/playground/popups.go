@@ -41,7 +41,7 @@ func (p *popups) dirty() bool { return p.draft.Get() != p.saved.Get() }
 func popupSection(t theme, s *state) core.Node {
 	p := s.popups
 	fade := "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"
-	arrow := core.View{TestID: "share-arrow", Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), Background: t.Surface()}, Class: "data-clamped:opacity-0"}
+	arrow := core.View{TestID: "share-arrow", Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), Background: t.Surface2()}, Class: "data-clamped:opacity-0"}
 	return agent.Section{
 		Label: "Popups",
 		Style: t.card(),
@@ -84,7 +84,7 @@ func popupSection(t theme, s *state) core.Node {
 					Children: []core.Node{
 						menu.Trigger{View: core.View{TestID: "quick", Style: t.control(), Children: text("Quick actions (sheet)")}},
 						menu.Content{Presentation: behavior.PresentSheet, View: core.View{TestID: "quick-sheet", Class: fade,
-							Style: t.list().Merge(core.Style{Padding: core.All(12), Background: t.Surface(), CornerRadius: 12}), Children: []core.Node{
+							Style: t.list().Merge(core.Style{Padding: core.All(space3), Background: t.Surface2(), CornerRadius: radiusPopup}), Children: []core.Node{
 								menu.Item{Value: "pin", View: core.View{TestID: "quick-pin", Label: "Pin to sidebar", Style: t.row(), Children: text("Pin to sidebar")}},
 								menu.Item{Value: "copy-id", View: core.View{TestID: "quick-copy-id", Label: "Copy project ID", Style: t.row(), Children: text("Copy project ID")}},
 							}}},

@@ -117,7 +117,7 @@ func controlsSection(t theme, s *state) core.Node {
 					}},
 				}),
 			),
-			separator.Root{View: core.View{TestID: "controls-separator", Style: core.Style{Height: core.Pt(1), Background: t.Border()}}},
+			separator.Root{View: core.View{TestID: "controls-separator", Style: core.Style{Height: core.Pt(1), Background: t.LineFaint()}}},
 			hstack(16,
 				core.View{Style: core.Style{Width: core.Pt(220), Gap: 6}, Children: []core.Node{
 					progress.Root{
@@ -127,7 +127,7 @@ func controlsSection(t theme, s *state) core.Node {
 						},
 						View: core.View{TestID: "deploy-progress", Style: core.Style{Gap: 4}, Children: []core.Node{
 							progress.Label{View: core.View{Children: []core.Node{core.Text{Content: "Deploy progress", Style: t.caption()}}}},
-							progress.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
+							progress.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.LineFaint()}, Children: []core.Node{
 								progress.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
 							}}},
 							progress.Value{Text: core.Text{TestID: "deploy-progress-text", Style: t.caption()}},
@@ -142,7 +142,7 @@ func controlsSection(t theme, s *state) core.Node {
 						},
 						View: core.View{TestID: "storage", Style: core.Style{Gap: 4}, Children: []core.Node{
 							meter.Label{View: core.View{Children: []core.Node{core.Text{Content: "Storage", Style: t.caption()}}}},
-							meter.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Border()}, Children: []core.Node{
+							meter.Track{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.LineFaint()}, Children: []core.Node{
 								meter.Indicator{View: core.View{Style: core.Style{Height: core.Pt(6), CornerRadius: 3, Background: t.Accent()}}},
 							}}},
 							meter.Value{Text: core.Text{Style: t.caption()}},
@@ -175,7 +175,16 @@ func controlsSection(t theme, s *state) core.Node {
 
 // inputsSection shows the number, password, one-time code and token inputs.
 func inputsSection(t theme, s *state) core.Node {
-	field := core.Style{Padding: core.Symmetric(6, 8), CornerRadius: 6, BorderWidth: 1, BorderColor: t.Border(), FocusVisible: t.focusRing()}
+	field := core.Style{
+		Padding:      core.Symmetric(6, 10),
+		MinHeight:    core.Pt(sizeMd),
+		CornerRadius: radiusControl,
+		BorderWidth:  1,
+		BorderColor:  t.LineStrong(),
+		Background:   t.Surface1(),
+		Color:        t.Ink(),
+		FocusVisible: t.focusRing(),
+	}
 	var slots []core.Node
 	for i := range 6 {
 		slots = append(slots, otpinput.Slot{Index: i, View: core.Input{

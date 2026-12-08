@@ -149,6 +149,7 @@ func catalogGroup(name string, sections ...core.Node) core.Node {
 // Root lays the workspace, its sections grouped as a catalog, beside the
 // Agent Console.
 func Root(cx *core.Scope) core.Node {
+	cx.SetTheme(uiSDKTheme())
 	t := newTheme(cx)
 	s := newState(cx)
 	console := newConsole(cx)
@@ -158,7 +159,7 @@ func Root(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(24), Gap: 16},
+				Style: core.Style{Padding: core.All(space6), Gap: space4},
 				Children: []core.Node{
 					core.Text{Content: "Project Workspace", Style: ui.TypeHeading},
 					catalogGroup("Forms",
@@ -238,8 +239,10 @@ func Root(cx *core.Scope) core.Node {
 				Width:      core.Pct(100),
 				Height:     core.Pct(100),
 				Direction:  core.Row,
-				Background: cx.Palette().Background,
-				Color:      t.Text(),
+				Background: t.Paper(),
+				Color:      t.Ink(),
+				FontSize:   textMD,
+				LineHeight: textLeading,
 			}
 		},
 		Children: []core.Node{workspace, console.view(t), toaster(t, s)},
