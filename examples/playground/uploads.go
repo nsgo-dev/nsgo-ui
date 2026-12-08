@@ -39,7 +39,7 @@ func uploadsBody(cx *core.Scope, uploads *fileinput.Controller) core.Node {
 		dashed := t.Border()
 		return core.View{
 			TestID: id,
-			Class:  "data-dragging:opacity-70",
+			Class:  "data-dragging:opacity-70 data-accept:border-green-600 data-reject:border-red-600 data-rejected:border-amber-500",
 			Style: core.Style{
 				Gap: 8, Padding: core.All(16), CornerRadius: 8, BorderWidth: 1, BorderColor: dashed,
 				AlignItems: core.AlignCenter, Background: t.Background(), FocusVisible: t.focusRing(),
