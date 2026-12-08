@@ -40,9 +40,11 @@ type console struct {
 	pending *core.Signal[*approval]
 
 	status, snapshot, result *core.Signal[string]
-	events                   *core.Signal[[]string]
-	command                  *core.Signal[string]
-	history                  *behavior.InputHistory
+	// timeline is changes' entries described, the current one marked.
+	timeline *core.Signal[string]
+	events   *core.Signal[[]string]
+	command  *core.Signal[string]
+	history  *behavior.InputHistory
 }
 
 func newConsole(cx *core.Scope) *console {
@@ -52,6 +54,7 @@ func newConsole(cx *core.Scope) *console {
 		status:   core.NewSignal(cx, "Ready"),
 		snapshot: core.NewSignal(cx, ""),
 		result:   core.NewSignal(cx, ""),
+		timeline: core.NewSignal(cx, ""),
 		events:   core.NewSignalFunc(cx, []string(nil), slices.Equal[[]string]),
 		command:  core.NewSignal(cx, ""),
 		history: behavior.NewInputHistory(behavior.HistoryOptions{Initial: []string{
@@ -67,7 +70,9 @@ func newConsole(cx *core.Scope) *console {
 	_ = c.bridge.RegisterMCP(cx)
 	c.bridge.Observe(c.observe)
 	c.changes = agent.NewHistory(c.bridge, agent.HistoryOptions{})
+	c.changes.Subscribe(c.refreshTimeline)
 	cx.Post(c.refreshSnapshot)
+	c.refreshTimeline()
 	return c
 }
 
@@ -192,6 +197,40 @@ func (c *console) undoAgent() {
 	c.cx.Post(c.refreshSnapshot)
 }
 
+// refreshTimeline lists the history's entries, newest first, marking the
+// last one applied and those put back.
+func (c *console) refreshTimeline() {
+	entries, pos := c.changes.Entries(), c.changes.Position()
+	var lines []string
+	for i := len(entries) - 1; i >= max(len(entries)-12, 0); i-- {
+		mark := "  "
+		switch {
+		case entries[i].Reverted:
+			mark = "× "
+		case i == pos-1:
+			mark = "→ "
+		case i >= pos:
+			mark = "· "
+		}
+		lines = append(lines, mark+c.changes.DescribeEntry(entries[i]))
+	}
+	if len(lines) == 0 {
+		c.timeline.Set("(no changes yet)")
+		return
+	}
+	c.timeline.Set(fmt.Sprintf("Position %d of %d\n%s", pos, len(entries), strings.Join(lines, "\n")))
+}
+
+// seek moves the controls by steps entries through the history: back
+// puts each entry's previous value back, forward its value again.
+func (c *console) seek(label string, steps int) {
+	from := c.changes.Position()
+	failed := c.changes.Seek(from + steps)
+	c.status.Set(fmt.Sprintf("%s: position %d → %d of %d, %d not restored", label, from, c.changes.Position(), len(c.changes.Entries()), len(failed)))
+	c.refreshTimeline()
+	c.cx.Post(c.refreshSnapshot)
+}
+
 // stage tries a plan on the real controls, to keep or revert.
 func (c *console) stage() {
 	if c.staged != nil {
@@ -311,6 +350,8 @@ func (c *console) scenarios() []scenario {
 			c.act("Try hidden", []agent.Step{{Ref: "Copy recovery code", Action: "press"}})
 		}},
 		{"scenario-undo", "Undo agent changes", ui.ButtonOutline, c.undoAgent},
+		{"scenario-back", "Step back", ui.ButtonOutline, func() { c.seek("Step back", -1) }},
+		{"scenario-forward", "Step forward", ui.ButtonOutline, func() { c.seek("Step forward", 1) }},
 		{"scenario-stage", "Stage changes", ui.ButtonOutline, c.stage},
 		{"scenario-revert", "Revert staged", ui.ButtonOutline, c.revertStaged},
 		{"scenario-delete", "Delete project", ui.ButtonDanger, func() {
@@ -420,6 +461,7 @@ func (c *console) view(t theme) core.Node {
 								}
 								return "(no changes yet)"
 							}),
+							output("History (agent.History)", "history-log", c.timeline.Get),
 							output("Live snapshot", "snapshot-json", c.snapshot.Get),
 						},
 					},
