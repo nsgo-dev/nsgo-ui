@@ -18,6 +18,11 @@ type Select[T comparable] ui.Select[T]
 
 // Render implements core.Node.
 func (s Select[T]) Render(cx *core.Scope) core.Node {
+	return compactForms(cx, func(cx *core.Scope, sheet bool) core.Node { return s.render(cx, sheet) })
+}
+
+// render builds the select, opening as a sheet in a small window's forms.
+func (s Select[T]) render(cx *core.Scope, sheet bool) core.Node {
 	us := ui.Select[T](s)
 	field := primitive.FieldOf(cx)
 	options := func() []ui.Option[T] {
@@ -48,8 +53,6 @@ func (s Select[T]) Render(cx *core.Scope) core.Node {
 		return -1
 	})
 	open := core.NewSignal(cx, false)
-	// ui's PresentSheet is its only presentation other than the popup.
-	sheet := us.Presentation != 0
 	presentation := behavior.PresentPopover
 	if sheet {
 		presentation = behavior.PresentSheet

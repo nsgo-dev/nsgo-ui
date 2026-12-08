@@ -147,8 +147,8 @@ func (in Input) Render(cx *core.Scope) core.Node {
 }
 
 // Switch is ui.Switch's look and fields on a switchctl.Root, which
-// registers a semantic "switch" entry. ui.SwitchSystem renders the
-// platform's switch where there is one.
+// registers a semantic "switch" entry. Where ui.AdaptOf's System takes the
+// platform's controls, it renders the platform's switch.
 type Switch ui.Switch
 
 // Render implements core.Node.
@@ -172,7 +172,7 @@ func (s Switch) Render(cx *core.Scope) core.Node {
 			}
 		},
 	}
-	if us.Variant == ui.SwitchSystem {
+	if systemControls(cx) {
 		root.As = func(v core.View) core.Node {
 			press := v.OnPress
 			return core.Show{When: func() bool { return core.SystemSwitchAvailable(cx) },
