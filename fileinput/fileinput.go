@@ -70,9 +70,7 @@
 // sizes and count are checked once they drop, and refused files show
 // "rejected". A folder dropped or pasted on an input without Directory is
 // refused as RejectFileType. Pasted images arrive as "image.png" (macOS's
-// TIFF copies converted). On Windows, nsgo's announcements do not reach
-// screen readers yet: a change there is said by nothing but the List and
-// the app's own text.
+// TIFF copies converted).
 //
 // Agents read "value", the files' relative paths, and the files as Items,
 // and act with "remove" (one path or several) and "clear". They cannot add
