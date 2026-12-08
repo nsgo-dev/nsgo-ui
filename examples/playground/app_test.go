@@ -345,7 +345,11 @@ func TestPlaygroundConsoleScenarios(t *testing.T) {
 	// Snapshot: secrets, agent.Hidden and closed containers stay out.
 	app.Press("id:scenario-snapshot")
 	expectStatus("Snapshot:")
-	snap := app.Find("id:snapshot-json").Text
+	snapView := app.Find("id:snapshot-json")
+	snap := snapView.Text
+	if snapView.Frame.Size.Height > 1000 {
+		t.Fatalf("snapshot-json height = %.1f pt, want <= 1000 pt (capped by MaxLines)", snapView.Frame.Size.Height)
+	}
 	for _, leak := range []string{"sk-demo-initial-key", "Copy recovery code", "Two-factor auth", "Agent Console", "Configure project"} {
 		if strings.Contains(snap, leak) {
 			t.Fatalf("snapshot leaks %q:\n%s", leak, snap)

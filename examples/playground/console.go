@@ -435,7 +435,7 @@ func (c *console) view(t theme) core.Node {
 	}
 	output := func(caption, testID string, content func() string) core.Node {
 		return labelled(t, caption, core.View{StyleFunc: t.codeBox, Children: []core.Node{
-			core.Text{TestID: testID, ContentFunc: content, StyleFunc: t.mono},
+			core.Text{TestID: testID, ContentFunc: content, StyleFunc: t.mono, MaxLines: 24, EllipsizeMode: core.EllipsizeTail},
 		}})
 	}
 	return agent.Hidden{
