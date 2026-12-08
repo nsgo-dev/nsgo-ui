@@ -9,10 +9,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/alertdialog"
-	"github.com/oneo-me/nsgo-ui/contract"
+	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/alertdialog"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 // NewBridge installs the bridge; call it before returning any child so

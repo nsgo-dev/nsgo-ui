@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundTrees(t *testing.T) {

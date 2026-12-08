@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/value/number"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/value/number"
 )
 
 // Max returns max, or 100 when it is 0, the default of a range starting at

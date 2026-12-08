@@ -1,0 +1,10 @@
+version: 1
+import:
+  - pkg/nsgoui
+  - pkg/behavior
+  - pkg/primitive
+  - pkg/agent
+  - pkg/contract
+notes: |
+  Headless components and value packages live under pkg/ (for example,
+  github.com/oneo-me/nsgo-ui/pkg/button, pkg/tabs, pkg/dialog).

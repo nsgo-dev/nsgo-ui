@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/menu"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/menu"
 )
 
 func TestPlaygroundMenus(t *testing.T) {

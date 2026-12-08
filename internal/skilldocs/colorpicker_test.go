@@ -5,9 +5,9 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/colorpicker"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/value/color"
+	"github.com/oneo-me/nsgo-ui/pkg/colorpicker"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/value/color"
 )
 
 // BrandColorPicker is a color picker with 2D area, hue slider, swatch, inputs,

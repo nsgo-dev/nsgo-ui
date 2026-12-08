@@ -4,7 +4,7 @@ package menubar
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // Menu is one menu.Root registered with an enclosing menubar.Root.

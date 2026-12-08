@@ -5,12 +5,12 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/autocomplete"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/form"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/select"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/autocomplete"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/form"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	selectctl "github.com/oneo-me/nsgo-ui/pkg/select"
 )
 
 var (

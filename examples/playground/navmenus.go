@@ -3,11 +3,11 @@ package main
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/menu"
-	"github.com/oneo-me/nsgo-ui/menubar"
-	"github.com/oneo-me/nsgo-ui/navigationmenu"
-	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/menu"
+	"github.com/oneo-me/nsgo-ui/pkg/menubar"
+	"github.com/oneo-me/nsgo-ui/pkg/navigationmenu"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // navMenusSection shows menubar (application menu bar with File, Edit and View
