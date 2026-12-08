@@ -67,7 +67,7 @@ func sheets(cx *core.Scope) core.Node {
 				Style:  t.panel().Merge(core.Style{Height: core.Pct(90), Padding: core.Edges{Top: 8, Right: 16, Bottom: 16, Left: 16}, Gap: 8}),
 				Children: []core.Node{
 					drawer.Handle{View: core.View{TestID: "comments-handle", Style: core.Style{AlignSelf: core.AlignCenter, Width: core.Pt(48), Height: core.Pt(20), JustifyContent: core.JustifyCenter, AlignItems: core.AlignCenter, FocusVisible: t.focusRing()},
-						Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(36), Height: core.Pt(5), CornerRadius: 3, Background: t.Border()}}}}},
+						Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(40), Height: core.Pt(4), CornerRadius: 999, Background: t.LineFaint()}}}}},
 					drawer.Title{View: core.View{Style: ui.TypeTitle, Children: text("Comments")}},
 					drawer.Description{View: core.View{Style: t.caption(), Children: text("Drag the handle, press it or use the arrow keys. The list scrolls before the sheet moves.")}},
 					core.Scroll{TestID: "comments-list", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: comments},

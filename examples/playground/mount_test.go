@@ -36,6 +36,7 @@ func mountConsole(t *testing.T, parts ...part) (*nsgotest.App, *agent.Bridge) {
 func mountWith(t *testing.T, withConsole bool, parts []part) (*nsgotest.App, *agent.Bridge) {
 	var bridge *agent.Bridge
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		cx.SetTheme(uiSDKTheme())
 		bridge = agent.New(cx, agent.Options{MaxSnapshot: 400})
 		th := newTheme(cx)
 		s := newState(cx)

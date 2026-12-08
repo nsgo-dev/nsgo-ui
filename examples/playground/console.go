@@ -431,19 +431,19 @@ func (c *console) view(t theme) core.Node {
 			Width:       core.Pt(400),
 			MinWidth:    core.Pt(400),
 			FlexShrink:  core.NoShrink,
-			Background:  t.Surface(),
+			Background:  t.Surface1(),
 			Borders:     core.Edges{Left: 1},
-			BorderColor: t.Border(),
+			BorderColor: t.LineFaint(),
 		},
 		Children: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Padding: core.All(16), Gap: 14},
+						Style: core.Style{Padding: core.All(space4), Gap: space3},
 						Children: []core.Node{
-							core.Text{Content: "Agent Console", Style: ui.TypeTitle},
-							core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: buttons},
+							title("Agent Console"),
+							core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: space2}, Children: buttons},
 							core.Text{TestID: "agent-status", ContentFunc: c.status.Get, Style: t.caption()},
 							core.Show{When: func() bool { return c.pending.Get() != nil }, Then: func(*core.Scope) core.Node { return c.banner(t) }},
 							labelled(t, "Command (Up/Down for InputHistory)", ui.Input{
@@ -474,9 +474,9 @@ func (c *console) view(t theme) core.Node {
 func (c *console) banner(t theme) core.Node {
 	return core.View{
 		TestID: "confirm-banner",
-		Style:  t.codeBox().Merge(core.Style{BorderColor: t.Danger(), Padding: core.All(12), Gap: 8}),
+		Style:  t.codeBox().Merge(core.Style{Background: t.DangerTint(), BorderColor: t.Danger(), Padding: core.All(space3), Gap: space2}),
 		Children: []core.Node{
-			core.Text{Content: "Approval required", Style: ui.TypeTitle},
+			title("Approval required"),
 			core.Text{
 				TestID: "confirm-message",
 				ContentFunc: func() string {
@@ -485,7 +485,7 @@ func (c *console) banner(t theme) core.Node {
 					}
 					return ""
 				},
-				Style: ui.TypeCaption,
+				Style: t.caption(),
 			},
 			hstack(8,
 				ui.Button{TestID: "confirm-approve", Text: "Approve", Variant: ui.ButtonDanger, Size: ui.SizeSmall, OnPress: func() { c.answer(true) }},
