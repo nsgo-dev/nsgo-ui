@@ -69,8 +69,8 @@ func (t Trigger) Render(cx *core.Scope) core.Node {
 
 // Dropzone is a view taking files and folders dropped on it from another
 // app, on desktops and the web, for ReasonDrop. With Paste it is also a
-// Tab stop taking files, or an image, pasted with Mod+V for
-// behavior.ReasonPaste. It shows the data states: "dragging" while files
+// Tab stop, which a click focuses too, taking files, or an image, pasted
+// with Mod+V for behavior.ReasonPaste. It shows the data states: "dragging" while files
 // are over it, with "accept" or "reject" saying whether the input
 // can take more, "rejected" after files were refused, "loading" while
 // folders are read, "empty", and with Paste "focused".
@@ -152,6 +152,14 @@ func (d Dropzone) Render(cx *core.Scope) core.Node {
 		p.OnFocus = func() { focused.Set(true) }
 		p.OnBlur = func() { focused.Set(false) }
 		v.Focusable = primitive.Any(func() bool { return true }, v.Focusable)
+		// A click takes the focus, as the platforms give it only to
+		// pressable views, so a person who clicks the zone can paste.
+		ref := v.Ref
+		v.OnMouseDown = primitive.Chain(func(e core.MouseButtonEvent) {
+			if e.Button == core.MouseButtonLeft && !focused.GetUntracked() {
+				ref.Focus()
+			}
+		}, v.OnMouseDown)
 	}
 	v = p.Bind(v)
 	v.OnFileDragEnter = primitive.Chain0(func() {

@@ -311,11 +311,35 @@ func TestDropReadsFolders(t *testing.T) {
 	}
 }
 
-func TestDropIgnoresFoldersWithoutDirectory(t *testing.T) {
+func TestDropRefusesFoldersWithoutDirectory(t *testing.T) {
 	dir := disk(t, map[string]int{"album/a.jpg": 3, "b.txt": 1})
 	h := start(t, fileinput.Root{Multiple: true})
 	h.app.DropFiles("id:zone", fileURL(filepath.Join(dir, "album")), fileURL(filepath.Join(dir, "b.txt")))
 	h.want(t, "b.txt")
+	if !slices.Equal(h.rejects, []string{"album:file-type"}) {
+		t.Fatalf("rejects %q", h.rejects)
+	}
+	if got := h.app.Announced[len(h.app.Announced)-1]; got != "Added b.txt. Rejected album" {
+		t.Fatalf("announced %q", got)
+	}
+	// A folder alone is refused too, rather than dropped unheard.
+	h.app.DropFiles("id:zone", fileURL(filepath.Join(dir, "album")))
+	if len(h.rejects) != 2 || h.app.Announced[len(h.app.Announced)-1] != "Rejected album" {
+		t.Fatalf("rejects %q, announced %q", h.rejects, h.app.Announced)
+	}
+}
+
+func TestClickFocusesPasteZone(t *testing.T) {
+	dir := disk(t, map[string]int{"p.txt": 4})
+	h := start(t, fileinput.Root{Multiple: true})
+	h.app.MouseDown("id:zone", core.MouseButtonLeft)
+	h.app.MouseUp("id:zone", core.MouseButtonLeft)
+	if !h.app.Find("id:zone").Focused {
+		t.Fatalf("a click left the paste zone unfocused\n%s", h.app.Dump())
+	}
+	h.app.ClipboardFiles = []string{fileURL(filepath.Join(dir, "p.txt"))}
+	h.app.Key("mod+v")
+	h.want(t, "p.txt")
 }
 
 func TestPickDirectory(t *testing.T) {
@@ -606,10 +630,18 @@ func TestAgent(t *testing.T) {
 	if h.act("remove", "zzz") {
 		t.Fatal("removing a missing file succeeded")
 	}
+	// Removals by an agent end the last refusal, as a person's do.
+	h.app.DropFiles("id:zone", fileURL(filepath.Join(disk(t, map[string]int{"d/x.txt": 1}), "d")))
+	if h.app.Find("id:zone").Style.Opacity != 0.5 {
+		t.Fatal("no rejected state after a refused drop")
+	}
 	if !h.act("clear") {
 		t.Fatal("clear failed")
 	}
 	h.want(t)
+	if h.app.Find("id:zone").Style.Opacity == 0.5 {
+		t.Fatal("clear kept the rejected state")
+	}
 }
 
 func TestHelpers(t *testing.T) {

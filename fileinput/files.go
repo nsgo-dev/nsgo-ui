@@ -167,6 +167,12 @@ func localPath(raw string) string {
 	return filepath.FromSlash(p)
 }
 
+// isDir reports whether p is a folder on disk.
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
 // walk reads every regular file under the folder fsys holds, named name,
 // skipping system files and folders; base is the folder's path on disk,
 // "" when only fsys reads it.
