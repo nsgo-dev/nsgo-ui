@@ -15,6 +15,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/fileinput"
+	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/segmented"
+	"github.com/oneo-me/nsgo-ui/tabs"
 	"github.com/oneo-me/nsgo-ui/toast"
 )
 
@@ -137,17 +140,66 @@ func newState(cx *core.Scope) *state {
 	}
 }
 
-// catalogGroup heads a group of the catalog's sections: forms, navigation,
-// overlays, collections, dates, display and layout, specialist controls and
-// behaviors.
-func catalogGroup(name string, sections ...core.Node) core.Node {
-	return core.View{Style: core.Style{Gap: 16}, Children: append([]core.Node{
-		core.Text{Content: name, Style: ui.TypeHeading.Merge(core.Style{Margin: core.Edges{Top: 8}})},
-	}, sections...)}
+type catalogGroupDef struct {
+	id       string
+	name     string
+	sections []core.Node
 }
 
-// Root lays the workspace, its sections grouped as a catalog, beside the
-// Agent Console.
+// sidebarSchemeSwitcher renders a Light / Dark / System appearance control
+// pinned to the bottom of the left catalog sidebar.
+func sidebarSchemeSwitcher(cx *core.Scope) core.Node {
+	t := newTheme(cx)
+	scheme := primitive.NewColorScheme(cx, primitive.ColorSchemeOptions{Key: "playground.scheme", Apply: true})
+	option := func(v primitive.ColorSchemeValue, label string) core.Node {
+		return segmented.Item{
+			Value: string(v),
+			View: core.View{
+				TestID: "sidebar-scheme-" + string(v),
+				Label:  label,
+				StyleFunc: func() core.Style {
+					return t.control().Merge(core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						FlexBasis:  core.Pt(0),
+						Padding:    core.Symmetric(4, 6),
+						FontSize:   textXS,
+					})
+				},
+				Children: text(label),
+			},
+		}
+	}
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Padding:     core.All(space3),
+				Borders:     core.Edges{Top: 1},
+				BorderColor: t.LineFaint(),
+			}
+		},
+		Children: []core.Node{
+			segmented.Root{
+				Value:         func() string { return string(scheme.Get()) },
+				OnValueChange: func(v string, d *primitive.Details) { scheme.Change(primitive.ColorSchemeValue(v), d) },
+				View: core.View{
+					TestID: "sidebar-scheme",
+					Label:  "Color scheme",
+					Style:  core.Style{Direction: core.Row, Gap: space1},
+					Children: []core.Node{
+						option(primitive.ColorSchemeLight, "Light"),
+						option(primitive.ColorSchemeDark, "Dark"),
+						option(primitive.ColorSchemeSystem, "System"),
+					},
+				},
+			},
+		},
+	}
+}
+
+// Root lays out the three-pane workspace: a fixed-width catalog sidebar on
+// the left, the active catalog group in the center, and the Agent Console on
+// the right.
 func Root(cx *core.Scope) core.Node {
 	cx.SetTheme(uiSDKTheme())
 	t := newTheme(cx)
@@ -155,79 +207,184 @@ func Root(cx *core.Scope) core.Node {
 	console := newConsole(cx)
 	uploads := fileinput.NewController()
 
-	workspace := core.Scroll{
-		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
+	groups := []catalogGroupDef{
+		{
+			id:   "forms",
+			name: "Forms",
+			sections: []core.Node{
+				projectSection(t, s),
+				core.View{Style: core.Style{Direction: core.Row, Gap: 16}, Children: []core.Node{
+					renewSection(t, "Billing", "billing-renew", s.billingRenew),
+					renewSection(t, "Alerts", "alerts-renew", s.alertsRenew),
+				}},
+				inviteSection(t, s),
+				textControlsSection(t),
+				choicesSection(t),
+				inputsSection(t, s),
+				formInputsSection(t),
+				selectsSection(t),
+				uploadsSection(t, uploads),
+			},
+		},
+		{
+			id:   "navigation",
+			name: "Navigation",
+			sections: []core.Node{
+				navigationSection(t, s),
+				switchesSection(t),
+				navMenusSection(t),
+			},
+		},
+		{
+			id:   "overlays",
+			name: "Overlays",
+			sections: []core.Node{
+				overlaySection(t, s),
+				popupSection(t, s),
+				menusSection(t),
+				floatingSection(t),
+				feedbackSection(t, s),
+				sheetsSection(t),
+				noticesSection(t, s),
+				safetySection(t, s),
+			},
+		},
+		{
+			id:   "collections",
+			name: "Collections",
+			sections: []core.Node{
+				selectionSection(t, s),
+				pickingSection(t),
+				commandSection(t, s),
+				palettesSection(t),
+				treesSection(t),
+			},
+		},
+		{
+			id:   "dates",
+			name: "Dates",
+			sections: []core.Node{
+				calendarsSection(t),
+				dateTimesSection(t),
+			},
+		},
+		{
+			id:   "display",
+			name: "Display and layout",
+			sections: []core.Node{
+				disclosureSection(t, s),
+				controlsSection(t, s),
+				layoutsSection(t),
+				showcaseSection(t),
+			},
+		},
+		{
+			id:   "specialist",
+			name: "Specialist controls",
+			sections: []core.Node{
+				triggersSection(t),
+				colorPickerSection(t),
+				croppersSection(t),
+				waterfallsSection(t),
+			},
+		},
+		{
+			id:   "behaviors",
+			name: "Behaviors",
+			sections: []core.Node{
+				releaseSection(t, s),
+				customSection(t, s),
+				behaviorsSection(t),
+				focusSection(t),
+				listsSection(t),
+				dragSection(t),
+				rangesSection(t),
+				manipulateSection(t),
+				motionSection(t),
+				platformSection(t),
+			},
+		},
+	}
+
+	navTabs := make([]core.Node, len(groups))
+	panels := make([]core.Node, len(groups))
+	for i, g := range groups {
+		navTabs[i] = tabs.Tab{
+			Value: g.id,
+			View: core.View{
+				TestID:    "catalog-tab-" + g.id,
+				Label:     g.name,
+				StyleFunc: t.navItem,
+				Children:  text(g.name),
+			},
+		}
+		panels[i] = tabs.Panel{
+			Value: g.id,
+			View: core.View{
+				TestID: "catalog-panel-" + g.id,
+				Style:  core.Style{Gap: space4},
+				Children: append([]core.Node{
+					core.Text{Content: g.name, Style: ui.TypeHeading},
+				}, g.sections...),
+			},
+		}
+	}
+
+	sidebar := core.View{
+		TestID: "catalog-sidebar",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:       core.Pt(220),
+				MinWidth:    core.Pt(220),
+				FlexShrink:  core.NoShrink,
+				Height:      core.Pct(100),
+				Background:  t.Surface1(),
+				Borders:     core.Edges{Right: 1},
+				BorderColor: t.LineFaint(),
+			}
+		},
 		Children: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(space6), Gap: space4},
+			core.Scroll{
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
-					core.Text{Content: "Project Workspace", Style: ui.TypeHeading},
-					catalogGroup("Forms",
-						projectSection(t, s),
-						core.View{Style: core.Style{Direction: core.Row, Gap: 16}, Children: []core.Node{
-							renewSection(t, "Billing", "billing-renew", s.billingRenew),
-							renewSection(t, "Alerts", "alerts-renew", s.alertsRenew),
-						}},
-						inviteSection(t, s),
-						textControlsSection(t),
-						choicesSection(t),
-						inputsSection(t, s),
-						formInputsSection(t),
-						selectsSection(t),
-						uploadsSection(t, uploads),
-					),
-					catalogGroup("Navigation",
-						navigationSection(t, s),
-						switchesSection(t),
-						navMenusSection(t),
-					),
-					catalogGroup("Overlays",
-						overlaySection(t, s),
-						popupSection(t, s),
-						menusSection(t),
-						floatingSection(t),
-						feedbackSection(t, s),
-						sheetsSection(t),
-						noticesSection(t, s),
-						safetySection(t, s),
-					),
-					catalogGroup("Collections",
-						selectionSection(t, s),
-						pickingSection(t),
-						commandSection(t, s),
-						palettesSection(t),
-						treesSection(t),
-					),
-					catalogGroup("Dates",
-						calendarsSection(t),
-						dateTimesSection(t),
-					),
-					catalogGroup("Display and layout",
-						disclosureSection(t, s),
-						controlsSection(t, s),
-						layoutsSection(t),
-						showcaseSection(t),
-					),
-					catalogGroup("Specialist controls",
-						triggersSection(t),
-						colorPickerSection(t),
-						croppersSection(t),
-						waterfallsSection(t),
-					),
-					catalogGroup("Behaviors",
-						releaseSection(t, s),
-						customSection(t, s),
-						behaviorsSection(t),
-						focusSection(t),
-						listsSection(t),
-						dragSection(t),
-						rangesSection(t),
-						manipulateSection(t),
-						motionSection(t),
-						platformSection(t),
-					),
+					tabs.List{
+						View: core.View{
+							TestID:   "catalog-list",
+							Style:    core.Style{Padding: core.All(space3), Gap: space1},
+							Children: navTabs,
+						},
+					},
 				},
 			},
+			core.Func(sidebarSchemeSwitcher),
+		},
+	}
+
+	workspace := core.Scroll{
+		TestID: "catalog-workspace",
+		Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
+		Children: []core.Node{
+			core.View{
+				Style:    core.Style{Padding: core.All(space6), Gap: space4},
+				Children: panels,
+			},
+		},
+	}
+
+	catalog := tabs.Root{
+		DefaultValue: groups[0].id,
+		Orientation:  primitive.Vertical,
+		View: core.View{
+			TestID: "catalog",
+			Label:  "Catalog",
+			Style: core.Style{
+				Direction:  core.Row,
+				FlexGrow:   1,
+				FlexShrink: core.Shrink(1),
+				MinWidth:   core.Pt(0),
+				Height:     core.Pct(100),
+			},
+			Children: []core.Node{sidebar, workspace},
 		},
 	}
 
@@ -245,6 +402,6 @@ func Root(cx *core.Scope) core.Node {
 				LineHeight: textLeading,
 			}
 		},
-		Children: []core.Node{workspace, console.view(t), toaster(t, s)},
+		Children: []core.Node{catalog, console.view(t), toaster(t, s)},
 	}}
 }

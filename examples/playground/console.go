@@ -271,7 +271,11 @@ func (c *console) scenarios() []scenario {
 			c.status.Set(fmt.Sprintf("Snapshot: %d components", len(c.bridge.Snapshot())))
 		}},
 		{"scenario-query", "Query regions", ui.ButtonOutline, func() {
-			c.query(agent.QueryParams{Within: "Region", Text: "eu"})
+			q := agent.QueryParams{Within: "Region", Text: "eu"}
+			if c.bridge.Query(q).Error != "" {
+				c.bridge.Act(context.Background(), []agent.Step{{Ref: "Catalog", Action: "setValue", Args: []any{"collections"}}})
+			}
+			c.query(q)
 		}},
 		{"scenario-configure", "Configure project", ui.ButtonPrimary, func() {
 			c.act("Configure project", []agent.Step{
@@ -422,18 +426,22 @@ func (c *console) view(t theme) core.Node {
 		buttons = append(buttons, ui.Button{TestID: sc.id, Text: sc.label, Variant: sc.variant, Size: ui.SizeSmall, OnPress: sc.run})
 	}
 	output := func(caption, testID string, content func() string) core.Node {
-		return labelled(t, caption, core.View{Style: t.codeBox(), Children: []core.Node{
-			core.Text{TestID: testID, ContentFunc: content, Style: t.mono()},
+		return labelled(t, caption, core.View{StyleFunc: t.codeBox, Children: []core.Node{
+			core.Text{TestID: testID, ContentFunc: content, StyleFunc: t.mono},
 		}})
 	}
 	return agent.Hidden{
-		Style: core.Style{
-			Width:       core.Pt(400),
-			MinWidth:    core.Pt(400),
-			FlexShrink:  core.NoShrink,
-			Background:  t.Surface1(),
-			Borders:     core.Edges{Left: 1},
-			BorderColor: t.LineFaint(),
+		TestID: "agent-console",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:       core.Pt(400),
+				MinWidth:    core.Pt(400),
+				FlexShrink:  core.NoShrink,
+				Height:      core.Pct(100),
+				Background:  t.Surface1(),
+				Borders:     core.Edges{Left: 1},
+				BorderColor: t.LineFaint(),
+			}
 		},
 		Children: []core.Node{
 			core.Scroll{
@@ -444,7 +452,7 @@ func (c *console) view(t theme) core.Node {
 						Children: []core.Node{
 							title("Agent Console"),
 							core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: space2}, Children: buttons},
-							core.Text{TestID: "agent-status", ContentFunc: c.status.Get, Style: t.caption()},
+							core.Text{TestID: "agent-status", ContentFunc: c.status.Get, StyleFunc: t.caption},
 							core.Show{When: func() bool { return c.pending.Get() != nil }, Then: func(*core.Scope) core.Node { return c.banner(t) }},
 							labelled(t, "Command (Up/Down for InputHistory)", ui.Input{
 								TestID:      "agent-command",

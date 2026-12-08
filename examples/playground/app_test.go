@@ -192,66 +192,141 @@ func TestPlaygroundAgentReady(t *testing.T) {
 	open := map[string]any{"open": false}
 	disclosure := []string{"close", "open", "setOpen", "toggle"}
 	picks := []string{"clear", "setValue", "toggle"}
+	hidden := []string{
+		"Copy recovery code",                                                               // agent.Hidden
+		"Two-factor auth", "Webhook URL", "Cache dependencies", "Only failing", "New name", // closed containers
+		"Preview deployments", "Message owner", "Copies the deploy URL",
+	}
 
+	// Forms is active on startup, along with the Catalog tabs, Color scheme
+	// switcher, and window-level Notifications toaster.
 	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		RequiredLabels: []string{
+			"Catalog", "Color scheme", "Notifications",
 			"Project name", "API key", "Visibility", "Rate limit", "Billing > Auto renew", "Alerts > Auto renew",
-			"Formatting", "Formatting > Bold", "Settings", "Plan", "Advanced", "Deployment", "Region", "Framework",
-			"Rename project", "Filters", "Actions", "Priority", "Rating", "Delete project",
-			"Pin project", "Alignment", "Deploy", "Deploy progress", "Storage", "Deployments", "Replicas", "Database password",
-			"Verification code", "Domains", "Copy URL", "Ada Lovelace", "Environment", "Notifications",
-			"Commands", "Command palette", "Files",
+			"Replicas", "Database password", "Verification code", "Domains",
 		},
 		SecretLabels: []string{"API key", "Database password", "Verification code"},
-		HiddenLabels: []string{
-			"Copy recovery code",                                                               // agent.Hidden
-			"Two-factor auth", "Webhook URL", "Cache dependencies", "Only failing", "New name", // closed containers
-			"Preview deployments", "Message owner", "Copies the deploy URL",
-		},
+		HiddenLabels: hidden,
 		ConfirmSteps: []agent.Step{
 			{Ref: "Delete project", Action: "open"},
 			{Ref: "Delete project", Action: "confirm"},
 		},
 		Components: []contract.ComponentCheck{
+			{Ref: "Catalog", Kind: "tabs", State: map[string]any{"value": "forms"}, Items: []string{"forms", "navigation", "overlays", "collections", "dates", "display", "specialist", "behaviors"}},
+			{Ref: "Color scheme", Kind: "segmented", Items: []string{"light", "dark", "system"}},
 			{Ref: "Project name", Kind: "input", State: map[string]any{"value": "Starter", "required": true}},
-			{Ref: "Formatting", Kind: "toolbar"},
-			{Ref: "Settings", Kind: "tabs", State: map[string]any{"value": "general"}, Items: []string{"general", "billing", "security"}},
-			{Ref: "Plan", Kind: "radiogroup", State: map[string]any{"value": "free"}, Items: []string{"free", "team", "pro"}},
-			{Ref: "Advanced", Kind: "collapsible", State: open, Actions: disclosure},
-			{Ref: "Deployment", Kind: "accordion", Items: []string{"build", "runtime", "enterprise"}},
-			{Ref: "Region", Kind: "listbox", State: map[string]any{"value": "us-east"}, Actions: picks},
-			{Ref: "Framework", Kind: "combobox", State: open, Actions: picks},
-			{Ref: "Rename project", Kind: "dialog", State: open, Actions: disclosure},
-			{Ref: "Filters", Kind: "popover", State: open, Actions: disclosure},
-			{Ref: "Actions", Kind: "menu", State: open, Items: []string{"duplicate", "archive", "export-json", "export-csv", "transfer"}},
-			{Ref: "Priority", Kind: "segmented", State: map[string]any{"value": "medium"}, Actions: []string{"setValue"}},
-			{Ref: "Rating", Kind: "rating", State: map[string]any{"value": "3"}, Items: []string{"1", "2", "3", "4", "5"}},
-			{Ref: "Pin project", Kind: "toggle", State: map[string]any{"pressed": false}, Actions: []string{"toggle", "setPressed"}},
-			{Ref: "Alignment", Kind: "togglegroup", State: map[string]any{"value": []string{"left"}}, Items: []string{"left", "center", "justify", "right"}},
-			{Ref: "Deploy progress", Kind: "progress", State: map[string]any{"value": 60, "status": "progressing"}, Actions: []string{}},
-			{Ref: "Storage", Kind: "meter", State: map[string]any{"value": 18, "level": "optimum"}, Actions: []string{}},
-			{Ref: "Deployments", Kind: "pagination", State: map[string]any{"page": 1, "count": 12}, Actions: []string{"setPage", "next", "previous", "first", "last"}},
 			{Ref: "Replicas", Kind: "numberinput", State: map[string]any{"value": 2, "min": 1, "max": 10}},
 			{Ref: "Database password", Kind: "passwordinput", State: map[string]any{"visible": false}},
 			{Ref: "Verification code", Kind: "otpinput", State: map[string]any{"length": 6, "complete": false}, Actions: []string{"setValue", "clear"}},
 			{Ref: "Domains", Kind: "tokeninput", State: map[string]any{"value": []string{"example.com"}}},
-			{Ref: "Ada Lovelace", Kind: "hovercard", State: open, Actions: disclosure},
-			{Ref: "Environment", Kind: "drawer", State: open, Actions: disclosure},
 			{Ref: "Notifications", Kind: "toaster", State: map[string]any{"count": 0}, Actions: []string{"act", "clear", "dismiss"}},
-			{Ref: "Commands", Kind: "command", Actions: []string{"back", "run"}},
-			{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "move"}},
-			{Ref: "Upload", Kind: "tree", State: map[string]any{"checked": []string{}}, Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "check", "setChecked"}},
-			{Ref: "Documentation", Kind: "tree", State: map[string]any{"current": "guide/install"}, Actions: []string{"expand", "collapse", "expandAll", "collapseAll", "activate"}},
-			{Ref: "Server", Kind: "tree", Items: []string{"/srv", "/logs", "/README"}},
-			{Ref: "Delete project", Kind: "alertdialog", State: open, Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"}},
 		},
+	})
+
+	// Switching to each of the other catalog groups exposes its controls with
+	// accessible labels and the expected agent-ready shape.
+	groups := []struct {
+		id   string
+		opts contract.AgentReadyOptions
+	}{
+		{
+			id: "navigation",
+			opts: contract.AgentReadyOptions{
+				RequiredLabels: []string{"Formatting", "Formatting > Bold", "Settings", "Plan"},
+				HiddenLabels:   hidden,
+				Components: []contract.ComponentCheck{
+					{Ref: "Formatting", Kind: "toolbar"},
+					{Ref: "Settings", Kind: "tabs", State: map[string]any{"value": "general"}, Items: []string{"general", "billing", "security"}},
+					{Ref: "Plan", Kind: "radiogroup", State: map[string]any{"value": "free"}, Items: []string{"free", "team", "pro"}},
+				},
+			},
+		},
+		{
+			id: "overlays",
+			opts: contract.AgentReadyOptions{
+				RequiredLabels: []string{
+					"Rename project", "Filters", "Actions", "Delete project",
+					"Deploy", "Copy URL", "Ada Lovelace", "Environment",
+				},
+				HiddenLabels: hidden,
+				Components: []contract.ComponentCheck{
+					{Ref: "Rename project", Kind: "dialog", State: open, Actions: disclosure},
+					{Ref: "Filters", Kind: "popover", State: open, Actions: disclosure},
+					{Ref: "Actions", Kind: "menu", State: open, Items: []string{"duplicate", "archive", "export-json", "export-csv", "transfer"}},
+					{Ref: "Ada Lovelace", Kind: "hovercard", State: open, Actions: disclosure},
+					{Ref: "Environment", Kind: "drawer", State: open, Actions: disclosure},
+					{Ref: "Delete project", Kind: "alertdialog", State: open, Actions: []string{"cancel", "close", "confirm", "open", "setOpen", "toggle"}},
+				},
+			},
+		},
+		{
+			id: "collections",
+			opts: contract.AgentReadyOptions{
+				RequiredLabels: []string{"Region", "Framework", "Commands", "Command palette", "Files"},
+				HiddenLabels:   hidden,
+				Components: []contract.ComponentCheck{
+					{Ref: "Region", Kind: "listbox", State: map[string]any{"value": "us-east"}, Actions: picks},
+					{Ref: "Framework", Kind: "combobox", State: open, Actions: picks},
+					{Ref: "Commands", Kind: "command", Actions: []string{"back", "run"}},
+					{Ref: "Files", Kind: "tree", Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "move"}},
+					{Ref: "Upload", Kind: "tree", State: map[string]any{"checked": []string{}}, Actions: []string{"setValue", "toggle", "clear", "expand", "collapse", "expandAll", "collapseAll", "check", "setChecked"}},
+					{Ref: "Documentation", Kind: "tree", State: map[string]any{"current": "guide/install"}, Actions: []string{"expand", "collapse", "expandAll", "collapseAll", "activate"}},
+					{Ref: "Server", Kind: "tree", Items: []string{"/srv", "/logs", "/README"}},
+				},
+			},
+		},
+		{
+			id:   "dates",
+			opts: contract.AgentReadyOptions{HiddenLabels: hidden},
+		},
+		{
+			id: "display",
+			opts: contract.AgentReadyOptions{
+				RequiredLabels: []string{"Advanced", "Deployment", "Priority", "Pin project", "Alignment", "Deploy progress", "Storage", "Deployments"},
+				HiddenLabels:   hidden,
+				Components: []contract.ComponentCheck{
+					{Ref: "Advanced", Kind: "collapsible", State: open, Actions: disclosure},
+					{Ref: "Deployment", Kind: "accordion", Items: []string{"build", "runtime", "enterprise"}},
+					{Ref: "Priority", Kind: "segmented", State: map[string]any{"value": "medium"}, Actions: []string{"setValue"}},
+					{Ref: "Pin project", Kind: "toggle", State: map[string]any{"pressed": false}, Actions: []string{"toggle", "setPressed"}},
+					{Ref: "Alignment", Kind: "togglegroup", State: map[string]any{"value": []string{"left"}}, Items: []string{"left", "center", "justify", "right"}},
+					{Ref: "Deploy progress", Kind: "progress", State: map[string]any{"value": 60, "status": "progressing"}, Actions: []string{}},
+					{Ref: "Storage", Kind: "meter", State: map[string]any{"value": 18, "level": "optimum"}, Actions: []string{}},
+					{Ref: "Deployments", Kind: "pagination", State: map[string]any{"page": 1, "count": 12}, Actions: []string{"setPage", "next", "previous", "first", "last"}},
+				},
+			},
+		},
+		{
+			id:   "specialist",
+			opts: contract.AgentReadyOptions{HiddenLabels: hidden},
+		},
+		{
+			id: "behaviors",
+			opts: contract.AgentReadyOptions{
+				RequiredLabels: []string{"Rating"},
+				HiddenLabels:   hidden,
+				Components: []contract.ComponentCheck{
+					{Ref: "Rating", Kind: "rating", State: map[string]any{"value": "3"}, Items: []string{"1", "2", "3", "4", "5"}},
+				},
+			},
+		},
+	}
+	for _, g := range groups {
+		app.Press("id:catalog-tab-" + g.id)
+		contract.CheckAgentReady(t, app, bridge, g.opts)
+	}
+
+	// Return to Forms and verify cross-group Reveals through nested containers.
+	app.Press("id:catalog-tab-forms")
+	contract.CheckAgentReady(t, app, bridge, contract.AgentReadyOptions{
 		Reveals: []contract.RevealCheck{
-			{Step: agent.Step{Ref: "Two-factor auth", Action: "setChecked", Args: []any{true}}, Shown: ids("panel-security")},
-			{Step: agent.Step{Ref: "Webhook URL", Action: "setValue", Args: []any{"https://example.com"}}, Shown: ids("advanced-content")},
-			{Step: agent.Step{Ref: "Cache dependencies", Action: "setChecked", Args: []any{true}}, Shown: ids("step-build-content")},
-			{Step: agent.Step{Ref: "Only failing", Action: "setChecked", Args: []any{true}}, Shown: ids("filters-panel")},
-			{Step: agent.Step{Ref: "Message owner", Action: "press"}, Shown: ids("owner-card")},
-			{Step: agent.Step{Ref: "Preview deployments", Action: "setChecked", Args: []any{true}}, Shown: ids("environment-panel")},
+			{Step: agent.Step{Ref: "Two-factor auth", Action: "setChecked", Args: []any{true}}, Shown: ids("catalog-panel-navigation", "panel-security")},
+			{Step: agent.Step{Ref: "Webhook URL", Action: "setValue", Args: []any{"https://example.com"}}, Shown: ids("catalog-panel-display", "advanced-content")},
+			{Step: agent.Step{Ref: "Cache dependencies", Action: "setChecked", Args: []any{true}}, Shown: ids("catalog-panel-display", "step-build-content")},
+			{Step: agent.Step{Ref: "Only failing", Action: "setChecked", Args: []any{true}}, Shown: ids("catalog-panel-overlays", "filters-panel")},
+			{Step: agent.Step{Ref: "Message owner", Action: "press"}, Shown: ids("catalog-panel-overlays", "owner-card")},
+			{Step: agent.Step{Ref: "Preview deployments", Action: "setChecked", Args: []any{true}}, Shown: ids("catalog-panel-overlays", "environment-panel")},
 		},
 	})
 }
