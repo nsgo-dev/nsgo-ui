@@ -6,12 +6,12 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	nsgoui "github.com/oneo-me/nsgo-ui"
-	"github.com/oneo-me/nsgo-ui/accordion"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/toast"
+	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/oneo-me/nsgo-ui/pkg/accordion"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/toast"
 )
 
 // noticeDelay is how long the slow saves and syncs take.

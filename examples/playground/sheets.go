@@ -7,10 +7,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/alertdialog"
-	"github.com/oneo-me/nsgo-ui/drawer"
-	"github.com/oneo-me/nsgo-ui/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/alertdialog"
+	"github.com/oneo-me/nsgo-ui/pkg/drawer"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // sheetsSection shows a bottom sheet with snap points, a handle, an edge

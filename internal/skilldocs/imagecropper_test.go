@@ -8,11 +8,11 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/imagecropper"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	crop "github.com/oneo-me/nsgo-ui/value/image"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/imagecropper"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	crop "github.com/oneo-me/nsgo-ui/pkg/value/image"
 )
 
 // PhotoCropper crops a photo to a square, round for a profile picture,

@@ -6,9 +6,9 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/value/date"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // dayIn selects the day iso of the grid grid by its label.

@@ -16,11 +16,11 @@ import (
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/examples/playground/locales"
-	"github.com/oneo-me/nsgo-ui/fileinput"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/segmented"
-	"github.com/oneo-me/nsgo-ui/tabs"
-	"github.com/oneo-me/nsgo-ui/toast"
+	"github.com/oneo-me/nsgo-ui/pkg/fileinput"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/segmented"
+	"github.com/oneo-me/nsgo-ui/pkg/tabs"
+	"github.com/oneo-me/nsgo-ui/pkg/toast"
 )
 
 func main() {

@@ -6,9 +6,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/contract"
-	"github.com/oneo-me/nsgo-ui/value/number"
-	"github.com/oneo-me/nsgo-ui/value/text"
+	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/oneo-me/nsgo-ui/pkg/value/number"
+	"github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // Volume is a slider the keys step, snapping to its middle mark and saying

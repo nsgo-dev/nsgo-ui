@@ -11,7 +11,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 - The Go source matching the module version is the truth; read a package's doc before using it rather than guessing fields:
   ```sh
-  go doc -all github.com/oneo-me/nsgo-ui/tabs        # any package: tabs, primitive, agent, contract, ...
+  go doc -all github.com/oneo-me/nsgo-ui/pkg/tabs        # any package: tabs, primitive, agent, contract, ...
   go list -m -f '{{.Dir}}' github.com/oneo-me/nsgo-ui # examples/playground uses every package
   ```
 - For NSGo itself (`core.View`, `core.Style`, signals, `nsgotest`, `nsgo dev`), use the NSGo skill or `skills/nsgo` in the nsgo module.
@@ -27,7 +27,7 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 | Need | Use |
 | --- | --- |
-| Button, text input, switch, checkbox, select, slider | `nsgoui.Button`, `nsgoui.Input`, ... (root package), never bare `ui.*` |
+| Button, text input, switch, checkbox, select, slider | `nsgoui.Button`, `nsgoui.Input`, ... (`pkg/nsgoui`), never bare `ui.*` |
 | Unstyled button (submit or reset a form, slow action), text input with clear button, growing textarea that sends on Mod+Enter, label for any control | `button`, `input` (`Group`, `Clear`), `textarea`, `label` ("Text controls" in [references/more-components.md](references/more-components.md)) |
 | Unstyled select of one or several items (search, groups, typeahead, items loaded later, sheet on phones), free text with suggestions and inline completion | `select` (as `selectctl`), `autocomplete` ("Select and autocomplete" in [references/more-components.md](references/more-components.md)) |
 | Unstyled checkbox (mixed state, group with a select-all), switch, slider with one or several thumbs, star rating with half stars | `checkbox` (`Group`, `Parent`), `switch` (as `switchctl`), `slider`, `rating` ("Choice controls" in [references/more-components.md](references/more-components.md)) |

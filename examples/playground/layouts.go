@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/avatar"
-	"github.com/oneo-me/nsgo-ui/primitive"
-	"github.com/oneo-me/nsgo-ui/resizable"
-	"github.com/oneo-me/nsgo-ui/scrollarea"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/avatar"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/oneo-me/nsgo-ui/pkg/resizable"
+	"github.com/oneo-me/nsgo-ui/pkg/scrollarea"
 )
 
 // layoutsSection shows avatar (a photo swapped without flashing its

@@ -9,10 +9,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/value/number"
-	textmatch "github.com/oneo-me/nsgo-ui/value/text"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/value/number"
+	textmatch "github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // behaviorsSection shows the behavior primitives the shipped components

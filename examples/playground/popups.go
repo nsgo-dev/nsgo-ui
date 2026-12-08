@@ -3,13 +3,13 @@ package main
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	nsgoui "github.com/oneo-me/nsgo-ui"
-	"github.com/oneo-me/nsgo-ui/agent"
-	"github.com/oneo-me/nsgo-ui/behavior"
-	"github.com/oneo-me/nsgo-ui/dialog"
-	"github.com/oneo-me/nsgo-ui/menu"
-	"github.com/oneo-me/nsgo-ui/popover"
-	"github.com/oneo-me/nsgo-ui/primitive"
+	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/oneo-me/nsgo-ui/pkg/agent"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/oneo-me/nsgo-ui/pkg/dialog"
+	"github.com/oneo-me/nsgo-ui/pkg/menu"
+	"github.com/oneo-me/nsgo-ui/pkg/popover"
+	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // popups is the data of the Popups section, which shows the options every
