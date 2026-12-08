@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/nsgo-ui/agent"
 )
@@ -808,6 +809,7 @@ func CheckRTL(t testing.TB, app *nsgotest.App, opts PatternOptions) {
 
 	rtlEnv := env
 	rtlEnv.RTL = true
+	rtlEnv.Locale = i18n.PseudoBidi
 	app.SetEnvironment(rtlEnv)
 	defer func() {
 		ltrEnv := env

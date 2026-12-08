@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/nsgo-ui/agent"
 	"github.com/oneo-me/nsgo-ui/behavior"
+	"github.com/oneo-me/nsgo-ui/examples/playground/locales"
 )
 
 // approval is a step waiting for a person in the approval banner: Allow
@@ -40,23 +41,24 @@ type console struct {
 	pending *core.Signal[*approval]
 
 	status, snapshot, result *core.Signal[string]
-	// timeline is changes' entries described, the current one marked.
-	timeline *core.Signal[string]
-	events   *core.Signal[[]string]
-	command  *core.Signal[string]
-	history  *behavior.InputHistory
+	// timelineRev bumps when changes updates so timelineText recomputes in
+	// the active language.
+	timelineRev *core.Signal[int]
+	events      *core.Signal[[]string]
+	command     *core.Signal[string]
+	history     *behavior.InputHistory
 }
 
 func newConsole(cx *core.Scope) *console {
 	c := &console{
-		cx:       cx,
-		pending:  core.NewSignal[*approval](cx, nil),
-		status:   core.NewSignal(cx, "Ready"),
-		snapshot: core.NewSignal(cx, ""),
-		result:   core.NewSignal(cx, ""),
-		timeline: core.NewSignal(cx, ""),
-		events:   core.NewSignalFunc(cx, []string(nil), slices.Equal[[]string]),
-		command:  core.NewSignal(cx, ""),
+		cx:          cx,
+		pending:     core.NewSignal[*approval](cx, nil),
+		status:      core.NewSignal(cx, ""),
+		snapshot:    core.NewSignal(cx, ""),
+		result:      core.NewSignal(cx, ""),
+		timelineRev: core.NewSignal(cx, 0),
+		events:      core.NewSignalFunc(cx, []string(nil), slices.Equal[[]string]),
+		command:     core.NewSignal(cx, ""),
 		history: behavior.NewInputHistory(behavior.HistoryOptions{Initial: []string{
 			"query Region = eu",
 			"set Project name = Nova",
@@ -197,9 +199,15 @@ func (c *console) undoAgent() {
 	c.cx.Post(c.refreshSnapshot)
 }
 
-// refreshTimeline lists the history's entries, newest first, marking the
-// last one applied and those put back.
+// refreshTimeline triggers a recompute of the history timeline text.
 func (c *console) refreshTimeline() {
+	c.timelineRev.Update(func(n int) int { return n + 1 })
+}
+
+// timelineText lists the history's entries, newest first, marking the last
+// one applied and those put back, localized with msgs.
+func (c *console) timelineText(msgs locales.Messages) string {
+	_ = c.timelineRev.Get()
 	entries, pos := c.changes.Entries(), c.changes.Position()
 	var lines []string
 	for i := len(entries) - 1; i >= max(len(entries)-12, 0); i-- {
@@ -215,10 +223,9 @@ func (c *console) refreshTimeline() {
 		lines = append(lines, mark+c.changes.DescribeEntry(entries[i]))
 	}
 	if len(lines) == 0 {
-		c.timeline.Set("(no changes yet)")
-		return
+		return msgs.ConsoleNoChanges()
 	}
-	c.timeline.Set(fmt.Sprintf("Position %d of %d\n%s", pos, len(entries), strings.Join(lines, "\n")))
+	return fmt.Sprintf("%s\n%s", msgs.ConsoleTimelinePosition(pos, len(entries)), strings.Join(lines, "\n"))
 }
 
 // seek moves the controls by steps entries through the history: back
@@ -264,20 +271,20 @@ type scenario struct {
 	run       func()
 }
 
-func (c *console) scenarios() []scenario {
+func (c *console) scenarios(msgs locales.Messages) []scenario {
 	return []scenario{
-		{"scenario-snapshot", "Snapshot", ui.ButtonOutline, func() {
+		{"scenario-snapshot", msgs.ScenarioSnapshot(), ui.ButtonOutline, func() {
 			c.refreshSnapshot()
 			c.status.Set(fmt.Sprintf("Snapshot: %d components", len(c.bridge.Snapshot())))
 		}},
-		{"scenario-query", "Query regions", ui.ButtonOutline, func() {
+		{"scenario-query", msgs.ScenarioQuery(), ui.ButtonOutline, func() {
 			q := agent.QueryParams{Within: "Region", Text: "eu"}
 			if c.bridge.Query(q).Error != "" {
 				c.bridge.Act(context.Background(), []agent.Step{{Ref: "Catalog", Action: "setValue", Args: []any{"collections"}}})
 			}
 			c.query(q)
 		}},
-		{"scenario-configure", "Configure project", ui.ButtonPrimary, func() {
+		{"scenario-configure", msgs.ScenarioConfigure(), ui.ButtonPrimary, func() {
 			c.act("Configure project", []agent.Step{
 				{Ref: "Project name", Action: "setValue", Args: []any{"Atlas"}},
 				{Ref: "Visibility", Action: "setValue", Args: []any{"Internal"}},
@@ -298,7 +305,7 @@ func (c *console) scenarios() []scenario {
 				{Ref: "Project name", Action: "expect", Args: []any{"Atlas"}},
 			})
 		}},
-		{"scenario-reveal", "Reveal hidden controls", ui.ButtonOutline, func() {
+		{"scenario-reveal", msgs.ScenarioReveal(), ui.ButtonOutline, func() {
 			c.act("Reveal", []agent.Step{
 				{Ref: "Two-factor auth", Action: "setChecked", Args: []any{true}},
 				{Ref: "Webhook URL", Action: "setValue", Args: []any{"https://hooks.example.com/deploy"}},
@@ -307,26 +314,26 @@ func (c *console) scenarios() []scenario {
 				{Ref: "Filters", Action: "close"},
 			})
 		}},
-		{"scenario-command", "Run command", ui.ButtonOutline, func() {
+		{"scenario-command", msgs.ScenarioCommand(), ui.ButtonOutline, func() {
 			c.act("Run command", []agent.Step{
 				{Ref: "Commands", Action: "run", Args: []any{"View > Open environment"}},
 				{Ref: "Preview deployments", Action: "setChecked", Args: []any{true}},
 				{Ref: "Environment", Action: "close"},
 			})
 		}},
-		{"scenario-code", "Enter code", ui.ButtonOutline, func() {
+		{"scenario-code", msgs.ScenarioCode(), ui.ButtonOutline, func() {
 			c.act("Enter code", []agent.Step{{Ref: "Verification code", Action: "setValue", Args: []any{"482913"}}})
 		}},
-		{"scenario-move", "Move file", ui.ButtonOutline, func() {
+		{"scenario-move", msgs.ScenarioMove(), ui.ButtonOutline, func() {
 			c.act("Move file", []agent.Step{{Ref: "Files", Action: "move", Args: []any{"README.md", "docs", "inside"}}})
 		}},
-		{"scenario-toast", "Undo deploy", ui.ButtonOutline, func() {
+		{"scenario-toast", msgs.ScenarioToast(), ui.ButtonOutline, func() {
 			c.act("Undo deploy", []agent.Step{
 				{Ref: "Deploy", Action: "press"},
 				{Ref: "Notifications", Action: "act", Args: []any{"Deployed"}},
 			})
 		}},
-		{"scenario-secret", "Rotate secret", ui.ButtonOutline, func() {
+		{"scenario-secret", msgs.ScenarioSecret(), ui.ButtonOutline, func() {
 			res := c.act("Rotate secret", []agent.Step{{Ref: "API key", Action: "setValue", Args: []any{"sk-rotated-by-agent"}}})
 			if !res.OK {
 				return
@@ -336,7 +343,7 @@ func (c *console) scenarios() []scenario {
 				c.status.Set("Rotate secret: written; reading it back refused — " + read.Error.Message)
 			}
 		}},
-		{"scenario-invite", "Invite member", ui.ButtonOutline, func() {
+		{"scenario-invite", msgs.ScenarioInvite(), ui.ButtonOutline, func() {
 			c.act("Invite member", []agent.Step{
 				{Ref: "Member email", Action: "setValue", Args: []any{"grace@example.com"}},
 				{Ref: "Seats", Action: "setValue", Args: []any{3}},
@@ -344,21 +351,21 @@ func (c *console) scenarios() []scenario {
 				{Ref: "Invite member", Action: "submit"},
 			})
 		}},
-		{"scenario-channel", "Switch channel", ui.ButtonOutline, func() {
+		{"scenario-channel", msgs.ScenarioChannel(), ui.ButtonOutline, func() {
 			c.act("Switch channel", []agent.Step{{Ref: "Release channel", Action: "setValue", Args: []any{"Nightly"}}})
 		}},
-		{"scenario-publish", "Publish release", ui.ButtonOutline, func() {
+		{"scenario-publish", msgs.ScenarioPublish(), ui.ButtonOutline, func() {
 			c.actAsync("Publish release", []agent.Step{{Ref: "Release > Publish release", Action: "press"}})
 		}},
-		{"scenario-hidden", "Try hidden", ui.ButtonOutline, func() {
+		{"scenario-hidden", msgs.ScenarioHidden(), ui.ButtonOutline, func() {
 			c.act("Try hidden", []agent.Step{{Ref: "Copy recovery code", Action: "press"}})
 		}},
-		{"scenario-undo", "Undo agent changes", ui.ButtonOutline, c.undoAgent},
-		{"scenario-back", "Step back", ui.ButtonOutline, func() { c.seek("Step back", -1) }},
-		{"scenario-forward", "Step forward", ui.ButtonOutline, func() { c.seek("Step forward", 1) }},
-		{"scenario-stage", "Stage changes", ui.ButtonOutline, c.stage},
-		{"scenario-revert", "Revert staged", ui.ButtonOutline, c.revertStaged},
-		{"scenario-delete", "Delete project", ui.ButtonDanger, func() {
+		{"scenario-undo", msgs.ScenarioUndo(), ui.ButtonOutline, c.undoAgent},
+		{"scenario-back", msgs.ScenarioBack(), ui.ButtonOutline, func() { c.seek("Step back", -1) }},
+		{"scenario-forward", msgs.ScenarioForward(), ui.ButtonOutline, func() { c.seek("Step forward", 1) }},
+		{"scenario-stage", msgs.ScenarioStage(), ui.ButtonOutline, c.stage},
+		{"scenario-revert", msgs.ScenarioRevert(), ui.ButtonOutline, c.revertStaged},
+		{"scenario-delete", msgs.ScenarioDelete(), ui.ButtonDanger, func() {
 			c.actAsync("Delete project", []agent.Step{
 				{Ref: "Delete project", Action: "open"},
 				{Ref: "Delete project", Action: "confirm"},
@@ -421,8 +428,9 @@ func (c *console) onKey(key string) {
 // view is the console sidebar, hidden from agents so they only see the
 // workspace.
 func (c *console) view(t theme) core.Node {
+	msgs := locales.For(t.cx)
 	var buttons []core.Node
-	for _, sc := range c.scenarios() {
+	for _, sc := range c.scenarios(msgs) {
 		buttons = append(buttons, ui.Button{TestID: sc.id, Text: sc.label, Variant: sc.variant, Size: ui.SizeSmall, OnPress: sc.run})
 	}
 	output := func(caption, testID string, content func() string) core.Node {
@@ -450,27 +458,40 @@ func (c *console) view(t theme) core.Node {
 					core.View{
 						Style: core.Style{Padding: core.All(space4), Gap: space3},
 						Children: []core.Node{
-							title("Agent Console"),
+							core.Text{
+								TestID:  "agent-console-title",
+								Content: msgs.ConsoleTitle(),
+								Style: core.Style{
+									FontSize:   textLG,
+									FontWeight: core.FontWeightSemibold,
+									LineHeight: 22,
+								},
+							},
 							core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: space2}, Children: buttons},
-							core.Text{TestID: "agent-status", ContentFunc: c.status.Get, StyleFunc: t.caption},
+							core.Text{TestID: "agent-status", ContentFunc: func() string {
+								if s := c.status.Get(); s != "" {
+									return s
+								}
+								return msgs.ConsoleReady()
+							}, StyleFunc: t.caption},
 							core.Show{When: func() bool { return c.pending.Get() != nil }, Then: func(*core.Scope) core.Node { return c.banner(t) }},
-							labelled(t, "Command (Up/Down for InputHistory)", ui.Input{
+							labelled(t, msgs.ConsoleCommandLabel(), ui.Input{
 								TestID:      "agent-command",
-								Placeholder: "query Region = eu",
+								Placeholder: msgs.ConsoleCommandPlaceholder(),
 								Value:       c.command.Get,
 								OnChange:    c.command.Set,
 								OnSubmit:    c.run,
 								OnKeyPress:  c.onKey,
 							}),
-							output("Last result", "agent-result", c.result.Get),
-							output("Observed changes", "observe-log", func() string {
+							output(msgs.ConsoleLastResult(), "agent-result", c.result.Get),
+							output(msgs.ConsoleObservedChanges(), "observe-log", func() string {
 								if list := c.events.Get(); len(list) > 0 {
 									return strings.Join(list, "\n")
 								}
-								return "(no changes yet)"
+								return msgs.ConsoleNoChanges()
 							}),
-							output("History (agent.History)", "history-log", c.timeline.Get),
-							output("Live snapshot", "snapshot-json", c.snapshot.Get),
+							output(msgs.ConsoleHistory(), "history-log", func() string { return c.timelineText(msgs) }),
+							output(msgs.ConsoleLiveSnapshot(), "snapshot-json", c.snapshot.Get),
 						},
 					},
 				},
@@ -480,24 +501,25 @@ func (c *console) view(t theme) core.Node {
 }
 
 func (c *console) banner(t theme) core.Node {
+	msgs := locales.For(t.cx)
 	return core.View{
 		TestID: "confirm-banner",
 		Style:  t.codeBox().Merge(core.Style{Background: t.DangerTint(), BorderColor: t.Danger(), Padding: core.All(space3), Gap: space2}),
 		Children: []core.Node{
-			title("Approval required"),
+			title(msgs.ConsoleApprovalRequired()),
 			core.Text{
 				TestID: "confirm-message",
 				ContentFunc: func() string {
 					if a := c.pending.Get(); a != nil {
-						return fmt.Sprintf("The agent wants to %s %q: %s", a.action.Action, a.action.Label, a.action.Confirm)
+						return msgs.ConsoleApprovalMessage(a.action.Action, a.action.Label, a.action.Confirm)
 					}
 					return ""
 				},
 				Style: t.caption(),
 			},
 			hstack(8,
-				ui.Button{TestID: "confirm-approve", Text: "Approve", Variant: ui.ButtonDanger, Size: ui.SizeSmall, OnPress: func() { c.answer(true) }},
-				ui.Button{TestID: "confirm-deny", Text: "Deny", Variant: ui.ButtonOutline, Size: ui.SizeSmall, OnPress: func() { c.answer(false) }},
+				ui.Button{TestID: "confirm-approve", Text: msgs.ConsoleApprove(), Variant: ui.ButtonDanger, Size: ui.SizeSmall, OnPress: func() { c.answer(true) }},
+				ui.Button{TestID: "confirm-deny", Text: msgs.ConsoleDeny(), Variant: ui.ButtonOutline, Size: ui.SizeSmall, OnPress: func() { c.answer(false) }},
 			),
 		},
 	}

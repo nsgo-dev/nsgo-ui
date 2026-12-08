@@ -1,0 +1,61 @@
+appName:
+  message: UI SDK Playground
+  description: The playground's name.
+languageName:
+  message: English
+  description: This language's name in itself, as shown in the language switcher.
+
+sidebarColorScheme: Color scheme
+schemeLight: Light
+schemeDark: Dark
+schemeSystem: System
+sidebarLanguage: Language
+
+groupForms: Forms
+groupNavigation: Navigation
+groupOverlays: Overlays
+groupCollections: Collections
+groupDates: Dates
+groupDisplay: Display and layout
+groupSpecialist: Specialist controls
+groupBehaviors: Behaviors
+
+consoleTitle: Agent Console
+consoleReady: Ready
+consoleCommandLabel: "Command (Up/Down for InputHistory)"
+consoleCommandPlaceholder: "query Region = eu"
+consoleLastResult: Last result
+consoleObservedChanges: Observed changes
+consoleHistory: "History (agent.History)"
+consoleLiveSnapshot: Live snapshot
+consoleNoChanges: "(no changes yet)"
+consoleTimelinePosition:
+  message: "Position {pos} of {total}"
+  placeholders:
+    pos: {type: int}
+    total: {type: int}
+
+consoleApprovalRequired: Approval required
+consoleApprovalMessage: "The agent wants to {action} \"{label}\": {confirm}"
+consoleApprove: Approve
+consoleDeny: Deny
+
+scenarioSnapshot: Snapshot
+scenarioQuery: Query regions
+scenarioConfigure: Configure project
+scenarioReveal: Reveal hidden controls
+scenarioCommand: Run command
+scenarioCode: Enter code
+scenarioMove: Move file
+scenarioToast: Undo deploy
+scenarioSecret: Rotate secret
+scenarioInvite: Invite member
+scenarioChannel: Switch channel
+scenarioPublish: Publish release
+scenarioHidden: Try hidden
+scenarioUndo: Undo agent changes
+scenarioBack: Step back
+scenarioForward: Step forward
+scenarioStage: Stage changes
+scenarioRevert: Revert staged
+scenarioDelete: Delete project
