@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +12,13 @@ import (
 	"github.com/oneo-me/nsgo-ui/contract"
 )
 
-// The tests use a window tall enough to show the whole workspace.
-var desktopOpts = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 4000)}
+// The tests use a window tall enough to show the sections they mount, and
+// start a window tall enough to show the whole workspace, so that its
+// popups open under triggers in view.
+var (
+	desktopOpts   = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 4000)}
+	workspaceOpts = []nsgotest.Option{contract.Desktop, nsgotest.Size(1180, 20000)}
+)
 
 func start(t *testing.T) (*nsgotest.App, *agent.Bridge) {
 	var bridge *agent.Bridge
@@ -20,7 +26,7 @@ func start(t *testing.T) (*nsgotest.App, *agent.Bridge) {
 		// The whole workspace fits in one snapshot.
 		bridge = agent.New(cx, agent.Options{MaxSnapshot: 400})
 		return Root(cx)
-	}, desktopOpts...)
+	}, workspaceOpts...)
 	return app, bridge
 }
 
@@ -474,5 +480,54 @@ func TestPlaygroundCommandHighlight(t *testing.T) {
 	}
 	if label.Text != "Open environment" || len(bold) != 1 || bold[0] != "env" {
 		t.Fatalf("highlighted %q in %q, want env", bold, label.Text)
+	}
+}
+
+func TestPlaygroundConsoleHistory(t *testing.T) {
+	app, _ := mountConsole(t, consoleParts...)
+	status := func() string { return app.Find("id:agent-status").Text }
+	log := func() string { return app.Find("id:history-log").Text }
+	at := func(pos, of int) string { return fmt.Sprintf("Position %d of %d", pos, of) }
+	// The workspace may record changes of its own as it starts.
+	base := 0
+	fmt.Sscanf(log(), "Position %d", &base)
+
+	// A person's typing and an agent's switch are two entries.
+	app.Type("id:project-name", " app")
+	app.Type("id:agent-command", "set Billing > Auto renew = true")
+	app.Submit("id:agent-command")
+	if !strings.HasPrefix(log(), at(base+2, base+2)) ||
+		!strings.Contains(log(), `→ Agent set "Auto renew" checked to true`) ||
+		!strings.Contains(log(), `Keyboard set "Project name" to "Starter app"`) {
+		t.Fatalf("history log:\n%s", log())
+	}
+
+	// Step back puts the switch back, then the name; forward redoes both.
+	app.Press("id:scenario-back")
+	if app.Find("id:billing-renew").Props.Checked || !strings.Contains(status(), fmt.Sprintf("position %d → %d", base+2, base+1)) {
+		t.Fatalf("step back: status %q", status())
+	}
+	app.Press("id:scenario-back")
+	if got := app.Find("id:project-name").Text; got != "Starter" {
+		t.Fatalf("project name after two steps back = %q", got)
+	}
+	if !strings.HasPrefix(log(), at(base, base+2)) {
+		t.Fatalf("history log:\n%s", log())
+	}
+	app.Press("id:scenario-forward")
+	app.Press("id:scenario-forward")
+	if app.Find("id:project-name").Text != "Starter app" || !app.Find("id:billing-renew").Props.Checked {
+		t.Fatalf("step forward: status %q", status())
+	}
+	app.Press("id:scenario-forward")
+	if !strings.Contains(status(), fmt.Sprintf("position %d → %d", base+2, base+2)) {
+		t.Fatalf("stepping forward past the end: status %q", status())
+	}
+
+	// A change made after stepping back drops the entries after it.
+	app.Press("id:scenario-back")
+	app.Press("id:scenario-channel")
+	if !strings.HasPrefix(log(), at(base+2, base+2)) || strings.Contains(log(), `"Auto renew"`) {
+		t.Fatalf("history log after a new change:\n%s", log())
 	}
 }
