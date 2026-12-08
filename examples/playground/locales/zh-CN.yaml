@@ -1,0 +1,53 @@
+appName: UI SDK 演练场
+languageName: 简体中文
+
+sidebarColorScheme: 外观
+schemeLight: 浅色
+schemeDark: 深色
+schemeSystem: 系统
+sidebarLanguage: 语言
+
+groupForms: 表单
+groupNavigation: 导航
+groupOverlays: 浮层
+groupCollections: 集合
+groupDates: 日期
+groupDisplay: 展示与布局
+groupSpecialist: 专业控件
+groupBehaviors: 交互行为
+
+consoleTitle: 智能体控制台
+consoleReady: 就绪
+consoleCommandLabel: "命令（上/下键浏览历史）"
+consoleCommandPlaceholder: "例如：query Region = eu"
+consoleLastResult: 上次结果
+consoleObservedChanges: 监听到的变更
+consoleHistory: "历史记录 (agent.History)"
+consoleLiveSnapshot: 实时快照
+consoleNoChanges: "（暂无变更）"
+consoleTimelinePosition: "第 {pos} / {total} 步"
+
+consoleApprovalRequired: 需要批准
+consoleApprovalMessage: "智能体请求对「{label}」执行 {action}：{confirm}"
+consoleApprove: 批准
+consoleDeny: 拒绝
+
+scenarioSnapshot: 快照
+scenarioQuery: 查询区域
+scenarioConfigure: 配置项目
+scenarioReveal: 展开隐藏控件
+scenarioCommand: 运行命令
+scenarioCode: 输入验证码
+scenarioMove: 移动文件
+scenarioToast: 撤销部署
+scenarioSecret: 轮换密钥
+scenarioInvite: 邀请成员
+scenarioChannel: 切换渠道
+scenarioPublish: 发布版本
+scenarioHidden: 尝试隐藏项
+scenarioUndo: 撤销智能体变更
+scenarioBack: 后退一步
+scenarioForward: 前进一步
+scenarioStage: 暂存变更
+scenarioRevert: 还原暂存
+scenarioDelete: 删除项目
