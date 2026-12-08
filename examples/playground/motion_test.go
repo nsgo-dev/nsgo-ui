@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -61,5 +63,21 @@ func TestPlaygroundMotionAndGestures(t *testing.T) {
 	f.Lift()
 	if got := app.Find("id:dial-pick").Text; got != "Rename" {
 		t.Fatalf("dial lower left picked %q", got)
+	}
+
+	// Toss: a quick drag right is measured, projected and sprung back.
+	f = app.Touch("id:puck", core.Point{X: 22, Y: 22})
+	for x := core.Points(42); x <= 142; x += 20 {
+		app.Advance(8 * time.Millisecond)
+		f.Move(core.Point{X: x, Y: 22})
+	}
+	f.Lift()
+	got := app.Find("id:toss-result").Text
+	var speed, coast, back float64
+	if _, err := fmt.Sscanf(got, "Released at %f pt/s, would coast %f pt; a spring brings it back to %f pt in 150 ms", &speed, &coast, &back); err != nil {
+		t.Fatalf("toss result = %q: %v", got, err)
+	}
+	if speed <= 0 || coast <= 0 || back <= 0 || back >= 120+coast {
+		t.Fatalf("toss result = %q", got)
 	}
 }
