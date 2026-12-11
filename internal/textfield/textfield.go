@@ -241,16 +241,17 @@ func (f *Field) Bind(in core.Input) core.Input {
 	in.OnSelectionChange = primitive.Chain(f.selected, in.OnSelectionChange)
 	in.OnCompositionChange = primitive.Chain(func(c core.Composition) { f.composing.Set(c.Composing) }, in.OnCompositionChange)
 	var before core.TextRange
+	var prev string
 	in.OnChange = primitive.Chain(func(text string) {
 		reason := behavior.ReasonInputChange
 		if pasting {
 			reason, pasting = behavior.ReasonPaste, false
 		}
-		before = f.sel
+		before, prev = f.sel, f.State.Peek()
 		f.State.Set(text, reason)
 	}, in.OnChange, func(text string) {
-		// After the caller's OnChange, which may store a controlled value.
-		if f.State.Peek() != text {
+		// After the caller's OnChange, which may store a controlled value. Only a value that went back to the text before the edit (refused, or a controlled value that did not follow) puts the caret back; one the app rewrote, such as upper-cased, keeps the caret the edit left.
+		if v := f.State.Peek(); v != text && v == prev {
 			f.restoreCaret(before)
 		}
 	})

@@ -178,7 +178,7 @@ func TestCancel(t *testing.T) {
 			}}
 	}, contract.Desktop)
 	app.Select("id:t", 1, 2)
-	app.Type("id:t", "zz")
+	app.Paste("id:t", core.PasteEvent{Text: "zz"})
 	app.Settle()
 	if v := app.Find("id:t"); v.Text != "abc" || v.Selection != (core.TextRange{Start: 1, End: 2}) {
 		t.Fatalf("a refused edit left %q with %v", v.Text, v.Selection)

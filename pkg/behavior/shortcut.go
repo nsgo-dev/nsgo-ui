@@ -626,10 +626,7 @@ func normalizeKeyName(name string) string {
 	}
 }
 
-// FormatShortcut formats keys as a platform-appropriate keyboard hint (for
-// example "⌘K" on Apple platforms and "Ctrl+K" elsewhere). It tracks cx's
-// environment, so a label rendered from it follows a change of platform or
-// keyboard.
+// FormatShortcut formats keys as a platform-appropriate keyboard hint (for example "⌘K" on Apple platforms and "Ctrl+K" elsewhere), with named keys such as "space" localized in the app's language. It tracks cx's environment, so a label rendered from it follows a change of platform, keyboard or language.
 func FormatShortcut(cx *core.Scope, keys string) string {
 	norm := NormalizeShortcut(keys)
 	if norm == "" {
@@ -637,7 +634,7 @@ func FormatShortcut(cx *core.Scope, keys string) string {
 	}
 	if cx != nil {
 		env := cx.Env()
-		return core.KeyLabel(norm, env.OS(), env.AppleKeys())
+		return core.KeyLabel(norm, env.OS(), env.AppleKeys(), env.Language())
 	}
-	return core.KeyLabel(norm, core.OSLinux, false)
+	return core.KeyLabel(norm, core.OSLinux, false, "")
 }

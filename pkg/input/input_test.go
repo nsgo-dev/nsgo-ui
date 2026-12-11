@@ -86,7 +86,7 @@ func TestCancelRestoresTextAndCaret(t *testing.T) {
 		t.Fatalf("a canceled edit left %q with the selection %v, want hello at 2", v.Text, v.Selection)
 	}
 	app.Type("id:word", "x")
-	if v := app.Find("id:word"); v.Text != "hellox" {
+	if v := app.Find("id:word"); v.Text != "hexllo" {
 		t.Fatalf("an accepted edit left %q", v.Text)
 	}
 
