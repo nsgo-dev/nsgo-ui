@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/calendar"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/calendar"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // calendarsSection shows calendar: a date picked with month and year

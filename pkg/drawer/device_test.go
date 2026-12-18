@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/drawer"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/drawer"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // TestDrawerDragOnDevice runs under `nsgo test -target` (android, macos,

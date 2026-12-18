@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundInviteForm(t *testing.T) {

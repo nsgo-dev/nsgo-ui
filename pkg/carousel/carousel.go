@@ -62,10 +62,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // ReasonAutoplay is a page change triggered by the autoplay timer.

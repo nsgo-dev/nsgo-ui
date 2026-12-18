@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/text"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // ListItem is an entry of a Listbox: an option, or with Separator a

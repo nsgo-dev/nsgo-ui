@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/waterfall"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/waterfall"
 )
 
 func spans() []waterfall.Item[string] {

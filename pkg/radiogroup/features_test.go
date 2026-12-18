@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/radiogroup"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/radiogroup"
 )
 
 const dot = "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-10"

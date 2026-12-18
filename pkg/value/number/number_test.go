@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/number"
 )
 
 var inf = math.Inf(1)

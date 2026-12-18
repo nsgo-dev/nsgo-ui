@@ -1,12 +1,12 @@
 package main
 
 import (
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/waterfall"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/waterfall"
 )
 
 // pageLoad is a page's requests, the ones a script made under it.

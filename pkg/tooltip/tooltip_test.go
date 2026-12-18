@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dialog"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tooltip"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/dialog"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/tooltip"
 )
 
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }

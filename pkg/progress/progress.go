@@ -34,10 +34,10 @@ package progress
 import (
 	"math"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/gauge"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/internal/gauge"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Status is the state of a progress bar's work.

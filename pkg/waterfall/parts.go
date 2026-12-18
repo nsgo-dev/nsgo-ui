@@ -4,9 +4,9 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // DataBranch is a row's data state while its item has children, and

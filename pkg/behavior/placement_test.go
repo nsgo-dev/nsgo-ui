@@ -3,8 +3,8 @@ package behavior_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 func TestSidePhysicalAndPlacement(t *testing.T) {

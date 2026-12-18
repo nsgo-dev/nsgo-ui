@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	selectctl "github.com/nsgo-dev/nsgo-ui/pkg/select"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/pkg/select"
 )
 
 // Select wraps ui.Select[T] and registers a semantic "select" entry: a

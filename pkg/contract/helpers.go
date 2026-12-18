@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
 )
 
 // Announced reports an error unless the screen reader announcements made

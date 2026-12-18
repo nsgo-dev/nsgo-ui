@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/carousel"
+	"github.com/nsgo-dev/nsgo-ui/pkg/preferences"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
+	"github.com/nsgo-dev/nsgo-ui/pkg/timeline"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/carousel"
-	"github.com/oneo-me/nsgo-ui/pkg/preferences"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
-	"github.com/oneo-me/nsgo-ui/pkg/timeline"
 )
 
 // showcaseSection demonstrates carousel, timeline (including feed mode and

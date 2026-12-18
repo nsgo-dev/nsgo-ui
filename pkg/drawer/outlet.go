@@ -3,8 +3,8 @@ package drawer
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Provider shares the state of the drawers inside it with the views

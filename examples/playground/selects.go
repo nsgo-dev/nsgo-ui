@@ -5,13 +5,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/autocomplete"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	selectctl "github.com/nsgo-dev/nsgo-ui/pkg/select"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/autocomplete"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/pkg/select"
 )
 
 // selectsSection shows the headless select and autocomplete in a form: a

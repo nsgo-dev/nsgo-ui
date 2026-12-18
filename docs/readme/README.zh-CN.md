@@ -29,7 +29,7 @@
 需要 Go 1.27+ 与 [NSGo](https://github.com/nsgo-dev/nsgo) 模块。
 
 ```sh
-go get github.com/oneo-me/nsgo-ui
+go get github.com/nsgo-dev/nsgo-ui
 ```
 
 ## 使用
@@ -41,9 +41,9 @@ package main
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
 )
 
 func App(cx *core.Scope) core.Node {
@@ -63,7 +63,7 @@ func App(cx *core.Scope) core.Node {
 }
 ```
 
-可通过 `go doc -all github.com/oneo-me/nsgo-ui/pkg/<name>` 查看任意包的完整 API（如 `pkg/tabs`、`pkg/dialog`、`pkg/behavior`、`pkg/primitive`、`pkg/agent`、`pkg/contract`），或在 [`examples/playground`](../../examples/playground) 中体验全部已交付的组件与行为原语。
+可通过 `go doc -all github.com/nsgo-dev/nsgo-ui/pkg/<name>` 查看任意包的完整 API（如 `pkg/tabs`、`pkg/dialog`、`pkg/behavior`、`pkg/primitive`、`pkg/agent`、`pkg/contract`），或在 [`examples/playground`](../../examples/playground) 中体验全部已交付的组件与行为原语。
 
 ## 文档
 

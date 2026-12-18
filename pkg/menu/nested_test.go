@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dialog"
+	"github.com/nsgo-dev/nsgo-ui/pkg/menu"
+	"github.com/nsgo-dev/nsgo-ui/pkg/popover"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/dialog"
-	"github.com/oneo-me/nsgo-ui/pkg/menu"
-	"github.com/oneo-me/nsgo-ui/pkg/popover"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // A menu inside a popover inside a dialog closes strictly top-down.

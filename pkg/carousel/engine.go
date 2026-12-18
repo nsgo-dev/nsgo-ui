@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // The engine moves the Content, a native scroll view along the axis that

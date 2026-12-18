@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 )
 
 // Matcher reports whether a day is unavailable: Root.Unavailable makes

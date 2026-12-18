@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundFocusAndKeys(t *testing.T) {

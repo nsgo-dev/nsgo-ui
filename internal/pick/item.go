@@ -3,9 +3,9 @@ package pick
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/text"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // Item is what the parts inside an option read of it: whether it is

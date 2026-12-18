@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
 	"github.com/nsgo-dev/nsgo/automation"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/ui"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
 )
 
 func TestAgentSnapshotQueryActAndGuardrails(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/text"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/text"
 )
 
 // FilterMode is how a query matches an item's text.

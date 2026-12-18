@@ -3,8 +3,8 @@ package overlay
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // motion follows the open state with the presence's motion phases, closes

@@ -3,18 +3,18 @@ package contract_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/menu"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/popover"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tabs"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/menu"
-	"github.com/oneo-me/nsgo-ui/pkg/popover"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
-	"github.com/oneo-me/nsgo-ui/pkg/tabs"
 )
 
 // roving is a composite of role holding buttons whose arrow keys move the

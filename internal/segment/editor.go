@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 	"github.com/nsgo-dev/nsgo/i18n"
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // Kind is what a segment holds.

@@ -3,10 +3,10 @@ package avatar_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/avatar"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/avatar"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestAvatarSlotsAndStates(t *testing.T) {

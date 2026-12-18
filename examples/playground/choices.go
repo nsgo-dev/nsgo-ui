@@ -3,17 +3,17 @@ package main
 import (
 	"fmt"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/button"
+	"github.com/nsgo-dev/nsgo-ui/pkg/checkbox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/rating"
+	"github.com/nsgo-dev/nsgo-ui/pkg/slider"
+	switchctl "github.com/nsgo-dev/nsgo-ui/pkg/switch"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/button"
-	"github.com/oneo-me/nsgo-ui/pkg/checkbox"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/rating"
-	"github.com/oneo-me/nsgo-ui/pkg/slider"
-	switchctl "github.com/oneo-me/nsgo-ui/pkg/switch"
 )
 
 // choicesSection shows the headless checkbox, switch, slider and rating in

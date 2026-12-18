@@ -73,7 +73,7 @@ When no shipped component fits, assemble one the way nsgo-ui's own are built. Us
 | Take part in a `form` (submit, reset, validity, focus) | `primitive.RegisterState(comp, state, primitive.FormValue{Name: r.Name, Focus: ...})` after `NewState`; `Check` adds the control's own `ValidityKey`s; `primitive.RegisterValue` for a value without a `State` |
 | Submit the form on Enter in a text input | `in, enter := primitive.BindEnterSubmit(cx, in)`, then call `enter.Submit()` from `in.OnSubmit`: where Enter also blurs the input, a blocked submit gives the focus back to it |
 
-Read `go doc -all github.com/oneo-me/nsgo-ui/pkg/behavior` (or `/primitive`) for a block's options before using it.
+Read `go doc -all github.com/nsgo-dev/nsgo-ui/pkg/behavior` (or `/primitive`) for a block's options before using it.
 
 ## Recipe
 

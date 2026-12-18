@@ -34,10 +34,10 @@ package timeinput
 import (
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/segment"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/internal/segment"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // Granularity is the finest segment the field shows.

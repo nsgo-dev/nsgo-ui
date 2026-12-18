@@ -7,4 +7,4 @@ import:
   - pkg/contract
 notes: |
   Headless components and value packages live under pkg/ (for example,
-  github.com/oneo-me/nsgo-ui/pkg/button, pkg/tabs, pkg/dialog).
+  github.com/nsgo-dev/nsgo-ui/pkg/button, pkg/tabs, pkg/dialog).

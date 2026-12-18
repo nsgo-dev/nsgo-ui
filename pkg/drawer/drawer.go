@@ -32,10 +32,10 @@
 package drawer
 
 import (
+	"github.com/nsgo-dev/nsgo-ui/internal/overlay"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/internal/overlay"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Side is the edge of the app a drawer's panel lies against.

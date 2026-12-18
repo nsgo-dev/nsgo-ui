@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
 )
 
 const marks = "[&[data-activation-direction=left]]:opacity-10 [&[data-activation-direction=right]]:opacity-20 [&[data-activation-direction=up]]:opacity-30 [&[data-activation-direction=down]]:opacity-40 [&[data-hovering]]:opacity-50"

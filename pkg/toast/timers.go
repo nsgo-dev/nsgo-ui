@@ -3,8 +3,8 @@ package toast
 import (
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // countdown is one shown toast's time left. Paused time is kept, never

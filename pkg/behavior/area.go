@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/number"
 )
 
 // ReasonTrackPress is a press on a control's track or surface setting its

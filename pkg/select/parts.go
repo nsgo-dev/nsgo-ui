@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/popuplist"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/internal/popuplist"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Label is the select's visible label: pressing it focuses the trigger,

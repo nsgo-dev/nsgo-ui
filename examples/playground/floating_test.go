@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundFloating(t *testing.T) {

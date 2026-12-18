@@ -3,8 +3,8 @@ package tree
 import (
 	"slices"
 
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 )
 
 // Controller is a handle on a tree for code outside it: its embedded

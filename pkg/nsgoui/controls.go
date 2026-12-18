@@ -6,14 +6,14 @@ import (
 	"cmp"
 	"math"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/button"
+	"github.com/nsgo-dev/nsgo-ui/pkg/checkbox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/input"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/slider"
+	switchctl "github.com/nsgo-dev/nsgo-ui/pkg/switch"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/pkg/button"
-	"github.com/oneo-me/nsgo-ui/pkg/checkbox"
-	"github.com/oneo-me/nsgo-ui/pkg/input"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/slider"
-	switchctl "github.com/oneo-me/nsgo-ui/pkg/switch"
 )
 
 func is(fn func() bool) bool { return fn != nil && fn() }
