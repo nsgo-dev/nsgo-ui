@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 	"github.com/oneo-me/nsgo-ui/internal/pick"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 	"github.com/oneo-me/nsgo-ui/pkg/tokeninput"
 	"github.com/oneo-me/nsgo-ui/pkg/value/text"
@@ -79,7 +79,7 @@ func (i Input) Render(cx *core.Scope) core.Node {
 		r.cx.Post(r.closeOnFocusOut)
 	}, in.OnBlur)
 	in.OnSelectionChange = primitive.Chain(r.moved, in.OnSelectionChange)
-	in.OnCaretMove = primitive.Chain(func(e core.CaretEvent) { r.bounds.Set(e.PageBounds) }, in.OnCaretMove)
+	in.OnCaretMove = primitive.Chain(func(e core.CaretEvent) { r.bounds.Set(e.Page) }, in.OnCaretMove)
 	in.OnCompositionChange = primitive.Chain(r.compose, in.OnCompositionChange)
 	if r.host != nil {
 		return tokeninput.Input{View: in}
