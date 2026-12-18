@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 	"github.com/oneo-me/nsgo-ui/internal/overlay"
+	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
@@ -71,13 +71,15 @@ func (s Sub) Render(cx *core.Scope) core.Node {
 	}})
 	cx.Cleanup(lv.cancelOpen)
 	// In a sheet the trigger is hidden until its submenu has closed, so
-	// the focus goes back to it once it shows again.
+	// the focus goes back to it once it shows again. A focus moved to the
+	// trigger while it was still hidden does not take, so it is moved
+	// again.
 	was := false
 	cx.Effect(func() {
 		open := lv.Open()
 		if was && !open && core.Untracked(cx, parent.Sheet) {
 			cx.Post(func() {
-				if parent.Peek() && lv.trigger != nil && !focusInside(cx, parent) {
+				if parent.Peek() && lv.trigger != nil && (lv.trigger.ref.HoldsFocus() || !focusInside(cx, parent)) {
 					parent.roving.Focus(lv.trigger.ref)
 				}
 			})
