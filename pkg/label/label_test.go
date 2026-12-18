@@ -3,17 +3,17 @@ package label_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/button"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/input"
+	"github.com/nsgo-dev/nsgo-ui/pkg/label"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/textarea"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/button"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/input"
-	"github.com/oneo-me/nsgo-ui/pkg/label"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/textarea"
 )
 
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }

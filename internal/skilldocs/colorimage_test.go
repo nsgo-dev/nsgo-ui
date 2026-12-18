@@ -6,8 +6,8 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/value/color"
-	crop "github.com/oneo-me/nsgo-ui/pkg/value/image"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/color"
+	crop "github.com/nsgo-dev/nsgo-ui/pkg/value/image"
 )
 
 // Shades returns n steps from a brand color toward white, mixed in Oklch

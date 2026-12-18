@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/numberinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/radiogroup"
 	"github.com/nsgo-dev/nsgo/core"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/numberinput"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/radiogroup"
 )
 
 // invites is the data of the Invite section: a form whose fields validate

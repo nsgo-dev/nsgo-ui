@@ -1,4 +1,4 @@
-module github.com/oneo-me/nsgo-ui
+module github.com/nsgo-dev/nsgo-ui
 
 go 1.27.5
 

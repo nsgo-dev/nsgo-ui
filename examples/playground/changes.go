@@ -6,16 +6,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dialog"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/numberinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
+	"github.com/nsgo-dev/nsgo-ui/pkg/toggle"
+	"github.com/nsgo-dev/nsgo-ui/pkg/toolbar"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/dialog"
-	"github.com/oneo-me/nsgo-ui/pkg/numberinput"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
-	"github.com/oneo-me/nsgo-ui/pkg/toggle"
-	"github.com/oneo-me/nsgo-ui/pkg/toolbar"
 )
 
 // releases is the data of the Release section, which shows where each

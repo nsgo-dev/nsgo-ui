@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/examples/playground/locales"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/examples/playground/locales"
 )
 
 // approval is a step waiting for a person in the approval banner: Allow

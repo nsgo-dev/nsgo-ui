@@ -3,7 +3,7 @@ package waterfall
 import (
 	"math"
 
-	"github.com/oneo-me/nsgo-ui/pkg/value/number"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 )
 
 // FormatMilliseconds writes v, a time or a duration in milliseconds, for

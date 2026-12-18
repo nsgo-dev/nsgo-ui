@@ -3,20 +3,20 @@ package skilldocs
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/combobox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dialog"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/listbox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/menu"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/radiogroup"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tabs"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/combobox"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/dialog"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/listbox"
-	"github.com/oneo-me/nsgo-ui/pkg/menu"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/radiogroup"
-	"github.com/oneo-me/nsgo-ui/pkg/tabs"
 )
 
 func text(s string) []core.Node { return []core.Node{core.Text{Content: s}} }

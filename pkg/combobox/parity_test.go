@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/combobox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/combobox"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 var grouped = []combobox.Item[string]{

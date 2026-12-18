@@ -1,4 +1,4 @@
-// Command playground demonstrates github.com/oneo-me/nsgo-ui: every
+// Command playground demonstrates github.com/nsgo-dev/nsgo-ui: every
 // headless component, a custom component assembled from behavior and
 // primitive, the agent-ready nsgoui controls, and an in-process Agent
 // Console driving them all through agent.Bridge.
@@ -12,15 +12,15 @@ import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo"
+	"github.com/nsgo-dev/nsgo-ui/examples/playground/locales"
+	"github.com/nsgo-dev/nsgo-ui/pkg/fileinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tabs"
+	"github.com/nsgo-dev/nsgo-ui/pkg/toast"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/examples/playground/locales"
-	"github.com/oneo-me/nsgo-ui/pkg/fileinput"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
-	"github.com/oneo-me/nsgo-ui/pkg/tabs"
-	"github.com/oneo-me/nsgo-ui/pkg/toast"
 )
 
 func main() {

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/combobox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/listbox"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/combobox"
-	"github.com/oneo-me/nsgo-ui/pkg/listbox"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // pickingSection shows the listbox and combobox options: a row of sizes

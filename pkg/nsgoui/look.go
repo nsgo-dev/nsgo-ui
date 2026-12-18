@@ -5,9 +5,9 @@ import (
 	"math"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // nsgo/ui's controls render nsgo/base's, which take no part of a headless

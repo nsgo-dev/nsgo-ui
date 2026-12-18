@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 )
 
 // pages renders a page list as "1 … 4 [5] 6 … 10".

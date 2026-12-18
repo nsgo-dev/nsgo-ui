@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	selectctl "github.com/nsgo-dev/nsgo-ui/pkg/select"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/pkg/select"
 )
 
 func id(s string) string { return "id:" + s }

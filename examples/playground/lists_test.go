@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 )
 
 func actOK(t *testing.T, bridge *agent.Bridge, steps ...agent.Step) agent.ActResult {

@@ -3,10 +3,10 @@ package skilldocs
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 // QuickNote opens a note under its trigger: Escape or a press outside

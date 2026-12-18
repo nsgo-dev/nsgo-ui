@@ -33,9 +33,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // ReasonWindowHide is the reason a shown password re-hides because the

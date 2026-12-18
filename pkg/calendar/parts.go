@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	selectctl "github.com/nsgo-dev/nsgo-ui/pkg/select"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	selectctl "github.com/oneo-me/nsgo-ui/pkg/select"
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 var row = core.Style{Direction: core.Row}

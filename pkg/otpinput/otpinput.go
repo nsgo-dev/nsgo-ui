@@ -49,9 +49,9 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // DefaultLength is the slot count of a Root whose Length is 0 or less.

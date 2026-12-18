@@ -1,6 +1,6 @@
 package primitive
 
-import "github.com/oneo-me/nsgo-ui/pkg/behavior"
+import "github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 
 // Orientation is the direction a component lays out its items and moves focus
 // along with arrow keys.

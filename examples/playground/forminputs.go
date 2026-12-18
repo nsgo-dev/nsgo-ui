@@ -6,14 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/numberinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/otpinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/passwordinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tokeninput"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/numberinput"
-	"github.com/oneo-me/nsgo-ui/pkg/otpinput"
-	"github.com/oneo-me/nsgo-ui/pkg/passwordinput"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/tokeninput"
 )
 
 // formInputsSection showcases the v0.5 additions to numberinput, otpinput,

@@ -3,15 +3,15 @@ package main
 import (
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/calendar"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dateinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/datepicker"
+	"github.com/nsgo-dev/nsgo-ui/pkg/timeinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/date"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/calendar"
-	"github.com/oneo-me/nsgo-ui/pkg/dateinput"
-	"github.com/oneo-me/nsgo-ui/pkg/datepicker"
-	"github.com/oneo-me/nsgo-ui/pkg/timeinput"
-	"github.com/oneo-me/nsgo-ui/pkg/value/date"
 )
 
 // dateTimesSection shows dateinput, timeinput and datepicker: a birthday

@@ -3,8 +3,8 @@ package behavior
 import (
 	"math"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/number"
 )
 
 // NumberRange is the value math of numeric inputs, sliders, progress bars and

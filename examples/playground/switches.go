@@ -5,17 +5,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/form"
+	"github.com/nsgo-dev/nsgo-ui/pkg/menu"
+	"github.com/nsgo-dev/nsgo-ui/pkg/numberinput"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
+	"github.com/nsgo-dev/nsgo-ui/pkg/radiogroup"
+	"github.com/nsgo-dev/nsgo-ui/pkg/segmented"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tabs"
+	"github.com/nsgo-dev/nsgo-ui/pkg/toggle"
+	"github.com/nsgo-dev/nsgo-ui/pkg/toolbar"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/form"
-	"github.com/oneo-me/nsgo-ui/pkg/menu"
-	"github.com/oneo-me/nsgo-ui/pkg/numberinput"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
-	"github.com/oneo-me/nsgo-ui/pkg/radiogroup"
-	"github.com/oneo-me/nsgo-ui/pkg/segmented"
-	"github.com/oneo-me/nsgo-ui/pkg/tabs"
-	"github.com/oneo-me/nsgo-ui/pkg/toggle"
-	"github.com/oneo-me/nsgo-ui/pkg/toolbar"
 )
 
 // switchesSection shows tabs, segmented controls, toggles, a toolbar and a
@@ -203,7 +203,7 @@ func switches(cx *core.Scope) core.Node {
 					}}},
 				}},
 				toolbar.Item{View: core.View{TestID: "bar-publish", Label: "Publish", Style: t.control(), Children: text("Publish"), Disabled: always, OnPress: func(core.PressEvent) {}}},
-				toolbar.Link{URL: "https://github.com/oneo-me/nsgo-ui", View: core.View{TestID: "bar-help", Label: "Help", Style: t.control(), Children: text("Help ↗")}},
+				toolbar.Link{URL: "https://github.com/nsgo-dev/nsgo-ui", View: core.View{TestID: "bar-help", Label: "Help", Style: t.control(), Children: text("Help ↗")}},
 			}}},
 			core.Text{TestID: "editor-state", Style: t.caption(), ContentFunc: func() string {
 				return fmt.Sprintf("font size %v, inserted %q", size.Get(), inserted.Get())

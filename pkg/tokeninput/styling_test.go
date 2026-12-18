@@ -3,10 +3,10 @@ package tokeninput_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/tokeninput"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/tokeninput"
 )
 
 func TestTokenInputSlotsAndStates(t *testing.T) {

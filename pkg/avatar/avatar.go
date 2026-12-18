@@ -33,8 +33,8 @@ package avatar
 import (
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Status is how far an avatar's picture has loaded.

@@ -60,9 +60,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // ReasonDelimiter is the reason of tokens committed as a delimiter is typed

@@ -4,13 +4,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/dialog"
+	"github.com/nsgo-dev/nsgo-ui/pkg/menu"
+	"github.com/nsgo-dev/nsgo-ui/pkg/popover"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
-	"github.com/oneo-me/nsgo-ui/pkg/dialog"
-	"github.com/oneo-me/nsgo-ui/pkg/menu"
-	"github.com/oneo-me/nsgo-ui/pkg/popover"
 )
 
 // Editor holds a filter popover with an arrow, a share menu that becomes a

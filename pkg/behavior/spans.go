@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/value/number"
 )
 
 // Span is a range on a track, as a booking of a room or a task on a

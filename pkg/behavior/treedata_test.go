@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 )
 
 // files is src/{ui/{button.go, menu.go}, main.go}, docs/{a.md}, go.mod.

@@ -1,8 +1,8 @@
 package primitive
 
 import (
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
 )
 
 // Part is what a component contributes to one of its parts (root, trigger,

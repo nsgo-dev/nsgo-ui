@@ -1,8 +1,8 @@
 package waterfall
 
 import (
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // The waterfall is a tree grid, as WAI-ARIA's treegrid pattern has it: its

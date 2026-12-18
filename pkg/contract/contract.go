@@ -15,10 +15,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
 )
 
 // Desktop starts an nsgotest.App in a macOS desktop environment, the one

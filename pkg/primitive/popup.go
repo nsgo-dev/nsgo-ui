@@ -1,6 +1,6 @@
 package primitive
 
-import "github.com/oneo-me/nsgo-ui/pkg/behavior"
+import "github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 
 // PopupState is what an overlay component's parts read of it to style
 // themselves, each method tracked inside reactive computations: a

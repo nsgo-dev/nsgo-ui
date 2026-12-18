@@ -5,8 +5,8 @@ import (
 	"sync"
 	"weak"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
 )
 
 // input is what one window's parts recorded of the user's input: the

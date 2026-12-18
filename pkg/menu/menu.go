@@ -48,12 +48,12 @@ import (
 	"strings"
 	"time"
 
+	imenubar "github.com/nsgo-dev/nsgo-ui/internal/menubar"
+	"github.com/nsgo-dev/nsgo-ui/internal/overlay"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	imenubar "github.com/oneo-me/nsgo-ui/internal/menubar"
-	"github.com/oneo-me/nsgo-ui/internal/overlay"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // level is one list of items with its overlay: the menu's own, or a

@@ -5,12 +5,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/alertdialog"
+	"github.com/nsgo-dev/nsgo-ui/pkg/drawer"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/alertdialog"
-	"github.com/oneo-me/nsgo-ui/pkg/drawer"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // sheetsSection shows a bottom sheet with snap points, a handle, an edge

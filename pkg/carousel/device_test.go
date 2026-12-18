@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/carousel"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/nsgo-ui/pkg/carousel"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // TestCarouselDragAndFlingOnDevice runs under `nsgo test -target` (android,

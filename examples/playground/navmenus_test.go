@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 )
 
 func TestPlaygroundNavMenus(t *testing.T) {

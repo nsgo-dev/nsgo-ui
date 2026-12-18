@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
 )
 
 // SnapPoint is a place a drawer's panel rests at, measured as how much of

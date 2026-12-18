@@ -1,6 +1,6 @@
 ---
 name: nsgo-ui
-description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/oneo-me/nsgo-ui) — pick a shipped headless component (button, input, textarea, label, checkbox, switch, slider, rating, tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, avatar, scrollarea, resizable, carousel, timeline, preferences, numberinput, passwordinput, otpinput, tokeninput, fileinput, select, autocomplete, calendar, dateinput, timeinput, datepicker, triggermenu, colorpicker, imagecropper, waterfall) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/oneo-me/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
+description: Build accessible, agent-operable interfaces for NSGo apps with nsgo-ui (github.com/nsgo-dev/nsgo-ui) — pick a shipped headless component (button, input, textarea, label, checkbox, switch, slider, rating, tabs, radiogroup, segmented, toggle, toolbar, collapsible, accordion, form, field, dialog, alertdialog, drawer, popover, menu, menubar, navigationmenu, tooltip, hovercard, toast, listbox, combobox, tree, command, progress, meter, pagination, separator, avatar, scrollarea, resizable, carousel, timeline, preferences, numberinput, passwordinput, otpinput, tokeninput, fileinput, select, autocomplete, calendar, dateinput, timeinput, datepicker, triggermenu, colorpicker, imagecropper, waterfall) or the agent-ready nsgoui wrappers, assemble a custom control from behavior and primitive, wire agent.Bridge with Section, Secret, Hidden and Confirm and expose it over MCP, and verify it all with contract tests. Use when code imports github.com/nsgo-dev/nsgo-ui or the user asks for nsgo-ui components, an agent bridge or contract tests in an NSGo app.
 ---
 
 # Build with nsgo-ui
@@ -11,8 +11,8 @@ nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `
 
 - The Go source matching the module version is the truth; read a package's doc before using it rather than guessing fields:
   ```sh
-  go doc -all github.com/oneo-me/nsgo-ui/pkg/tabs        # any package: tabs, primitive, agent, contract, ...
-  go list -m -f '{{.Dir}}' github.com/oneo-me/nsgo-ui # examples/playground uses every package
+  go doc -all github.com/nsgo-dev/nsgo-ui/pkg/tabs        # any package: tabs, primitive, agent, contract, ...
+  go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo-ui # examples/playground uses every package
   ```
 - For NSGo itself (`core.View`, `core.Style`, signals, `nsgotest`, `nsgo dev`), use the NSGo skill or `skills/nsgo` in the nsgo module.
 - `examples/playground` (in that directory) is a working example of every component, `behavior` primitive and `value` package, grouped as forms, navigation, overlays, collections, dates, display and layout, specialist controls and behaviors; its `console.go` drives them through `agent.Bridge` (approval, history, staged changes, slow actions). Each section has a headless test beside it.

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/alertdialog"
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
+	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	nsgoui "github.com/oneo-me/nsgo-ui/pkg/nsgoui"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/alertdialog"
-	"github.com/oneo-me/nsgo-ui/pkg/contract"
 )
 
 // NewBridge installs the bridge; call it before returning any child so

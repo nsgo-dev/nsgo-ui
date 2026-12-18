@@ -1,6 +1,6 @@
 // Package switchctl is a headless, unstyled switch built on core: a
 // setting that is on or off and takes effect at once. Its import path
-// is github.com/oneo-me/nsgo-ui/switch; switch is a Go keyword, so import
+// is github.com/nsgo-dev/nsgo-ui/switch; switch is a Go keyword, so import
 // it under a name such as switchctl.
 //
 //	switchctl.Root{Name: "wifi", DefaultChecked: true, View: core.View{Label: "Wi-Fi", Children: ...}}
@@ -19,9 +19,9 @@
 package switchctl
 
 import (
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // Root is a switch. Its View defaults to RoleSwitch; View.Label names it

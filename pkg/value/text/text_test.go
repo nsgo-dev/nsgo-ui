@@ -5,7 +5,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/oneo-me/nsgo-ui/pkg/value/text"
+	"github.com/nsgo-dev/nsgo-ui/pkg/value/text"
 )
 
 func TestFold(t *testing.T) {

@@ -4,10 +4,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/overlay"
+	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
+	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/internal/overlay"
-	"github.com/oneo-me/nsgo-ui/pkg/behavior"
-	"github.com/oneo-me/nsgo-ui/pkg/primitive"
 )
 
 // DefaultSubOpenDelay is how long the pointer rests on a SubTrigger before

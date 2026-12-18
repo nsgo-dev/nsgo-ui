@@ -29,7 +29,7 @@
 Requires Go 1.27+ and an [NSGo](https://github.com/nsgo-dev/nsgo) module.
 
 ```sh
-go get github.com/oneo-me/nsgo-ui
+go get github.com/nsgo-dev/nsgo-ui
 ```
 
 ## Usage
@@ -41,9 +41,9 @@ package main
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/nsgo-ui/pkg/agent"
-	"github.com/oneo-me/nsgo-ui/pkg/field"
-	"github.com/oneo-me/nsgo-ui/pkg/nsgoui"
+	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
+	"github.com/nsgo-dev/nsgo-ui/pkg/field"
+	"github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
 )
 
 func App(cx *core.Scope) core.Node {
@@ -63,7 +63,7 @@ func App(cx *core.Scope) core.Node {
 }
 ```
 
-Inspect any package's full API with `go doc -all github.com/oneo-me/nsgo-ui/pkg/<name>` (for example, `pkg/tabs`, `pkg/dialog`, `pkg/behavior`, `pkg/primitive`, `pkg/agent`, or `pkg/contract`), or explore every shipped component and behavior in [`examples/playground`](examples/playground).
+Inspect any package's full API with `go doc -all github.com/nsgo-dev/nsgo-ui/pkg/<name>` (for example, `pkg/tabs`, `pkg/dialog`, `pkg/behavior`, `pkg/primitive`, `pkg/agent`, or `pkg/contract`), or explore every shipped component and behavior in [`examples/playground`](examples/playground).
 
 ## Documentation
 
