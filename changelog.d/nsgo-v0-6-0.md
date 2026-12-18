@@ -5,4 +5,4 @@
 
 ### Fixed
 
-- Keep the caret where an edit left it when a controlled `input.Root` or `textarea.Root` rewrites the typed text, such as upper-casing it, instead of moving it back. (#171 by @houko)
+- Keep the caret in place when a controlled `input.Root` or `textarea.Root` rewrites the typed text. (#171 by @houko)

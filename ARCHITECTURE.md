@@ -9,11 +9,11 @@
 | `pkg/value/*` | Pure value helpers (`number`, `text`, `color`, `image`, `date`) with no scope ownership |
 | `pkg/behavior` | Scope-owned interaction primitives (focus, selection, drag-and-drop, gestures, popups, lists, canvas) and shared `Reason` vocabulary |
 | `pkg/primitive` | Component assembly kernel: controlled/uncontrolled state, input provenance, async actions, controllers, styling hooks, forms/fields, preferences, and agent registration |
-| `pkg/agent` | Per-graph semantic runtime bridge (`Snapshot`, `Query`, `Act`, `ActAsync`, `Observe`, `History`, `StageChanges`, `Tools`, `RegisterMCP`) and safety wrappers |
+| `pkg/agent` | Per-graph semantic runtime bridge (snapshots, queries, actions, history, staged changes, LLM tools and MCP) and safety wrappers |
 | `pkg/<component>` | Unstyled multi-part headless components composed from `pkg/behavior` and `pkg/primitive` |
-| `pkg/nsgoui` | Agent-ready visual wrappers (`Button`, `Input`, `Switch`, `Checkbox`, `Select[T]`, `Slider`) matching `nsgo/ui` styling |
+| `pkg/nsgoui` | Agent-ready visual wrappers of common `nsgo/ui` controls matching its styling |
 | `pkg/contract` | Headless WAI-ARIA pattern, RTL, focus, announcement, and agent-readiness verification over `nsgo/nsgotest` |
-| `internal/*` | Shared module internals (`overlay`, `popuplist`, `pick`, `gauge`, `segment`, `textfield`, `datelink`, `menubar`, `skilldocs`) |
+| `internal/*` | Kernels shared by several components (overlays, popup lists, text fields) and the skill snippet tests |
 | `skills/nsgo-ui` | Shipped AI coding agent skill and reference guides backed by executable snippets in `internal/skilldocs` |
 | `examples/playground` | Interactive workspace exercising every component, behavior primitive, value package, and the Agent Console |
 
