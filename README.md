@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://nsgo.dev"><img alt="Website" src="https://img.shields.io/badge/Website-nsgo.dev-0969da"></a>
+  <a href="https://nsgo.dev/ui/"><img alt="Website" src="https://img.shields.io/badge/Website-nsgo.dev%2Fui-0969da"></a>
   <a href="https://nsgo.dev/sponsors/"><img alt="Sponsors" src="https://img.shields.io/badge/Sponsors-nsgo.dev-ea4aaa?logo=githubsponsors&logoColor=white"></a>
 </p>
 
@@ -67,6 +67,7 @@ Inspect any package's full API with `go doc -all github.com/nsgo-dev/nsgo-ui/pkg
 
 ## Documentation
 
+- [Website & Guides](https://nsgo.dev/ui/): getting started, composition and styling, component catalog, custom primitives, agent bridge, and contract testing.
 - [Agent skill](skills/nsgo-ui/SKILL.md): task router and conventions for AI coding agents, with focused references under [`skills/nsgo-ui/references/`](skills/nsgo-ui/references/build-interface.md). Copy `skills/nsgo-ui` into your agent's skills directory (for example, `.claude/skills/nsgo-ui`).
 - [Architecture](ARCHITECTURE.md): package map, boundaries, core flows, and verification model.
 - [Changelog](CHANGELOG.md): release notes for the current release; see [GitHub Releases](https://github.com/nsgo-dev/nsgo-ui/releases) for published history and [GitHub Issues](https://github.com/nsgo-dev/nsgo-ui/issues) for planned work.

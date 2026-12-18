@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://nsgo.dev"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-nsgo.dev-0969da"></a>
+  <a href="https://nsgo.dev/zh/ui/"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-nsgo.dev%2Fzh%2Fui-0969da"></a>
   <a href="https://nsgo.dev/sponsors/"><img alt="赞助" src="https://img.shields.io/badge/%E8%B5%9E%E5%8A%A9-nsgo.dev-ea4aaa?logo=githubsponsors&logoColor=white"></a>
 </p>
 
@@ -67,6 +67,7 @@ func App(cx *core.Scope) core.Node {
 
 ## 文档
 
+- [官网与文档](https://nsgo.dev/zh/ui/)：快速开始、组合与样式、组件目录、自定义原语、Agent 桥接与契约测试指南。
 - [Agent 技能](../../skills/nsgo-ui/SKILL.md)：面向 AI 编程代理的选型路由与约定，按需参考位于 [`skills/nsgo-ui/references/`](../../skills/nsgo-ui/references/build-interface.md)。可将 `skills/nsgo-ui` 复制到代理的技能目录（例如 `.claude/skills/nsgo-ui`）。
 - [架构设计](../../ARCHITECTURE.md)：代码目录职责、设计边界、核心流程与验证体系。
 - [更新日志](../../CHANGELOG.md)：当前版本的发布说明；历史版本见 [GitHub Releases](https://github.com/nsgo-dev/nsgo-ui/releases)，后续规划见 [GitHub Issues](https://github.com/nsgo-dev/nsgo-ui/issues)。
