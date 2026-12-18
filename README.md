@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  Headless UI components, composable interaction primitives, an in-process semantic agent bridge, and contract testing helpers for <a href="https://github.com/nsgo-dev/nsgo">NSGo</a> applications. Built purely on NSGo public APIs with zero extra runtime dependencies.
+  An <a href="https://github.com/nsgo-dev/nsgo">NSGo</a> port of <a href="https://github.com/vercel-labs/ui">Vercel's UI SDK</a>: headless UI components, composable interaction primitives, an in-process semantic agent bridge, and contract testing helpers. Built purely on NSGo public APIs with zero extra runtime dependencies.
 </p>
 
 ## Install

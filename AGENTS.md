@@ -1,6 +1,6 @@
 # nsgo-ui
 
-Headless UI components, interaction primitives, an in-process semantic agent bridge, and contract testing helpers for NSGo. Read [ARCHITECTURE.md](ARCHITECTURE.md) before coding.
+An NSGo port of [Vercel's UI SDK](https://github.com/vercel-labs/ui): headless UI components, interaction primitives, an in-process semantic agent bridge, and contract testing helpers. Read [ARCHITECTURE.md](ARCHITECTURE.md) before coding.
 
 ## Principles
 

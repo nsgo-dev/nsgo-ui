@@ -4,7 +4,7 @@ description: What NSGo UI provides, how its packages layer together, and where t
 order: 1
 ---
 
-NSGo UI brings headless UI components, interaction primitives, an in-process semantic agent bridge, and WAI-ARIA contract tests to [NSGo](https://nsgo.dev/) apps. It uses only NSGo's public APIs with zero extra runtime dependencies.
+NSGo UI is an [NSGo](https://nsgo.dev/) port of [Vercel's UI SDK](https://github.com/vercel-labs/ui), bringing headless UI components, interaction primitives, an in-process semantic agent bridge, and WAI-ARIA contract tests to NSGo apps. It uses only NSGo's public APIs with zero extra runtime dependencies.
 
 Install an `agent.Bridge` in your root component, then compose screens from `pkg/nsgoui` wrappers or unstyled components under `pkg/`:
 

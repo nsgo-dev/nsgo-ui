@@ -1,6 +1,6 @@
 # nsgo-ui architecture
 
-`nsgo-ui` is a headless UI behavior, component, and agent-runtime module for [NSGo](https://github.com/nsgo-dev/nsgo). It layers interaction controllers, a component assembly kernel, unstyled multi-part components, an in-process semantic agent bridge, and contract testing helpers on top of NSGo's public APIs without modifying NSGo core.
+`nsgo-ui` is an [NSGo](https://github.com/nsgo-dev/nsgo) port of [Vercel's UI SDK](https://github.com/vercel-labs/ui), providing headless UI behaviors, components, and an agent runtime. It layers interaction controllers, a component assembly kernel, unstyled multi-part components, an in-process semantic agent bridge, and contract testing helpers on top of NSGo's public APIs without modifying NSGo core.
 
 ## Code map
 
