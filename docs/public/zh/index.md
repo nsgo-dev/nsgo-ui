@@ -4,7 +4,7 @@ description: NSGo UI 提供哪些能力、各包如何分层协作，以及从�
 order: 1
 ---
 
-NSGo UI 为 [NSGo](https://nsgo.dev/zh/) 应用提供无头 UI 组件、交互原语、进程内语义 Agent 桥接与 WAI-ARIA 契约测试。它只使用 NSGo 公开 API，零额外运行时依赖。
+NSGo UI 是 [Vercel UI SDK](https://github.com/vercel-labs/ui) 的 [NSGo](https://nsgo.dev/zh/) 移植版本，为 NSGo 应用提供无头 UI 组件、交互原语、进程内语义 Agent 桥接与 WAI-ARIA 契约测试。它只使用 NSGo 公开 API，零额外运行时依赖。
 
 在根组件中安装 `agent.Bridge`，然后使用 `pkg/nsgoui` 包装控件或 `pkg/` 下的无头组件组合界面：
 

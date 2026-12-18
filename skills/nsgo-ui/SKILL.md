@@ -5,7 +5,7 @@ description: Build accessible, agent-operable interfaces for NSGo apps with nsgo
 
 # Build with nsgo-ui
 
-nsgo-ui adds unstyled, keyboard-complete components to NSGo, and an in-process `agent.Bridge` through which AI agents read and operate them by label. It draws nothing: you style the `core.View` each part takes.
+nsgo-ui (an NSGo port of Vercel's UI SDK) adds unstyled, keyboard-complete components to NSGo, and an in-process `agent.Bridge` through which AI agents read and operate them by label. It draws nothing: you style the `core.View` each part takes.
 
 ## Read first
 

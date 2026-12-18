@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  面向 <a href="https://github.com/nsgo-dev/nsgo">NSGo</a> 应用的无头 UI 组件库、可组合交互原语、进程内语义 Agent 桥接与契约测试工具。纯基于 NSGo 公开 API 构建，零额外运行时依赖。
+  <a href="https://github.com/vercel-labs/ui">Vercel UI SDK</a> 的 <a href="https://github.com/nsgo-dev/nsgo">NSGo</a> 移植版本：无头 UI 组件库、可组合交互原语、进程内语义 Agent 桥接与契约测试工具。纯基于 NSGo 公开 API 构建，零额外运行时依赖。
 </p>
 
 ## 安装
