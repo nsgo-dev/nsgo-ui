@@ -26,10 +26,10 @@ Headless UI components, interaction primitives, an in-process semantic agent bri
 - Update a document only when a fact its reader needs changes.
 - Avoid secondary labels and descriptions that restate a heading or value; let the layout explain.
 - Write only what code and comments cannot show: purpose, boundaries, and reasons, not names, fields, defaults, or step-by-step behavior.
-- Keep each document within its budget (`README.md` and `README.zh-CN.md` 16 KiB, `ARCHITECTURE.md` 12 KiB, `AGENTS.md` 4 KiB); check its size after editing and trim before handing off when over budget.
-- Record completed user-visible outcomes as one-clause bullets with author credits (`(#12 by @alice)`) in kebab-case `changelog.d/` fragments under Keep a Changelog `###` headings, never directly in `CHANGELOG.md`.
+- Keep each document within its budget (`README.md` and `docs/readme/README.zh-CN.md` 16 KiB, `ARCHITECTURE.md` 12 KiB, `AGENTS.md` 4 KiB); check its size after editing and trim before handing off when over budget.
+- Record completed user-visible outcomes as one-sentence bullets (at most 120 characters, user impact only) crediting each pull request's author (`(#12 by @alice)`) in kebab-case `changelog.d/` fragments under Keep a Changelog `###` headings, never directly in `CHANGELOG.md`.
 - Integrate `changelog.d/` into `CHANGELOG.md` at release time and remove the published section once its GitHub Release is live.
 - Do not write or maintain roadmap files in the repository; track planned work and gaps in GitHub Issues.
 - Repair documents you touch instead of only appending to them.
-- Keep `README.md` and `README.zh-CN.md` equivalent; all other documents and code comments are English.
+- Keep `README.md` at the root and its translations under `docs/readme/` equivalent; all other documents and code comments are English.
 - Keep documentation on the code branch and reconcile it during merges.
