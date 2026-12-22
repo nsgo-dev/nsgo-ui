@@ -84,6 +84,10 @@ go tool nsgo dev examples/playground
 
 修改代码前请先阅读 [ARCHITECTURE.md](../../ARCHITECTURE.md)，协作与文档规则见 [AGENTS.md](../../AGENTS.md)。
 
+## 赞助
+
+<a href="https://blacksmith.sh"><img src="../../.github/sponsors/blacksmith-powered-wob.png" alt="CI powered by Blacksmith" width="300"></a>
+
 ## 许可证
 
 采用 Apache License 2.0 许可，完整条款见 [LICENSE](../../LICENSE)。除非另有明确声明，任何有意提交以纳入本项目的贡献均默认按 Apache-2.0 许可，不附加额外条款或条件。
