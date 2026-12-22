@@ -84,6 +84,10 @@ go tool nsgo dev examples/playground
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing code and [AGENTS.md](AGENTS.md) for repository working rules.
 
+## Sponsors
+
+<a href="https://blacksmith.sh"><img src=".github/sponsors/blacksmith-powered-wob.png" alt="CI powered by Blacksmith" width="300"></a>
+
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work is licensed under Apache-2.0, without additional terms or conditions.
