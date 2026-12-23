@@ -132,17 +132,24 @@ func menus(cx *core.Scope) core.Node {
 	var rows []core.Node
 	for _, name := range files {
 		rows = append(rows, menu.ContextTrigger{Payload: name, View: core.View{
-			TestID: "file-" + name, Label: name, Role: core.RoleButton, OnPress: func(core.PressEvent) { last.Set("open " + name) },
+			TestID: "ctx-file-" + name, Label: name, Role: core.RoleButton, OnPress: func(core.PressEvent) { last.Set("open " + name) },
 			Style:    t.row().Merge(core.Style{BorderWidth: 1, BorderColor: t.Border()}),
 			Children: text(name),
 		}})
 	}
+	fileAction := func(verb, suffix string) {
+		if name, _ := ctl.Payload().(string); name != "" {
+			last.Set(verb + " " + name + suffix)
+			return
+		}
+		last.Set(verb + suffix)
+	}
 	fileMenu := menu.Root{Label: "File", Controller: ctl, Children: append(rows,
 		menu.Content{View: panel("file-list",
-			menu.Item{Value: "rename", OnSelect: func(_ string, d *primitive.Details) { last.Set("rename " + ctl.Payload().(string)) }, View: row("file-rename", "Rename")},
-			menu.Item{Value: "duplicate", OnSelect: func(_ string, d *primitive.Details) { last.Set("duplicate " + ctl.Payload().(string)) }, View: row("file-duplicate", "Duplicate")},
+			menu.Item{Value: "rename", OnSelect: func(_ string, _ *primitive.Details) { fileAction("rename", "") }, View: row("file-rename", "Rename")},
+			menu.Item{Value: "duplicate", OnSelect: func(_ string, _ *primitive.Details) { fileAction("duplicate", "") }, View: row("file-duplicate", "Duplicate")},
 			menu.Item{Value: "trash", Destructive: true, OnSelect: func(_ string, d *primitive.Details) {
-				last.Set("trash " + ctl.Payload().(string) + " · " + d.Reason.String())
+				fileAction("trash", " · "+d.Reason.String())
 			}, View: row("file-trash", "Move to trash")},
 		)},
 	)}

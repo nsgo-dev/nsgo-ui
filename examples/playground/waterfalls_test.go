@@ -41,6 +41,9 @@ func TestWaterfallsSection(t *testing.T) {
 	if got := app.Find("id:waterfall-hero-bar").Props.Label; got != "Start 340 ms, duration 520 ms" {
 		t.Fatalf("the hero bar reads %q", got)
 	}
+	if !app.Exists("id:waterfall-document-load") || !app.Exists("id:waterfall-hero-load") {
+		t.Fatal("expected distinct per-row load mark TestIDs")
+	}
 	app.Press("id:waterfall-fit")
 	if !app.Exists("id:waterfall-axis >> text:1.5 s") {
 		t.Fatalf("the axis does not reach 1.5 s after Fit\n%s", app.Dump())

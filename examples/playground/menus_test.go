@@ -64,12 +64,12 @@ func TestPlaygroundMenus(t *testing.T) {
 	}
 
 	// Each file opens the context menu with its own name.
-	app.RightClick("id:file-Budget.xlsx")
+	app.RightClick("id:ctx-file-Budget.xlsx")
 	app.Press("id:file-trash")
 	if !strings.HasSuffix(state(), "trash Budget.xlsx · itemPress") {
 		t.Fatalf("context menu: state %q", state())
 	}
-	app.LongPress("id:file-Notes.txt")
+	app.LongPress("id:ctx-file-Notes.txt")
 	app.Press("id:file-rename")
 	if !strings.HasSuffix(state(), "rename Notes.txt") {
 		t.Fatalf("long press: state %q", state())
@@ -102,5 +102,35 @@ func TestPlaygroundMenus(t *testing.T) {
 	app.Settle()
 	if got := state(); !strings.HasPrefix(got, "wrap off · large") || !strings.HasSuffix(got, "messages · imperative") {
 		t.Fatalf("agent: state %q", got)
+	}
+}
+
+func TestPlaygroundFileMenuWithoutPayload(t *testing.T) {
+	app, bridge := mount(t, alone(menusSection))
+	state := func() string { return app.Find("id:menus-state").Text }
+
+	// Triggering File menu items via Agent Bridge without opening from a
+	// ContextTrigger leaves ctl.Payload() nil; each item must handle it
+	// gracefully instead of panicking.
+	for _, tc := range []struct {
+		item string
+		want string
+	}{
+		{"Rename", "rename"},
+		{"Duplicate", "duplicate"},
+		{"Move to trash", "trash · imperative"},
+	} {
+		app.Post(func() {
+			res := bridge.Act(context.Background(), []agent.Step{
+				{Ref: "File", Action: "activate", Args: []any{tc.item}},
+			})
+			if !res.OK {
+				t.Errorf("File.activate(%q): %+v", tc.item, res)
+			}
+		})
+		app.Settle()
+		if got := state(); !strings.HasSuffix(got, "· "+tc.want) {
+			t.Fatalf("after File.activate(%q): state = %q, want suffix %q", tc.item, got, "· "+tc.want)
+		}
 	}
 }

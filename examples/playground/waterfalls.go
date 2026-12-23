@@ -51,15 +51,17 @@ func requests(_ *core.Scope, t theme) core.Node {
 		return core.Style{Width: core.Pt(w), MinWidth: core.Pt(w), FlexShrink: core.Shrink(0)}
 	}
 	// A line at the load event, across the timeline.
-	mark := waterfall.Mark{At: pageLoaded, View: core.View{TestID: "waterfall-load",
-		Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Width: core.Pt(1)},
-		Children: []core.Node{core.Func(func(cx *core.Scope) core.Node {
-			at := primitive.Var(cx, "waterfall-mark")
-			return core.View{StyleFunc: func() core.Style {
-				return core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Width: core.Pt(1),
-					Left: core.Pct(float32(at())), Background: t.Danger()}
-			}}
-		})}}}
+	mark := func(id string) core.Node {
+		return waterfall.Mark{At: pageLoaded, View: core.View{TestID: id + "-load",
+			Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Width: core.Pt(1)},
+			Children: []core.Node{core.Func(func(cx *core.Scope) core.Node {
+				at := primitive.Var(cx, "waterfall-mark")
+				return core.View{StyleFunc: func() core.Style {
+					return core.Style{Position: core.Absolute, Top: core.Pt(0), Bottom: core.Pt(0), Width: core.Pt(1),
+						Left: core.Pct(float32(at())), Background: t.Danger()}
+				}}
+			})}}}
+	}
 	return core.View{Style: core.Style{Gap: 8}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
 			button("zoom-in", "Zoom in", func() { _ = ctl.Zoom(2) }),
@@ -107,7 +109,7 @@ func requests(_ *core.Scope, t theme) core.Node {
 										Left: core.Pct(float32(start())), Width: core.Pct(float32(max(size(), 0.5))), Background: t.Accent()}
 								}}
 							})}}},
-						mark,
+						mark(id),
 					}}},
 				}}}
 			},

@@ -173,7 +173,7 @@ func navMenus(cx *core.Scope) core.Node {
 										Right:      core.Pt(0),
 										Bottom:     core.Pt(0),
 										Height:     core.Pt(2),
-										Background: cx.Palette().Accent,
+										Background: t.Accent(),
 									}},
 								},
 							},

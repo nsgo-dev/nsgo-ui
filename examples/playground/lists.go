@@ -94,12 +94,23 @@ func taskPicker(cx *core.Scope) core.Node {
 		KeyHandler:    primitive.KeyHandler,
 	})
 	v = behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
-		Count:         func() int { return len(lb.Rows()) },
-		Key:           func(i int) any { return lb.Rows()[i].ID() },
+		Count: func() int { return len(lb.Rows()) },
+		Key: func(i int) any {
+			rows := lb.Rows()
+			if i < 0 || i >= len(rows) {
+				return i
+			}
+			return rows[i].ID()
+		},
 		EstimatedSize: 28,
 		Keep:          func() []int { return []int{lb.HighlightedIndex()} },
 		Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
-			r := lb.Rows()[row.Index()]
+			rows := lb.Rows()
+			i := row.Index()
+			if i < 0 || i >= len(rows) {
+				return core.View{}
+			}
+			r := rows[i]
 			switch r.Kind {
 			case behavior.ListRowGroup:
 				return core.Text{Content: r.Label, Style: t.caption().Merge(core.Style{Padding: core.Symmetric(6, 8)})}
@@ -186,11 +197,18 @@ func logView(cx *core.Scope) core.Node {
 			TestID: "log",
 			Style:  t.list().Merge(core.Style{Height: core.Pt(180)}),
 			Count:  func() int { return len(lines.Get()) },
-			Key:    func(i int) any { return lines.Get()[i] },
+			Key: func(i int) any {
+				cur := lines.Get()
+				if i < 0 || i >= len(cur) {
+					return i
+				}
+				return cur[i]
+			},
 			Row: func(cx *core.Scope, row core.ListRow) core.Node {
 				return core.Text{Style: t.mono().Merge(core.Style{Padding: core.Symmetric(2, 8)}), ContentFunc: func() string {
-					if i := row.Index(); i < len(lines.Get()) {
-						return lines.Get()[i]
+					cur := lines.Get()
+					if i := row.Index(); i >= 0 && i < len(cur) {
+						return cur[i]
 					}
 					return ""
 				}}
@@ -221,19 +239,34 @@ func wheel(cx *core.Scope, label, id string, labels []string, disabled func(int)
 	}
 	comp := primitive.New(cx, primitive.Spec{Kind: "scrollpicker", Label: label, Role: core.RoleAdjustable, Closed: true})
 	state := primitive.NewState(cx, primitive.StateOptions[string]{
-		Value: func() string { return labels[value.Get()] },
+		Value: func() string {
+			i := value.Get()
+			if i < 0 || i >= len(labels) {
+				return ""
+			}
+			return labels[i]
+		},
 		OnChange: func(v string, _ *primitive.Details) {
-			value.Set(slices.Index(labels, v))
+			if idx := slices.Index(labels, v); idx >= 0 {
+				value.Set(idx)
+			}
 		},
 	})
 	primitive.NewChoice(comp, state, func() []agent.Item { return items })
 	p := behavior.NewScrollPicker(cx, behavior.ScrollPickerOptions{
-		Count:    func() int { return len(labels) },
-		Label:    func(i int) string { return labels[i] },
+		Count: func() int { return len(labels) },
+		Label: func(i int) string {
+			if i < 0 || i >= len(labels) {
+				return ""
+			}
+			return labels[i]
+		},
 		Disabled: disabled,
 		Value:    value.Get,
 		OnValueChange: func(i int, reason behavior.Reason) {
-			state.Set(labels[i], reason)
+			if i >= 0 && i < len(labels) {
+				state.Set(labels[i], reason)
+			}
 		},
 		ItemSize: 28,
 	})

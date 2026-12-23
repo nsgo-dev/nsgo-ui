@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-ui/pkg/contract"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -13,13 +14,26 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 		t.Helper()
 		var got theme
 		var pal core.Palette
-		nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 			cx.SetTheme(uiSDKTheme())
 			cx.SetSubtreeAppearance(appearance)
 			got = newTheme(cx)
 			pal = cx.Palette()
 			return core.View{
-				Style: core.Style{Background: got.Paper(), Color: got.Ink()},
+				TestID: "root",
+				Style:  core.Style{Background: got.Paper(), Color: got.Ink()},
+				Children: []core.Node{
+					core.View{TestID: "card", Style: got.card()},
+					core.View{TestID: "control", Style: got.control()},
+					core.View{TestID: "row", Style: got.row()},
+					core.View{TestID: "panel", Style: got.panel()},
+					core.View{TestID: "backdrop", Style: got.backdrop().Merge(core.Style{Height: core.Pt(10)})},
+					core.View{TestID: "codebox", Style: got.codeBox()},
+					core.View{TestID: "surface3", Style: core.Style{Height: core.Pt(10), Background: got.Surface3(), BorderWidth: 1, BorderColor: got.LineDisabled()}},
+					core.View{TestID: "danger-tint", Style: core.Style{Height: core.Pt(10), Background: got.DangerTint(), OutlineWidth: 3, OutlineColor: got.Halo()}},
+					core.Text{TestID: "caption", Content: "Caption", Style: got.caption()},
+					core.Text{TestID: "mono", Content: "Mono", Style: got.mono()},
+				},
 			}
 		}, desktopOpts...)
 
@@ -28,82 +42,53 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 			want = darkTokens
 		}
 
-		// Warm-neutral tokens
-		if got.Ink() != want.ink {
-			t.Fatalf("Ink = %#x, want %#x", got.Ink(), want.ink)
-		}
-		if got.Paper() != want.paper {
-			t.Fatalf("Paper = %#x, want %#x", got.Paper(), want.paper)
-		}
-		if got.Surface1() != want.surface1 {
-			t.Fatalf("Surface1 = %#x, want %#x", got.Surface1(), want.surface1)
-		}
-		if got.Surface2() != want.surface2 {
-			t.Fatalf("Surface2 = %#x, want %#x", got.Surface2(), want.surface2)
-		}
-		if got.Surface3() != want.surface3 {
-			t.Fatalf("Surface3 = %#x, want %#x", got.Surface3(), want.surface3)
-		}
-		if got.LineStrong() != want.line {
-			t.Fatalf("LineStrong = %#x, want %#x", got.LineStrong(), want.line)
-		}
-		if got.LineFaint() != want.lineFaint {
-			t.Fatalf("LineFaint = %#x, want %#x", got.LineFaint(), want.lineFaint)
-		}
-		if got.LineDisabled() != want.lineDisabled {
-			t.Fatalf("LineDisabled = %#x, want %#x", got.LineDisabled(), want.lineDisabled)
-		}
-		if got.Tint() != want.tint {
-			t.Fatalf("Tint = %#x, want %#x", got.Tint(), want.tint)
-		}
-		if got.Muted() != want.muted {
-			t.Fatalf("Muted = %#x, want %#x", got.Muted(), want.muted)
-		}
-		if got.Danger() != want.danger {
-			t.Fatalf("Danger = %#x, want %#x", got.Danger(), want.danger)
-		}
-		if got.Accent() != want.ink {
-			t.Fatalf("Accent = %#x, want Ink %#x", got.Accent(), want.ink)
-		}
-		if got.Halo() != want.ink.Faded(0.22) {
-			t.Fatalf("Halo = %#x, want %#x", got.Halo(), want.ink.Faded(0.22))
-		}
-		if got.DangerTint() != mixColor(want.danger, want.surface2, 0.09) {
-			t.Fatalf("DangerTint = %#x, want %#x", got.DangerTint(), mixColor(want.danger, want.surface2, 0.09))
-		}
-		if got.BackdropColor() != want.backdrop {
-			t.Fatalf("BackdropColor = %#x, want %#x", got.BackdropColor(), want.backdrop)
-		}
-
 		// Active core.Palette stays in sync with the ui-sdk theme.
-		if pal.Background != want.paper || pal.Surface != want.surface1 || pal.Text != want.ink || pal.Border != want.line || pal.Accent != want.ink || pal.AccentText != want.paper || pal.Danger != want.danger {
+		if pal.Background != want.paper || pal.Surface != want.surface1 || pal.Text != want.ink ||
+			pal.TextMuted != want.muted || pal.Border != want.line || pal.Accent != want.ink ||
+			pal.AccentText != want.paper || pal.Danger != want.danger || pal.Focus != want.halo ||
+			pal.SurfaceHover != want.tint {
 			t.Fatalf("core.Palette mismatch for dark=%v: %+v", dark, pal)
 		}
 
-		// Component helper styles use aligned radii, typography, focus halo, and shadows.
-		if card := got.card(); card.CornerRadius != radiusSurface || card.Background != want.surface1 || card.BorderColor != want.lineFaint || len(card.Shadows) == 0 {
-			t.Fatalf("unexpected card style: %+v", card)
+		// Statically styled views resolve semantic tokens against the active palette.
+		if root := app.Find("id:root"); root.Style.Background != want.paper {
+			t.Fatalf("root bg = %#x, want %#x", root.Style.Background, want.paper)
 		}
-		if ctrl := got.control(); ctrl.CornerRadius != radiusControl || ctrl.Background != want.surface1 || ctrl.BorderColor != want.line || ctrl.Color != want.ink || len(ctrl.Shadows) != 1 || ctrl.FocusVisible == nil || ctrl.FocusVisible.OutlineColor != want.halo || ctrl.FocusVisible.OutlineWidth != 3 {
-			t.Fatalf("unexpected control style: %+v", ctrl)
+		card := app.Find("id:card")
+		if card.Style.CornerRadius != radiusSurface || card.Style.Background != want.surface1 || card.Style.BorderColor != want.lineFaint || card.Style.Effects == nil || len(card.Style.Effects.Shadows) != 1 || card.Style.Effects.Shadows[0].Color != want.shadow1[1].Color {
+			t.Fatalf("unexpected resolved card style: %+v", card.Style)
 		}
-		if row := got.row(); row.CornerRadius != radiusRow || row.Color != want.ink || row.MinHeight != core.Pt(sizeItem) {
+		ctrl := app.Find("id:control")
+		if ctrl.Style.CornerRadius != radiusControl || ctrl.Style.Background != want.surface1 || ctrl.Style.BorderColor != want.line || ctrl.Style.Effects == nil || len(ctrl.Style.Effects.Shadows) != 1 || ctrl.Style.Effects.Shadows[0].Color != want.shadowDrop[0].Color {
+			t.Fatalf("unexpected resolved control style: %+v", ctrl.Style)
+		}
+		if raw := got.control(); raw.FocusVisible == nil || raw.FocusVisible.OutlineWidth != 3 {
+			t.Fatalf("unexpected control focus ring: %+v", raw.FocusVisible)
+		}
+		if row := got.row(); row.CornerRadius != radiusRow || row.MinHeight != core.Pt(sizeItem) {
 			t.Fatalf("unexpected row style: %+v", row)
 		}
-		if panel := got.panel(); panel.CornerRadius != radiusPopup || panel.Background != want.surface2 || panel.BorderColor != want.line || len(panel.Shadows) != 2 {
-			t.Fatalf("unexpected panel style: %+v", panel)
+		panel := app.Find("id:panel")
+		if panel.Style.CornerRadius != radiusPopup || panel.Style.Background != want.surface2 || panel.Style.BorderColor != want.line || panel.Style.Effects == nil || len(panel.Style.Effects.Shadows) != 2 || panel.Style.Effects.Shadows[0].Color != want.shadowFloat[0].Color || panel.Style.Effects.Shadows[1].Color != want.shadowFloat[1].Color {
+			t.Fatalf("unexpected resolved panel style: %+v", panel.Style)
 		}
-		if bd := got.backdrop(); bd.Background != want.backdrop {
-			t.Fatalf("unexpected backdrop style: %+v", bd)
+		if bd := app.Find("id:backdrop"); bd.Style.Background != want.backdrop {
+			t.Fatalf("backdrop bg = %#x, want %#x", bd.Style.Background, want.backdrop)
 		}
-		if cb := got.codeBox(); cb.CornerRadius != radiusControl || cb.Background != want.tint || cb.BorderColor != want.lineFaint {
-			t.Fatalf("unexpected codeBox style: %+v", cb)
+		if cb := app.Find("id:codebox"); cb.Style.CornerRadius != radiusControl || cb.Style.Background != want.tint || cb.Style.BorderColor != want.lineFaint {
+			t.Fatalf("unexpected resolved codeBox style: %+v", cb.Style)
 		}
-		if cap := got.caption(); cap.Color != want.muted || cap.FontSize != textSM || cap.LineHeight != textLeading {
-			t.Fatalf("unexpected caption style: %+v", cap)
+		if s3 := app.Find("id:surface3"); s3.Style.Background != want.surface3 || s3.Style.BorderColor != want.lineDisabled {
+			t.Fatalf("surface3 = bg:%#x border:%#x, want bg:%#x border:%#x", s3.Style.Background, s3.Style.BorderColor, want.surface3, want.lineDisabled)
 		}
-		if mono := got.mono(); mono.FontFamily != ui.Mono || mono.FontSize != textXS || mono.LineHeight != textLeading || mono.Color != want.ink {
-			t.Fatalf("unexpected mono style: %+v", mono)
+		if dt := app.Find("id:danger-tint"); dt.Style.Background != want.dangerTint || dt.Style.Outline.Color != want.halo {
+			t.Fatalf("danger-tint = bg:%#x outline:%#x, want bg:%#x outline:%#x", dt.Style.Background, dt.Style.Outline.Color, want.dangerTint, want.halo)
+		}
+		if cap := app.Find("id:caption"); cap.TextStyle.Color != want.muted || cap.TextStyle.Font.Size != textSM || cap.TextStyle.LineHeight != textLeading {
+			t.Fatalf("unexpected resolved caption text style: %+v", cap.TextStyle)
+		}
+		if mono := app.Find("id:mono"); mono.TextStyle.Font.Family != ui.Mono || mono.TextStyle.Font.Size != textXS || mono.TextStyle.LineHeight != textLeading || mono.TextStyle.Color != want.ink {
+			t.Fatalf("unexpected resolved mono text style: %+v", mono.TextStyle)
 		}
 		if len(got.ShadowDrop()) != 1 || len(got.ShadowDropPressed()) != 1 || len(got.Shadow1()) != 2 || len(got.ShadowFloat()) != 2 || len(got.Shadow2()) != 3 || len(got.Shadow3()) != 3 {
 			t.Fatalf("unexpected shadow hierarchy lengths")
@@ -112,4 +97,70 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 
 	t.Run("light", func(t *testing.T) { checkScheme(t, core.AppearanceLight, false) })
 	t.Run("dark", func(t *testing.T) { checkScheme(t, core.AppearanceDark, true) })
+}
+
+func TestPlaygroundThemeToggleUpdatesWorkspaceViews(t *testing.T) {
+	app := nsgotest.Start(t, Root, contract.Desktop, nsgotest.Size(1180, 800))
+
+	// Mutate workspace state before switching theme so we also confirm state
+	// is preserved (no tree rebuild).
+	app.Clear("id:project-name")
+	app.Type("id:project-name", "Horizon")
+
+	checkPalette := func(label string, want uiTokens) {
+		t.Helper()
+		if got := app.Find("id:window").Style.Background; got != want.paper {
+			t.Fatalf("%s window bg = %#x, want %#x", label, got, want.paper)
+		}
+		if got := app.Find("id:catalog-sidebar").Style.Background; got != want.surface1 {
+			t.Fatalf("%s sidebar bg = %#x, want %#x", label, got, want.surface1)
+		}
+		if got := app.Find("id:agent-console").Style.Background; got != want.surface1 {
+			t.Fatalf("%s console bg = %#x, want %#x", label, got, want.surface1)
+		}
+		// Workspace card (static Style: t.card() on agent.Section).
+		panel := app.Find("id:catalog-panel-forms")
+		if len(panel.Children) < 2 {
+			t.Fatalf("%s catalog-panel-forms has %d children", label, len(panel.Children))
+		}
+		card := panel.Children[1]
+		if card.Style.Background != want.surface1 || card.Style.BorderColor != want.lineFaint {
+			t.Fatalf("%s workspace card = bg:%#x border:%#x, want bg:%#x border:%#x",
+				label, card.Style.Background, card.Style.BorderColor, want.surface1, want.lineFaint)
+		}
+		if card.Style.Effects == nil || len(card.Style.Effects.Shadows) == 0 || card.Style.Effects.Shadows[0].Color != want.shadow1[1].Color {
+			t.Fatalf("%s workspace card shadow mismatch: %+v", label, card.Style.Effects)
+		}
+		// Workspace control (static Style: t.control()).
+		ctrl := app.Find("id:tc-send")
+		if ctrl.Style.Background != want.surface1 || ctrl.Style.BorderColor != want.line {
+			t.Fatalf("%s workspace control = bg:%#x border:%#x, want bg:%#x border:%#x",
+				label, ctrl.Style.Background, ctrl.Style.BorderColor, want.surface1, want.line)
+		}
+		// Workspace caption text (static Style: t.caption()).
+		cap := app.Find("id:code-state")
+		if cap.TextStyle.Color != want.muted {
+			t.Fatalf("%s workspace caption color = %#x, want %#x", label, cap.TextStyle.Color, want.muted)
+		}
+		// Workspace heading text inherits window text color.
+		heading := app.Find("id:catalog-heading-forms")
+		if heading.TextStyle.Color != want.ink {
+			t.Fatalf("%s workspace heading color = %#x, want %#x", label, heading.TextStyle.Color, want.ink)
+		}
+	}
+
+	app.Press("id:sidebar-scheme-light")
+	checkPalette("light", lightTokens)
+
+	app.Press("id:sidebar-scheme-dark")
+	checkPalette("dark", darkTokens)
+	if got := app.Find("id:project-name").Text; got != "Horizon" {
+		t.Fatalf("project name lost after switching to dark: %q", got)
+	}
+
+	app.Press("id:sidebar-scheme-light")
+	checkPalette("light-again", lightTokens)
+	if got := app.Find("id:project-name").Text; got != "Horizon" {
+		t.Fatalf("project name lost after switching back to light: %q", got)
+	}
 }
