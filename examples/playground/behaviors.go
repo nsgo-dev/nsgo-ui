@@ -12,7 +12,6 @@ import (
 	"github.com/nsgo-dev/nsgo-ui/pkg/value/number"
 	textmatch "github.com/nsgo-dev/nsgo-ui/pkg/value/text"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/ui"
 )
 
 // behaviorsSection shows the behavior primitives the shipped components
@@ -282,7 +281,7 @@ func filterDemo(cx *core.Scope) core.Node {
 		Keywords: func(i int) []string { return languages[i].keywords },
 	})
 	return core.View{Style: core.Style{Gap: 6, Width: core.Pt(240)}, Children: []core.Node{
-		ui.Input{TestID: "language-query", Placeholder: "Filter languages", Value: query.Get, OnChange: query.Set},
+		core.Input{TestID: "language-query", Placeholder: "Filter languages", Value: query.Get, OnChange: query.Set, Style: t.input()},
 		core.Each(f.Matches, func(i int) int { return i }, func(cx *core.Scope, i func() int, _ func() int) core.Node {
 			name := languages[i()].name
 			return core.View{TestID: "language-" + name, Label: name, Style: t.row(), Children: []core.Node{

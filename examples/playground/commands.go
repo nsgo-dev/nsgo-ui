@@ -91,14 +91,14 @@ func palettes(cx *core.Scope) core.Node {
 
 	rowView := func(id string, extra ...core.Node) core.View {
 		return core.View{TestID: id, Class: "data-pending:opacity-60 data-error:text-red-600",
-			Style:    t.row().Merge(core.Style{Gap: 8, Focus: &core.Style{Background: t.Hover()}}),
+			Style:    t.row().Merge(core.Style{Gap: 8, Focus: &core.Style{Background: t.Tint()}}),
 			Children: extra}
 	}
 	commandsPalette := command.Root{
 		Items:      items,
 		EmptyItems: recent,
 		View: core.View{TestID: "command-list-root", Label: "Command list", Style: core.Style{Gap: 6, Width: core.Pt(300)}, Children: []core.Node{
-			command.Input{View: core.Input{TestID: "actions-input", Placeholder: "Type a command", Style: core.Style{Padding: core.Symmetric(6, 8)}}},
+			command.Input{View: core.Input{TestID: "actions-input", Placeholder: "Type a command", Style: t.input()}},
 			command.List{View: core.View{TestID: "actions-list", Style: core.Style{Gap: 2}, Children: []core.Node{
 				command.Empty{View: core.View{Style: t.row().Merge(t.caption()), Children: text("No command matches")}},
 				command.Entries{
@@ -142,7 +142,7 @@ func palettes(cx *core.Scope) core.Node {
 		OnQueryChange: func(q string, _ *primitive.Details) { query.Set(q) },
 		OnSelect:      ran,
 		View: core.View{TestID: "issues", Label: "Issue search", Style: core.Style{Gap: 6, Width: core.Pt(260)}, Children: []core.Node{
-			command.Input{View: core.Input{TestID: "issues-input", Placeholder: "Search issues", Style: core.Style{Padding: core.Symmetric(6, 8)}}},
+			command.Input{View: core.Input{TestID: "issues-input", Placeholder: "Search issues", Style: t.input()}},
 			command.Status{View: core.View{TestID: "issues-status", Style: t.caption()}, Text: func(st command.StatusState) string {
 				switch {
 				case st.Loading:
@@ -162,7 +162,7 @@ func palettes(cx *core.Scope) core.Node {
 						if row.Kept {
 							id += "-kept"
 						}
-						return core.View{TestID: id, Style: t.row().Merge(core.Style{Height: core.Pt(28), Focus: &core.Style{Background: t.Hover()}}),
+						return core.View{TestID: id, Style: t.row().Merge(core.Style{Height: core.Pt(28), Focus: &core.Style{Background: t.Tint()}}),
 							Children: []core.Node{command.ItemText{}}}
 					},
 				},

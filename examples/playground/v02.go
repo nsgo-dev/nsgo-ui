@@ -178,16 +178,7 @@ func controlsSection(t theme, s *state) core.Node {
 
 // inputsSection shows the number, password, one-time code and token inputs.
 func inputsSection(t theme, s *state) core.Node {
-	field := core.Style{
-		Padding:      core.Symmetric(6, 10),
-		MinHeight:    core.Pt(sizeMd),
-		CornerRadius: radiusControl,
-		BorderWidth:  1,
-		BorderColor:  t.LineStrong(),
-		Background:   t.Surface1(),
-		Color:        t.Ink(),
-		FocusVisible: t.focusRing(),
-	}
+	field := t.input()
 	var slots []core.Node
 	for i := range 6 {
 		slots = append(slots, otpinput.Slot{Index: i, View: core.Input{
@@ -387,7 +378,7 @@ func commandSection(t theme, s *state) core.Node {
 		Query:         s.commandQuery.Get,
 		OnQueryChange: func(q string, _ *primitive.Details) { s.commandQuery.Set(q) },
 		View: core.View{Label: "Commands", Style: core.Style{Gap: 8}, Children: []core.Node{
-			command.Input{View: core.Input{TestID: "command-input", Placeholder: "Type a command", Style: core.Style{Padding: core.Symmetric(6, 8)}}},
+			command.Input{View: core.Input{TestID: "command-input", Placeholder: "Type a command", Style: t.input()}},
 			command.List{View: core.View{TestID: "command-list", Style: core.Style{Gap: 2}, Children: append([]core.Node{
 				command.Empty{View: core.View{Style: t.row().Merge(t.caption()), Children: text("No command matches")}},
 			}, groups...)}},

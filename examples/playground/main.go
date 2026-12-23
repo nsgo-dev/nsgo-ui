@@ -20,7 +20,6 @@ import (
 	"github.com/nsgo-dev/nsgo-ui/pkg/toast"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
-	"github.com/nsgo-dev/nsgo/ui"
 )
 
 func main() {
@@ -160,29 +159,19 @@ func sidebarControls(cx *core.Scope, scheme *primitive.ColorScheme) core.Node {
 		return segmented.Item{
 			Value: value,
 			View: core.View{
-				TestID: testID,
-				Label:  label,
-				StyleFunc: func() core.Style {
-					return t.control().Merge(core.Style{
-						FlexGrow:   1,
-						FlexShrink: core.Shrink(1),
-						FlexBasis:  core.Pt(0),
-						Padding:    core.Symmetric(4, 6),
-						FontSize:   textXS,
-					})
-				},
+				TestID:   testID,
+				Label:    label,
+				Style:    t.segmentItem(),
 				Children: text(label),
 			},
 		}
 	}
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Padding:     core.All(space3),
-				Gap:         space2,
-				Borders:     core.Edges{Top: 1},
-				BorderColor: t.LineFaint(),
-			}
+		Style: core.Style{
+			Padding:     core.All(space3),
+			Gap:         space2,
+			Borders:     core.Edges{Top: 1},
+			BorderColor: t.LineFaint(),
 		},
 		Children: []core.Node{
 			segmented.Root{
@@ -191,7 +180,7 @@ func sidebarControls(cx *core.Scope, scheme *primitive.ColorScheme) core.Node {
 				View: core.View{
 					TestID: "sidebar-scheme",
 					Label:  msgs.SidebarColorScheme(),
-					Style:  core.Style{Direction: core.Row, Gap: space1},
+					Style:  t.segmentTrack(),
 					Children: []core.Node{
 						option("sidebar-scheme-"+string(primitive.ColorSchemeLight), string(primitive.ColorSchemeLight), msgs.SchemeLight()),
 						option("sidebar-scheme-"+string(primitive.ColorSchemeDark), string(primitive.ColorSchemeDark), msgs.SchemeDark()),
@@ -208,7 +197,7 @@ func sidebarControls(cx *core.Scope, scheme *primitive.ColorScheme) core.Node {
 				View: core.View{
 					TestID: "sidebar-language",
 					Label:  msgs.SidebarLanguage(),
-					Style:  core.Style{Direction: core.Row, Gap: space1},
+					Style:  t.segmentTrack(),
 					Children: []core.Node{
 						option("sidebar-language-en", "en", locales.In("en").LanguageName()),
 						option("sidebar-language-zh-CN", "zh-CN", locales.In("zh-CN").LanguageName()),
@@ -352,10 +341,10 @@ func Root(cx *core.Scope) core.Node {
 				navTabs[i] = tabs.Tab{
 					Value: g.id,
 					View: core.View{
-						TestID:    "catalog-tab-" + g.id,
-						Label:     g.name,
-						StyleFunc: t.navItem,
-						Children:  text(g.name),
+						TestID:   "catalog-tab-" + g.id,
+						Label:    g.name,
+						Style:    t.navItem(),
+						Children: text(g.name),
 					},
 				}
 				panels[i] = tabs.Panel{
@@ -364,7 +353,7 @@ func Root(cx *core.Scope) core.Node {
 						TestID: "catalog-panel-" + g.id,
 						Style:  core.Style{Gap: space4},
 						Children: append([]core.Node{
-							core.Text{TestID: "catalog-heading-" + g.id, Content: g.name, Style: ui.TypeHeading},
+							pageHeading("catalog-heading-"+g.id, g.name),
 						}, g.sections...),
 					},
 				}
@@ -372,16 +361,14 @@ func Root(cx *core.Scope) core.Node {
 
 			sidebar := core.View{
 				TestID: "catalog-sidebar",
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:       core.Pt(220),
-						MinWidth:    core.Pt(220),
-						FlexShrink:  core.NoShrink,
-						Height:      core.Pct(100),
-						Background:  t.Surface1(),
-						Borders:     core.Edges{Right: 1},
-						BorderColor: t.LineFaint(),
-					}
+				Style: core.Style{
+					Width:       core.Pt(220),
+					MinWidth:    core.Pt(220),
+					FlexShrink:  core.NoShrink,
+					Height:      core.Pct(100),
+					Background:  t.Chrome(),
+					Borders:     core.Edges{Right: 1},
+					BorderColor: t.LineFaint(),
 				},
 				Children: []core.Node{
 					core.Scroll{
@@ -406,7 +393,7 @@ func Root(cx *core.Scope) core.Node {
 				Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
 				Children: []core.Node{
 					core.View{
-						Style:    core.Style{Padding: core.All(space6), Gap: space4},
+						Style:    core.Style{Padding: core.All(space6), Gap: space5},
 						Children: panels,
 					},
 				},
@@ -433,16 +420,14 @@ func Root(cx *core.Scope) core.Node {
 			// The window is a drop target for the Uploads section's attachments.
 			return fileinput.Dropzone{Target: uploads, View: core.View{
 				TestID: "window",
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:      core.Pct(100),
-						Height:     core.Pct(100),
-						Direction:  core.Row,
-						Background: t.Paper(),
-						Color:      t.Ink(),
-						FontSize:   textMD,
-						LineHeight: textLeading,
-					}
+				Style: core.Style{
+					Width:      core.Pct(100),
+					Height:     core.Pct(100),
+					Direction:  core.Row,
+					Background: t.Paper(),
+					Color:      t.Ink(),
+					FontSize:   textMD,
+					LineHeight: textLeading,
 				},
 				Children: []core.Node{catalog, console.view(t), toaster(t, s)},
 			}}

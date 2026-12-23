@@ -111,11 +111,11 @@ func TestPlaygroundThreePaneLayoutAndSidebar(t *testing.T) {
 	if got := app.Find("id:window").Style.Background; got != darkTokens.paper {
 		t.Fatalf("dark window background = %#x, want %#x", got, darkTokens.paper)
 	}
-	if got := app.Find("id:catalog-sidebar").Style.Background; got != darkTokens.surface1 {
-		t.Fatalf("dark sidebar background = %#x, want %#x", got, darkTokens.surface1)
+	if got := app.Find("id:catalog-sidebar").Style.Background; got != darkTokens.chrome {
+		t.Fatalf("dark sidebar background = %#x, want %#x", got, darkTokens.chrome)
 	}
-	if got := app.Find("id:agent-console").Style.Background; got != darkTokens.surface1 {
-		t.Fatalf("dark console background = %#x, want %#x", got, darkTokens.surface1)
+	if got := app.Find("id:agent-console").Style.Background; got != darkTokens.chrome {
+		t.Fatalf("dark console background = %#x, want %#x", got, darkTokens.chrome)
 	}
 
 	app.Press("id:sidebar-scheme-light")

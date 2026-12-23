@@ -146,7 +146,7 @@ func (in Input) Render(cx *core.Scope) core.Node {
 				onChange(v)
 			}
 		},
-		As: func(c core.Input) core.Node { return ui.Input(c) },
+		As: func(c core.Input) core.Node { return inputLook(cx, c) },
 	}
 }
 

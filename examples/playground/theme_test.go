@@ -23,9 +23,13 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 				TestID: "root",
 				Style:  core.Style{Background: got.Paper(), Color: got.Ink()},
 				Children: []core.Node{
+					core.View{TestID: "chrome", Style: core.Style{Height: core.Pt(10), Background: got.Chrome()}},
 					core.View{TestID: "card", Style: got.card()},
 					core.View{TestID: "control", Style: got.control()},
 					core.View{TestID: "row", Style: got.row()},
+					core.View{TestID: "nav", Style: got.navItem()},
+					core.View{TestID: "seg-track", Style: got.segmentTrack()},
+					core.View{TestID: "seg-item", Style: got.segmentItem()},
 					core.View{TestID: "panel", Style: got.panel()},
 					core.View{TestID: "backdrop", Style: got.backdrop().Merge(core.Style{Height: core.Pt(10)})},
 					core.View{TestID: "codebox", Style: got.codeBox()},
@@ -42,17 +46,26 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 			want = darkTokens
 		}
 
-		// Active core.Palette stays in sync with the ui-sdk theme.
+		// Active core.Palette stays in sync with the playground theme.
 		if pal.Background != want.paper || pal.Surface != want.surface1 || pal.Text != want.ink ||
 			pal.TextMuted != want.muted || pal.Border != want.line || pal.Accent != want.ink ||
 			pal.AccentText != want.paper || pal.Danger != want.danger || pal.Focus != want.halo ||
-			pal.SurfaceHover != want.tint {
+			pal.SurfaceHover != want.tint || pal.SurfacePressed != want.pressed {
 			t.Fatalf("core.Palette mismatch for dark=%v: %+v", dark, pal)
+		}
+
+		// Multi-layer surface hierarchy separates canvas, chrome panes, cards, and wells.
+		if want.paper == want.chrome || want.paper == want.surface1 || want.chrome == want.surface1 {
+			t.Fatalf("expected distinct paper/chrome/surface1 layers for dark=%v: paper=%#x chrome=%#x surface1=%#x",
+				dark, want.paper, want.chrome, want.surface1)
 		}
 
 		// Statically styled views resolve semantic tokens against the active palette.
 		if root := app.Find("id:root"); root.Style.Background != want.paper {
 			t.Fatalf("root bg = %#x, want %#x", root.Style.Background, want.paper)
+		}
+		if ch := app.Find("id:chrome"); ch.Style.Background != want.chrome {
+			t.Fatalf("chrome bg = %#x, want %#x", ch.Style.Background, want.chrome)
 		}
 		card := app.Find("id:card")
 		if card.Style.CornerRadius != radiusSurface || card.Style.Background != want.surface1 || card.Style.BorderColor != want.lineFaint || card.Style.Effects == nil || len(card.Style.Effects.Shadows) != 1 || card.Style.Effects.Shadows[0].Color != want.shadow1[1].Color {
@@ -75,7 +88,7 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 		if bd := app.Find("id:backdrop"); bd.Style.Background != want.backdrop {
 			t.Fatalf("backdrop bg = %#x, want %#x", bd.Style.Background, want.backdrop)
 		}
-		if cb := app.Find("id:codebox"); cb.Style.CornerRadius != radiusControl || cb.Style.Background != want.tint || cb.Style.BorderColor != want.lineFaint {
+		if cb := app.Find("id:codebox"); cb.Style.CornerRadius != radiusControl || cb.Style.Background != want.surface3 || cb.Style.BorderColor != want.lineFaint {
 			t.Fatalf("unexpected resolved codeBox style: %+v", cb.Style)
 		}
 		if s3 := app.Find("id:surface3"); s3.Style.Background != want.surface3 || s3.Style.BorderColor != want.lineDisabled {
@@ -99,6 +112,52 @@ func TestPlaygroundThemeTokensLightAndDark(t *testing.T) {
 	t.Run("dark", func(t *testing.T) { checkScheme(t, core.AppearanceDark, true) })
 }
 
+func TestPlaygroundThemeHasNoHoverAndHasActiveStyles(t *testing.T) {
+	var th theme
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		cx.SetTheme(uiSDKTheme())
+		th = newTheme(cx)
+		return core.View{}
+	}, desktopOpts...)
+
+	// Zero Hover styles on every playground theme helper.
+	for name, s := range map[string]core.Style{
+		"card":         th.card(),
+		"grow":         th.grow(),
+		"control":      th.control(),
+		"input":        th.input(),
+		"row":          th.row(),
+		"navItem":      th.navItem(),
+		"segmentTrack": th.segmentTrack(),
+		"segmentItem":  th.segmentItem(),
+		"list":         th.list(),
+		"panel":        th.panel(),
+		"codeBox":      th.codeBox(),
+	} {
+		if s.Hover != nil {
+			t.Fatalf("theme.%s() unexpectedly defines Hover style: %+v", name, s.Hover)
+		}
+		if s.GroupStyle != nil && s.GroupStyle.Hover != nil {
+			t.Fatalf("theme.%s() unexpectedly defines GroupStyle.Hover: %+v", name, s.GroupStyle.Hover)
+		}
+	}
+
+	// Crisp Active (pressed/click) styles on all interactive helpers.
+	for name, s := range map[string]core.Style{
+		"control":     th.control(),
+		"row":         th.row(),
+		"navItem":     th.navItem(),
+		"segmentItem": th.segmentItem(),
+	} {
+		if s.Active == nil {
+			t.Fatalf("theme.%s() missing Active style", name)
+		}
+		if s.Active.Background != core.ColorSurfacePressed {
+			t.Fatalf("theme.%s().Active.Background = %#x, want core.ColorSurfacePressed (%#x)", name, s.Active.Background, core.ColorSurfacePressed)
+		}
+	}
+}
+
 func TestPlaygroundThemeToggleUpdatesWorkspaceViews(t *testing.T) {
 	app := nsgotest.Start(t, Root, contract.Desktop, nsgotest.Size(1180, 800))
 
@@ -112,11 +171,11 @@ func TestPlaygroundThemeToggleUpdatesWorkspaceViews(t *testing.T) {
 		if got := app.Find("id:window").Style.Background; got != want.paper {
 			t.Fatalf("%s window bg = %#x, want %#x", label, got, want.paper)
 		}
-		if got := app.Find("id:catalog-sidebar").Style.Background; got != want.surface1 {
-			t.Fatalf("%s sidebar bg = %#x, want %#x", label, got, want.surface1)
+		if got := app.Find("id:catalog-sidebar").Style.Background; got != want.chrome {
+			t.Fatalf("%s sidebar bg = %#x, want %#x", label, got, want.chrome)
 		}
-		if got := app.Find("id:agent-console").Style.Background; got != want.surface1 {
-			t.Fatalf("%s console bg = %#x, want %#x", label, got, want.surface1)
+		if got := app.Find("id:agent-console").Style.Background; got != want.chrome {
+			t.Fatalf("%s console bg = %#x, want %#x", label, got, want.chrome)
 		}
 		// Workspace card (static Style: t.card() on agent.Section).
 		panel := app.Find("id:catalog-panel-forms")
