@@ -276,7 +276,7 @@ func selectionSection(t theme, s *state) core.Node {
 				Value:         s.framework.Get,
 				OnValueChange: func(v []string, _ *primitive.Details) { s.framework.Set(v) },
 				View: core.View{Label: "Framework", Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
-					combobox.Input{View: core.Input{TestID: "framework", Placeholder: "Search frameworks", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}}},
+					combobox.Input{View: core.Input{TestID: "framework", Placeholder: "Search frameworks", Style: t.input().Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)})}},
 					combobox.Trigger{View: core.View{TestID: "framework-toggle", Label: "Show frameworks", Style: t.control(), Children: text("▾")}},
 					combobox.Content{View: core.Overlay{TestID: "framework-popup", Placement: core.PlaceBottom, Offset: 4, Children: []core.Node{
 						core.View{Style: t.list().Merge(core.Style{Width: core.Pt(220)}), Children: []core.Node{
@@ -362,7 +362,7 @@ func overlaySection(t theme, s *state) core.Node {
 						menu.Content{Side: behavior.SideBottom, Align: core.AlignStart, SideOffset: 6, View: core.View{TestID: "actions-menu", Style: t.list().Merge(core.Style{Width: core.Pt(200)}), Children: []core.Node{
 							menuItem("duplicate", "Duplicate", false),
 							menuItem("archive", "Archive", false),
-							menu.Separator{View: core.View{Style: core.Style{Height: core.Pt(1), Background: t.Border(), Margin: core.Symmetric(4, 0)}}},
+							menu.Separator{View: core.View{Style: core.Style{Height: core.Pt(1), Background: t.LineFaint(), Margin: core.Symmetric(4, 0)}}},
 							menu.Group{View: core.View{Label: "Export", Children: []core.Node{
 								menuItem("export-json", "Export JSON", false),
 								menuItem("export-csv", "Export CSV", false),
@@ -443,7 +443,7 @@ func safetySection(t theme, s *state) core.Node {
 									alertdialog.Action{View: core.View{
 										TestID:   "delete-confirm",
 										OnPress:  func(core.PressEvent) { s.deleted.Set(true) },
-										Style:    t.control().Merge(core.Style{Background: t.Danger(), BorderColor: t.Danger(), Color: t.OnAccent()}),
+										Style:    t.control().Merge(core.Style{Background: t.Danger(), BorderColor: t.Danger(), Color: t.OnAccent(), Active: &core.Style{Background: t.Danger(), BorderColor: t.Danger(), Color: t.OnAccent(), Opacity: core.Alpha(0.82)}}),
 										Children: text("Delete"),
 									}},
 								),

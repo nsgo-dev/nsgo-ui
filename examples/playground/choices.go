@@ -34,8 +34,8 @@ func choicesSection(t theme) core.Node {
 func choices(cx *core.Scope) core.Node {
 	t := newTheme(cx)
 	sent := core.NewSignal(cx, "Nothing sent yet")
-	box := core.Style{Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 4, BorderWidth: 1, BorderColor: t.Border(),
-		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
+	box := core.Style{Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 4, BorderWidth: 1, BorderColor: t.Border(), Background: t.Surface1(),
+		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Background: t.Pressed()}}
 	topping := func(value, label string, disabled bool) core.Node {
 		v := core.View{TestID: "ch-" + value, Label: label, Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter},
 			Children: []core.Node{

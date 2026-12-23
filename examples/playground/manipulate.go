@@ -604,7 +604,7 @@ func roomBookings(cx *core.Scope) core.Node {
 									Transform: core.Transform{TranslateX: s.Offset(key).X},
 								}
 								if key == "Interviews" {
-									st.Background = t.Hover()
+									st.Background = t.Surface3()
 									st.BorderColor = t.Border()
 								}
 								return st

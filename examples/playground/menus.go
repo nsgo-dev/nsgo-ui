@@ -47,7 +47,7 @@ func menus(cx *core.Scope) core.Node {
 	}
 	row := func(id, label string, more ...core.Node) core.View {
 		return core.View{TestID: id, Label: label, Class: "data-destructive:text-red-600 data-pending:opacity-60",
-			Style:    t.row().Merge(core.Style{Gap: 8, Expanded: &core.Style{Background: t.Hover()}}),
+			Style:    t.row().Merge(core.Style{Gap: 8, Expanded: &core.Style{Background: t.Tint()}}),
 			Children: append([]core.Node{core.Text{Content: label, Style: core.Style{FlexGrow: 1}}}, more...)}
 	}
 	keys := func() core.Node {
@@ -133,7 +133,7 @@ func menus(cx *core.Scope) core.Node {
 	for _, name := range files {
 		rows = append(rows, menu.ContextTrigger{Payload: name, View: core.View{
 			TestID: "ctx-file-" + name, Label: name, Role: core.RoleButton, OnPress: func(core.PressEvent) { last.Set("open " + name) },
-			Style:    t.row().Merge(core.Style{BorderWidth: 1, BorderColor: t.Border()}),
+			Style:    t.row().Merge(core.Style{Background: t.Surface1(), BorderWidth: 1, BorderColor: t.LineFaint()}),
 			Children: text(name),
 		}})
 	}

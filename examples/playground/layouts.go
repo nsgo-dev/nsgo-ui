@@ -64,7 +64,8 @@ func avatars(cx *core.Scope, t theme) core.Node {
 	status := core.NewSignal(cx, avatar.StatusIdle)
 	circle := core.Style{
 		Width: core.Pt(40), Height: core.Pt(40), CornerRadius: 20, Overflow: core.Hidden,
-		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Background: t.Hover(),
+		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+		Background: t.Surface3(), BorderWidth: 1, BorderColor: t.LineFaint(),
 	}
 	face := core.Style{Width: core.Pt(40), Height: core.Pt(40)}
 	initials := func(s string) avatar.Fallback {
@@ -169,7 +170,7 @@ func editorPanes(cx *core.Scope, t theme) core.Node {
 			TestID: id,
 			Style: core.Style{
 				Width: core.Pt(6), Background: t.Border(),
-				Hover: &core.Style{Background: t.Accent()}, FocusVisible: &core.Style{Background: t.Accent()},
+				Active: &core.Style{Background: t.Accent()}, FocusVisible: &core.Style{Background: t.Accent()},
 			},
 		}}
 	}

@@ -63,7 +63,7 @@ func calendarParts(t theme, prefix string, months int, selects bool) []core.Node
 				return calendar.Day{View: core.View{
 					Class: dayClass,
 					Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-						Hover: &core.Style{Background: t.Hover()}, FocusVisible: t.focusRing()},
+						Active: &core.Style{Background: t.Pressed()}, FocusVisible: t.focusRing()},
 				}}
 			},
 		}}}

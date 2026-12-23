@@ -175,7 +175,7 @@ func selectField[T comparable](cx *core.Scope, own core.Style, options func() []
 				border = colors.Accent()
 			}
 			return core.Style{Background: colors.Surface(), BorderColor: border,
-				GroupStyle: &core.GroupStyle{Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}}
+				GroupStyle: &core.GroupStyle{Active: &core.Style{Background: colors.Pressed()}}}
 		},
 		Children: []core.Node{leading, text, core.Icon{SVGFunc: lucide.ChevronDown, Style: core.Style{Width: core.Pt(iconSize - 2), Height: core.Pt(iconSize - 2), Color: core.ColorTextMuted}}}}
 }

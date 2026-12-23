@@ -38,7 +38,7 @@ func navMenus(cx *core.Scope) core.Node {
 		return core.View{
 			TestID:   id,
 			Label:    label,
-			Style:    t.control().Merge(core.Style{Expanded: &core.Style{Background: t.Hover()}}),
+			Style:    t.control().Merge(core.Style{Expanded: &core.Style{Background: t.Tint()}}),
 			Children: text(label),
 		}
 	}
@@ -102,7 +102,7 @@ func navMenus(cx *core.Scope) core.Node {
 		return core.View{
 			TestID:   id,
 			Label:    label,
-			Style:    t.control().Merge(core.Style{Expanded: &core.Style{Background: t.Hover()}}),
+			Style:    t.control().Merge(core.Style{Expanded: &core.Style{Background: t.Tint()}}),
 			Children: text(label),
 		}
 	}
@@ -113,7 +113,7 @@ func navMenus(cx *core.Scope) core.Node {
 			View: core.View{
 				TestID: id,
 				Label:  label,
-				Style:  t.row().Merge(core.Style{Gap: 6, Selected: &core.Style{Background: t.Hover()}}),
+				Style:  t.row().Merge(core.Style{Gap: 6, Selected: &core.Style{Background: t.Tint(), Color: t.Ink()}}),
 				OnPress: func(core.PressEvent) {
 					currentPage.Set(page)
 					last.Set("page:" + page)

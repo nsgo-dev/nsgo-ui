@@ -48,7 +48,7 @@ func buttonHeight(s ui.Size, touch bool) core.Points {
 }
 
 // buttonLook is ui.Button's look for b: the pressable's style and focus
-// ring, and its face, which follows the pressable's hover and press.
+// ring, and its face, which follows the pressable's press and expanded states.
 func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.Node) {
 	height := buttonHeight(b.Size, ui.Touch(cx))
 	colors := ui.ColorsOf(cx)
@@ -63,22 +63,24 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 	case b.Variant == ui.ButtonDanger:
 		fg = colors.Danger
 	}
-	fill := func() (rest, hover, pressed core.Color) {
+	fill := func() (rest, expanded, pressed core.Color) {
 		switch {
 		case b.Color != nil:
 			c := b.Color()
-			return c, ui.Mix(c, ui.Black(1), 0.12), ui.Mix(c, ui.Black(1), 0.25)
+			return c, ui.Mix(c, ui.Black(1), 0.14), ui.Mix(c, ui.Black(1), 0.24)
 		case b.Variant == ui.ButtonPrimary:
 			p := cx.Palette()
-			return p.Accent, p.AccentHover, p.AccentPressed
+			return p.Accent, p.AccentPressed, p.AccentPressed
 		case b.Variant == ui.ButtonSecondary:
 			text := colors.Text()
-			return ui.Alpha(text, 0.08), ui.Alpha(text, 0.12), ui.Alpha(text, 0.18)
+			return ui.Alpha(text, 0.08), ui.Alpha(text, 0.14), ui.Alpha(text, 0.18)
 		case b.Variant == ui.ButtonTinted, b.Variant == ui.ButtonDanger:
 			tone := fg()
-			return ui.Alpha(tone, 0.12), ui.Alpha(tone, 0.18), ui.Alpha(tone, 0.25)
+			return ui.Alpha(tone, 0.11), ui.Alpha(tone, 0.18), ui.Alpha(tone, 0.25)
+		case b.Variant == ui.ButtonOutline:
+			return colors.Surface(), colors.Inset(), colors.Pressed()
 		}
-		return 0, colors.Hover(), colors.Pressed()
+		return 0, colors.Inset(), colors.Pressed()
 	}
 	var children []core.Node
 	if b.Icon != nil {
@@ -153,11 +155,11 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 		shape.MinWidth = core.Pt(0)
 	}
 	face := func() core.Style {
-		rest, hover, pressed := fill()
+		rest, expanded, pressed := fill()
 		s := core.Style{CornerRadius: style.CornerRadius, BorderCurve: core.BorderCurveContinuous,
 			Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6,
-			Background: rest,
-			GroupStyle: &core.GroupStyle{Hover: &core.Style{Background: hover}, Active: &core.Style{Background: pressed}, Expanded: &core.Style{Background: hover}}}
+			Background: rest, Transition: quick,
+			GroupStyle: &core.GroupStyle{Active: &core.Style{Background: pressed}, Expanded: &core.Style{Background: expanded}}}
 		if b.Variant == ui.ButtonOutline && b.Color == nil {
 			s.BorderWidth, s.BorderColor = 1, colors.Border()
 		}
@@ -257,7 +259,7 @@ func checkboxBox(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			on := &core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
 			return core.Style{BorderColor: colors.FieldBorder(), Background: colors.Field(), Shadows: ui.FinOf(cx).Raised().Shadows,
-				GroupStyle: &core.GroupStyle{Name: selectionGroup, Hover: &core.Style{BorderColor: colors.Faint()},
+				GroupStyle: &core.GroupStyle{Name: selectionGroup, Active: &core.Style{Opacity: core.Alpha(0.78)},
 					Checked: on, Indeterminate: on, Disabled: &core.Style{Opacity: core.Alpha(0.45)}}}
 		},
 		Children: []core.Node{check, dash},
@@ -334,8 +336,9 @@ func menuRow(cx *core.Scope, sheet bool) (core.Style, func() core.Style) {
 		s.MinHeight, s.Padding, s.Gap, s.CornerRadius = core.Pt(44), core.Symmetric(0, 20), 12, 0
 	}
 	return s, func() core.Style {
-		return core.Style{Color: colors.Text(), Focus: &core.Style{Background: colors.Hover()},
-			Selected: &core.Style{Background: ui.Alpha(colors.Text(), 0.1)}}
+		return core.Style{Color: colors.Text(), Focus: &core.Style{Background: colors.Inset()},
+			Active:   &core.Style{Background: colors.Pressed()},
+			Selected: &core.Style{Background: ui.Alpha(colors.Text(), 0.10)}}
 	}
 }
 
@@ -356,6 +359,48 @@ func popupSurface(cx *core.Scope, sheet bool) func() core.Style {
 	}
 }
 
+// inputLook applies ui.Input's styling to in without hover visual effects:
+// a crisp bordered field whose rim takes the accent while focused.
+func inputLook(cx *core.Scope, in core.Input) core.Input {
+	focused := core.NewSignal(cx, false)
+	in.OnFocus = primitive.Chain0(func() { focused.Set(true) }, in.OnFocus)
+	in.OnBlur = primitive.Chain0(func() { focused.Set(false) }, in.OnBlur)
+	height := ui.ButtonHeight
+	if ui.Touch(cx) {
+		height = 44
+	}
+	shape := core.Style{Height: core.Pt(height), Padding: core.Symmetric(0, 10), FontSize: 13}
+	if in.Multiline {
+		shape = core.Style{Padding: core.Symmetric(6, 10), TextAlignVertical: core.TextAlignVerticalTop, FontSize: 13}
+	}
+	static, own := in.Style, in.StyleFunc
+	in.Style = shape.Merge(static)
+	in.StyleFunc = func() core.Style {
+		s := core.Style{
+			PlaceholderColor: ui.ColorFaint,
+			SelectionColor:   core.ColorSelection,
+			CaretColor:       core.ColorAccent,
+			Color:            core.ColorText,
+			Background:       ui.ColorField,
+			BorderWidth:      1,
+			BorderColor:      ui.ColorFieldBorder,
+			CornerRadius:     ui.RadiusControl,
+		}
+		if focused.Get() {
+			s.BorderColor = core.ColorAccent
+		}
+		s = s.Merge(static)
+		if own != nil {
+			s = s.Merge(own())
+		}
+		if in.Multiline && s.Height == (core.Length{}) && s.MinHeight == (core.Length{}) {
+			s.MinHeight = core.Pt(ui.ButtonHeight + 2*ui.TypeBody.LineHeight)
+		}
+		return s
+	}
+	return in
+}
+
 // searchInput is ui.Input's look on in, a list's search field: 28 pt
 // tall, its rim the accent while focused.
 func searchInput(cx *core.Scope, in core.Input) core.Input {
@@ -366,10 +411,9 @@ func searchInput(cx *core.Scope, in core.Input) core.Input {
 	in.Style = core.Style{Height: core.Pt(ui.ButtonHeight), Padding: core.Symmetric(0, 10), FontSize: 13, Margin: core.Edges{Bottom: 4}}.Merge(in.Style)
 	in.StyleFunc = func() core.Style {
 		s := core.Style{PlaceholderColor: colors.Faint(), SelectionColor: cx.Palette().Selection, CaretColor: colors.Accent(),
-			Color: colors.Text(), Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: ui.RadiusControl,
-			Hover: &core.Style{BorderColor: ui.Mix(colors.FieldBorder(), colors.Text(), 0.25)}}
+			Color: colors.Text(), Background: colors.Field(), BorderWidth: 1, BorderColor: colors.FieldBorder(), CornerRadius: ui.RadiusControl}
 		if focused.Get() {
-			s.BorderColor, s.Hover = colors.Accent(), nil
+			s.BorderColor = colors.Accent()
 		}
 		return s
 	}

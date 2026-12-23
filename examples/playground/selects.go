@@ -116,7 +116,7 @@ func selects(cx *core.Scope) core.Node {
 					selectctl.Clear{View: core.View{TestID: "sel-fruit-clear", Children: text("Clear")}},
 					popup("sel-fruit-content",
 						selectctl.Arrow{View: core.View{Style: core.Style{Width: core.Pt(10), Height: core.Pt(5), Background: t.Border()}}},
-						selectctl.Input{View: core.Input{TestID: "sel-fruit-search", Placeholder: "Search fruit", Style: t.control()}},
+						selectctl.Input{View: core.Input{TestID: "sel-fruit-search", Placeholder: "Search fruit", Style: t.input()}},
 						selectctl.List{Item: row("sel-fruit"), Group: group},
 						selectctl.Empty{View: core.View{Children: text("No fruit matches")}},
 					),
@@ -126,7 +126,7 @@ func selects(cx *core.Scope) core.Node {
 					trigger("sel-toppings", selectctl.Value{Placeholder: "No toppings", MaxLabels: 2}),
 					popup("sel-toppings-content",
 						selectctl.SelectAll{View: core.View{TestID: "sel-toppings-all", Style: t.row(), Class: "data-checked:font-bold", Children: text("All toppings")}},
-						selectctl.Separator{View: core.View{Style: core.Style{Height: core.Pt(1), Background: t.Border()}}},
+						selectctl.Separator{View: core.View{Style: core.Style{Height: core.Pt(1), Background: t.LineFaint()}}},
 						selectctl.List{Item: row("sel-toppings")},
 					),
 				}}}),
@@ -150,7 +150,7 @@ func selects(cx *core.Scope) core.Node {
 			labelled(t, "City (free text, inline completion)", autocomplete.Root{Name: "city", Items: cityOptions, InlineComplete: true,
 				EmptyItems: []autocomplete.Option{{Value: "Lisbon", Group: "Recent"}, {Value: "Tokyo", Group: "Recent"}},
 				View: core.View{Label: "City", Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
-					autocomplete.Input{View: core.Input{TestID: "ac-city", Placeholder: "Type a city", Style: t.control()}},
+					autocomplete.Input{View: core.Input{TestID: "ac-city", Placeholder: "Type a city", Style: t.input().Merge(core.Style{Width: core.Pt(220)})}},
 					autocomplete.Clear{View: core.View{TestID: "ac-city-clear", Children: text("×")}},
 					autocomplete.Content{View: core.View{TestID: "ac-city-content", Style: t.panel(), Children: []core.Node{
 						autocomplete.List{Item: func(cx *core.Scope) core.Node {
