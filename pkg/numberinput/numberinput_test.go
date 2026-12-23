@@ -186,6 +186,60 @@ func TestWheelStepsOnlyWhileFocused(t *testing.T) {
 	}
 }
 
+func TestWheelDeclinesToEnclosingScrollWhenUnfocused(t *testing.T) {
+	var val *core.Signal[float64]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		val = core.NewSignal(cx, 5.0)
+		return core.Scroll{
+			TestID: "page",
+			Style:  core.Style{Width: core.Pt(240), Height: core.Pt(120)},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Height: core.Pt(600)},
+					Children: []core.Node{
+						numberinput.Root{
+							Min: 0, Max: 10, Wheel: true,
+							Value: val.Get,
+							OnValueChange: func(v float64, _ *primitive.Details) {
+								val.Set(v)
+							},
+							View: core.View{TestID: "root", Style: core.Style{Height: core.Pt(40)}, Children: parts()},
+						},
+					},
+				},
+			},
+		}
+	}, contract.Desktop)
+
+	// Unfocused: wheel passes through to the enclosing Scroll.
+	app.Wheel("id:root", core.Point{Y: -40}, core.Modifiers{})
+	if val.GetUntracked() != 5 {
+		t.Fatalf("unfocused wheel stepped to %v", val.GetUntracked())
+	}
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("enclosing scroll offset = %v, want 40", y)
+	}
+
+	// Focused: wheel steps the input and does not scroll the page.
+	app.Focus("id:input")
+	app.Wheel("id:root", core.Point{Y: -40}, core.Modifiers{})
+	if val.GetUntracked() != 6 {
+		t.Fatalf("focused wheel stepped to %v, want 6", val.GetUntracked())
+	}
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("focused wheel moved enclosing scroll to %v", y)
+	}
+
+	// Focused touchpad gesture starting with a zero-delta GestureBegan still steps.
+	app.TouchpadScroll("id:root", core.Point{}, core.Point{Y: -20}, core.Point{Y: -20})
+	if val.GetUntracked() != 7 {
+		t.Fatalf("focused touchpad scroll stepped to %v, want 7", val.GetUntracked())
+	}
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("focused touchpad scroll moved enclosing scroll to %v", y)
+	}
+}
+
 func TestButtonsRepeatAndDisableAtBounds(t *testing.T) {
 	h := start(t, numberinput.Root{Min: 0, Max: 5, DefaultValue: 0})
 	app := h.app
@@ -351,5 +405,65 @@ func TestFieldContext(t *testing.T) {
 	app.Settle()
 	if !app.Find("id:input").Props.Disabled || !app.Find("id:inc").Props.Disabled {
 		t.Fatal("the field's disabled state should disable the parts")
+	}
+}
+
+func TestWheelTouchpadEdgeCases(t *testing.T) {
+	h := start(t, numberinput.Root{Min: 0, Max: 10, DefaultValue: 5, Wheel: true})
+	app := h.app
+	app.Focus("id:input")
+
+	// Partial vertical touchpad delta (< wheelUnit=40) resets on GestureEnded
+	// and does not accumulate into the next gesture.
+	app.TouchpadScroll("id:root", core.Point{}, core.Point{Y: -30})
+	if h.get() != 5 {
+		t.Fatalf("partial touchpad scroll stepped to %v", h.get())
+	}
+	app.TouchpadScroll("id:root", core.Point{}, core.Point{Y: -30})
+	if h.get() != 5 {
+		t.Fatalf("accumulator leaked across touchpad gestures: %v", h.get())
+	}
+
+	// Horizontal-dominant touchpad swipe does not step the input.
+	app.TouchpadScroll("id:root", core.Point{}, core.Point{X: 80, Y: -45})
+	if h.get() != 5 {
+		t.Fatalf("horizontal-dominant touchpad swipe stepped to %v", h.get())
+	}
+
+	// Vertical touchpad scroll within one gesture crosses wheelUnit and steps.
+	app.TouchpadScroll("id:root", core.Point{}, core.Point{Y: -25}, core.Point{Y: -20})
+	if h.get() != 6 {
+		t.Fatalf("vertical touchpad scroll left %v, want 6", h.get())
+	}
+
+	// Horizontal-dominant mouse wheel declines to enclosing horizontal scroll.
+	var val *core.Signal[float64]
+	scrollApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		val = core.NewSignal(cx, 5.0)
+		return core.Scroll{
+			TestID:     "hpage",
+			Horizontal: true,
+			Style:      core.Style{Width: core.Pt(200), Height: core.Pt(100)},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Width: core.Pt(600), Height: core.Pt(100)},
+					Children: []core.Node{
+						numberinput.Root{
+							Min:           0,
+							Max:           10,
+							Wheel:         true,
+							Value:         val.Get,
+							OnValueChange: func(v float64, _ *primitive.Details) { val.Set(v) },
+							View:          core.View{TestID: "ni", Label: "Qty", Style: core.Style{Width: core.Pt(160), Height: core.Pt(40)}, Children: parts()},
+						},
+					},
+				},
+			},
+		}
+	}, contract.Desktop)
+	scrollApp.Focus("id:input")
+	scrollApp.Wheel("id:ni", core.Point{X: -40, Y: -10}, core.Modifiers{})
+	if x := scrollApp.Find("id:hpage").Offset.X; x != 40 || val.GetUntracked() != 5 {
+		t.Fatalf("horizontal wheel did not decline to enclosing horizontal scroll: x=%v val=%v", x, val.GetUntracked())
 	}
 }

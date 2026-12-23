@@ -41,14 +41,18 @@ type Button struct {
 	Busy          func() bool
 	BusyLabel     string
 	BusyLabelFunc func() string
-	AutoFocus     bool
-	Flex          float32
-	Size          ui.Size
-	Style         core.Style
-	Side          core.Points
-	IconSize      core.Points
-	Tint          func() core.Color
-	TestID        string
+	// Shortcut is the keys that press the button, such as "mod+enter",
+	// shown after its text as the platform writes them when a hardware
+	// keyboard is connected. The app binds the keys.
+	Shortcut  string
+	AutoFocus bool
+	Flex      float32
+	Size      ui.Size
+	Style     core.Style
+	Side      core.Points
+	IconSize  core.Points
+	Tint      func() core.Color
+	TestID    string
 	// OnPress runs on each press the button takes, before OnAction.
 	OnPress func()
 	// OnAction is the button's action when it finishes later, for
@@ -201,9 +205,8 @@ func (c Checkbox) Render(cx *core.Scope) core.Node {
 	uc := ui.Checkbox(c)
 	view := core.View{Ref: uc.Ref, LabelledBy: uc.LabelledBy, Disabled: uc.Disabled, Invalid: uc.Invalid,
 		Hint: uc.Hint, HintFunc: uc.HintFunc, TestID: uc.TestID,
-		Style:     selectionRow.Merge(uc.Style),
-		StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} },
-		Children:  append([]core.Node{checkboxBox(cx)}, selectionLabel(cx, uc.Text, uc.TextFunc, uc.Children)...)}
+		Style:    selectionRow.Merge(core.Style{FocusVisible: ui.FocusRing(2)}).Merge(uc.Style),
+		Children: append([]core.Node{checkboxBox(cx)}, selectionLabel(cx, uc.Text, uc.TextFunc, uc.Children)...)}
 	if uc.Label != "" || uc.LabelFunc != nil || uc.Text != "" || uc.TextFunc != nil {
 		view.LabelFunc = func() string {
 			for _, s := range []string{call(uc.LabelFunc), uc.Label, call(uc.TextFunc), uc.Text} {
@@ -247,7 +250,6 @@ type Slider ui.Slider
 // Render implements core.Node.
 func (s Slider) Render(cx *core.Scope) core.Node {
 	us := ui.Slider(s)
-	colors := ui.ColorsOf(cx)
 	ranged := us.High != nil
 	// Axis is base.Axis, whose Horizontal is 0.
 	vertical := us.Axis != 0
@@ -298,11 +300,13 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		knobW, knobH = sliderKnobH, sliderKnobW
 	}
 	rail.CornerRadius = sliderTrack / 2
+	rail.Background = ui.ColorLine
 	thumbStyle := core.Style{Width: core.Pt(knobW), Height: core.Pt(knobH), CornerRadius: sliderKnobH / 2,
+		Background: ui.ColorKnob, BorderWidth: 1, BorderColor: core.ColorBorder, FocusVisible: ui.FocusRing(2),
+		Active:     &core.Style{Transform: core.Transform{Scale: 1.3, TranslateXPercent: -50, TranslateYPercent: -50}, Shadows: []core.BoxShadow{ui.Shadow(0, 6, 14, -3, ui.Black(0.18))}},
 		Transition: core.Transition{Duration: quick.Duration, Easing: core.EaseOut, Properties: core.TransitionTransform}}
 	thumbLook := func() core.Style {
-		return ui.FinOf(cx).Knob().Over(core.Style{Background: colors.Knob(), BorderWidth: 1, BorderColor: colors.Border(), FocusVisible: ui.FocusRing(cx, 2),
-			Active: &core.Style{Transform: core.Transform{Scale: 1.3, TranslateXPercent: -50, TranslateYPercent: -50}, Shadows: []core.BoxShadow{ui.Shadow(0, 6, 14, -3, ui.Black(0.18))}}})
+		return ui.FinOf(cx).Knob().Style()
 	}
 	thumb := func(i int, ref *core.Ref, suffix string, suffixFunc func() string, testID string) core.Node {
 		v := core.View{Ref: ref, TestID: testID, Style: thumbStyle, StyleFunc: thumbLook}
@@ -321,8 +325,8 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		}
 		return cx.Env().RTL() != us.Inverted
 	}
-	track := []core.Node{sliderMarks(cx, bounds, step, vertical, flipped),
-		slider.Indicator{View: core.View{Style: core.Style{CornerRadius: sliderTrack / 2}, StyleFunc: ui.Filled(colors.AccentFill)}}}
+	track := []core.Node{sliderMarks(bounds, step, vertical, flipped),
+		slider.Indicator{View: core.View{Style: core.Style{CornerRadius: sliderTrack / 2, Background: ui.ColorAccentFill}}}}
 	thumbID := func(suffix string) string {
 		if us.TestID == "" {
 			return ""
@@ -351,7 +355,7 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		Style:     box.Merge(core.Style{Disabled: ui.Dimmed()}).Merge(us.Style),
 		StyleFunc: tall,
 		Children: []core.Node{slider.Control{View: core.View{Style: control, Children: []core.Node{
-			slider.Track{View: core.View{Style: rail, StyleFunc: ui.Filled(colors.Line), Children: track}},
+			slider.Track{View: core.View{Style: rail, Children: track}},
 		}}}}}
 	root := slider.Root{
 		View:        view,

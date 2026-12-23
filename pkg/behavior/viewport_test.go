@@ -259,3 +259,34 @@ func TestViewportControlledAndDisabled(t *testing.T) {
 		t.Fatalf("moved while disabled: %+v", got)
 	}
 }
+
+func TestViewportDisabledWheelDeclinesToEnclosingScroll(t *testing.T) {
+	disabled := true
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		vp := behavior.NewViewport(cx, behavior.ViewportOptions{
+			Disabled: func() bool { return disabled },
+		})
+		return core.Scroll{
+			TestID: "page",
+			Style:  core.Style{Width: core.Pt(300), Height: core.Pt(150)},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Height: core.Pt(600)},
+					Children: []core.Node{
+						vp.Bind(core.View{TestID: "frame", Style: core.Style{Width: core.Pt(300), Height: core.Pt(100)}}),
+					},
+				},
+			},
+		}
+	}, contract.Desktop)
+
+	app.Wheel("id:frame", core.Point{Y: -40}, core.Modifiers{})
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("disabled viewport did not pass wheel to enclosing scroll: offset %v", y)
+	}
+	disabled = false
+	app.Wheel("id:frame", core.Point{Y: -40}, core.Modifiers{})
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("enabled viewport let enclosing scroll move to %v", y)
+	}
+}

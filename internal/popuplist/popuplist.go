@@ -89,8 +89,10 @@ type Options struct {
 	Selected func(value string) bool
 	// Query, when set, is the text the items match, which the component
 	// holds, as an autocomplete's text; else it is the Search part's, which
-	// each opening empties.
-	Query func() string
+	// each opening starts at DefaultQuery.
+	Query         func() string
+	DefaultQuery  string
+	OnQueryChange func(query string, details *primitive.Details)
 	// Filter is how the query matches the items, and Match, when set, the
 	// app's own way, which hears the query as typed.
 	Filter Filter
@@ -305,7 +307,7 @@ var key = core.NewKey[*Popup]("nsgo-ui/popuplist.popup", nil)
 
 // New makes the Popup of a component, owned by cx.
 func New(cx *core.Scope, o Options) *Popup {
-	p := &Popup{cx: cx, o: o, Name: o.Name, own: core.NewSignal(cx, ""),
+	p := &Popup{cx: cx, o: o, Name: o.Name, own: core.NewSignal(cx, o.DefaultQuery),
 		highlight: core.NewSignal(cx, -1), byKeys: core.NewSignal(cx, false), kept: core.NewSignal(cx, false),
 		searches: core.NewSignal(cx, 0), ahead: behavior.NewTypeahead(cx, behavior.TypeaheadOptions{}),
 		reveal: -1, a11y: core.NewSignal(cx, -1), width: core.NewSignal[core.Points](cx, 0),
@@ -338,7 +340,11 @@ func New(cx *core.Scope, o Options) *Popup {
 		OnOpenChange: p.openChange,
 		Modality:     behavior.ModalityNone,
 		InitialFocus: p.initialFocus,
-		FinalFocus:   p.focus,
+		// closed() is the single canonical focus-restoration path for
+		// popuplist so desktop focus returns once (even when the panel
+		// never held focus), respects refocus suppression, and skips
+		// non-desktop platforms without racing Dismiss's ReturnFocus.
+		FinalFocus: func() *core.Ref { return nil },
 	})
 	// Other items or rows: the highlight follows its value.
 	cx.Effect(func() {
@@ -448,11 +454,15 @@ func (p *Popup) openChange(open bool, d *primitive.Details) {
 		d.Cancel()
 		return
 	}
+	prev := p.closedBy
+	if !open {
+		p.closedBy = d.Reason
+	}
 	if p.o.OnOpenChange != nil {
 		p.o.OnOpenChange(open, d)
 	}
-	if !open && !d.Canceled() {
-		p.closedBy = d.Reason
+	if !open && d.Canceled() {
+		p.closedBy = prev
 	}
 }
 
@@ -480,7 +490,7 @@ func (p *Popup) opened() {
 	p.how = OpenByPress
 	p.ever.Set(true)
 	if p.o.Query == nil {
-		p.own.Set("")
+		p.own.Set(p.o.DefaultQuery)
 	}
 	p.pointer, p.reveal = nil, -1
 	p.a11y.Set(-1)
@@ -520,7 +530,7 @@ func (p *Popup) closed() {
 	p.drag = drag{}
 	p.downOpened = false
 	if p.o.Query == nil {
-		p.own.Set("")
+		p.own.Set(p.o.DefaultQuery)
 	}
 	p.a11y.Set(-1)
 	p.ahead.Reset()
@@ -530,7 +540,7 @@ func (p *Popup) closed() {
 	if by == behavior.ReasonOutsidePress || by == behavior.ReasonFocusOut || !core.Untracked(p.cx, p.cx.Env().Desktop) {
 		return
 	}
-	if ref := p.focus(); ref != nil {
+	if ref := p.focus(); ref != nil && !ref.HoldsFocus() {
 		p.refocus = true
 		ref.Focus()
 		p.refocus = false
@@ -864,6 +874,13 @@ func results(n int) string {
 
 // edited is the user typing query in the Search part.
 func (p *Popup) edited(query string) {
+	if p.o.OnQueryChange != nil {
+		if !primitive.Dispatch(p.cx, behavior.ReasonInputChange, func(d *primitive.Details) {
+			p.o.OnQueryChange(query, d)
+		}) {
+			return
+		}
+	}
 	if p.o.Query != nil {
 		return
 	}

@@ -762,3 +762,25 @@ func TestColorPickerDynamicSpaceDisabledAndReadOnlyAgent(t *testing.T) {
 		t.Errorf("Input should be disabled when Root is disabled")
 	}
 }
+
+func TestFromCoreColorDeferredAndResolved(t *testing.T) {
+	if got := colorpicker.FromCoreColor(core.ColorAccent); got != (color.Color{}) {
+		t.Fatalf("FromCoreColor(core.ColorAccent) = %+v, want zero color.Color", got)
+	}
+
+	var resolved core.Color
+	var converted color.Color
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		resolved = cx.ResolveColor(core.ColorAccent)
+		converted = colorpicker.FromCoreColor(resolved)
+		return core.View{}
+	}, contract.Desktop)
+
+	if !converted.Space.Valid() || converted.Space != color.SRGB {
+		t.Fatalf("FromCoreColor(resolved) = %+v, want valid SRGB color", converted)
+	}
+	r, g, b, a := resolved.Components()
+	if !approx(converted.C[0], r, 1e-6) || !approx(converted.C[1], g, 1e-6) || !approx(converted.C[2], b, 1e-6) || !approx(converted.Alpha, a, 1e-6) {
+		t.Fatalf("FromCoreColor(resolved) = %+v, want RGBA (%v, %v, %v, %v)", converted, r, g, b, a)
+	}
+}

@@ -398,4 +398,15 @@ func TestNavigationMenuControlledControllerAndAgentReveals(t *testing.T) {
 	if app.Exists("panel-docs") {
 		t.Fatal("agent close did not close docs")
 	}
+	// Closing while already closed succeeds idempotently.
+	app.Post(func() {
+		res := bridge.Act(context.Background(), []agent.Step{{Ref: "Site", Action: "close"}})
+		if !res.OK {
+			t.Fatalf("idempotent agent close failed: %+v", res.Error)
+		}
+	})
+	app.Settle()
+	if app.Exists("panel-docs") {
+		t.Fatal("idempotent close reopened panel-docs")
+	}
 }

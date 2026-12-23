@@ -121,14 +121,32 @@ func (s *state[K]) row(cx *core.Scope, row behavior.TreeRow[K], i int) core.Node
 		disabled: func() bool { return s.disabled(key) },
 		barLabel: func() string { return s.barLabel(it) },
 	}
-	s.shown[i] = rc
-	cx.Untrack(func() { s.shownVer.Update(func(n int) int { return n + 1 }) })
-	cx.Cleanup(func() {
+	attach := func() {
+		s.shown[i] = rc
+		s.shownVer.Update(func(n int) int { return n + 1 })
+		if p := s.pending; p != nil && p.row == i {
+			col := min(p.col, len(rc.refs)-1)
+			if col >= 0 && rc.refs[col] != nil {
+				ref := rc.refs[col]
+				s.pending = nil
+				s.cx.Post(func() { s.focusRef(ref) })
+			}
+		}
+	}
+	detach := func() {
 		if s.shown[i] == rc {
 			delete(s.shown, i)
+			s.shownVer.Update(func(n int) int { return n + 1 })
 		}
-		cx.Untrack(func() { s.shownVer.Update(func(n int) int { return n + 1 }) })
+	}
+	cx.Effect(func() {
+		if cx.Spare() {
+			cx.Untrack(detach)
+			return
+		}
+		cx.Untrack(attach)
 	})
+	cx.Cleanup(func() { cx.Untrack(detach) })
 	rowKeyCtx.Provide(cx, rc)
 	primitive.ProvideVars(cx, primitive.Vars{"waterfall-level": func() float64 { return float64(row.Level) }})
 	if s.root.Row != nil {

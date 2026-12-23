@@ -135,6 +135,12 @@ type Root[K comparable] struct {
 	Open         func() bool
 	DefaultOpen  bool
 	OnOpenChange func(open bool, details *primitive.Details)
+	// Query makes the Input search field's text controlled; OnQueryChange
+	// must store accepted edits. DefaultQuery is the search field's text as
+	// each opening starts when Query is nil.
+	Query         func() string
+	DefaultQuery  string
+	OnQueryChange func(query string, details *primitive.Details)
 	// ReadOnly keeps the trigger focusable but stops a person or an agent
 	// from changing the value; the list does not open.
 	ReadOnly func() bool
@@ -246,13 +252,16 @@ func (c Root[K]) Render(cx *core.Scope) core.Node {
 	})
 	c.Controller.Attach(cx, r.set.State)
 	r.popup = popuplist.New(cx, popuplist.Options{
-		Name:         "select",
-		Component:    r.comp,
-		Items:        r.entries,
-		Open:         c.Open,
-		DefaultOpen:  c.DefaultOpen,
-		OnOpenChange: c.OnOpenChange,
-		Editable:     r.editable,
+		Name:          "select",
+		Component:     r.comp,
+		Items:         r.entries,
+		Open:          c.Open,
+		DefaultOpen:   c.DefaultOpen,
+		OnOpenChange:  c.OnOpenChange,
+		Query:         c.Query,
+		DefaultQuery:  c.DefaultQuery,
+		OnQueryChange: c.OnQueryChange,
+		Editable:      r.editable,
 		Selected: func(name string) bool {
 			k, ok := r.latest[name]
 			return ok && slices.Contains(r.set.State.Get(), k)

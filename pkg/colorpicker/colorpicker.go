@@ -271,8 +271,14 @@ func ToCoreColor(c color.Color, gamut color.Space) core.Color {
 	return core.RGBA(hex, float32(math.Min(1, math.Max(0, a))))
 }
 
-// FromCoreColor converts a core.Color to an sRGB value/color.Color.
+// FromCoreColor converts a concrete core.Color to an sRGB value/color.Color.
+// Deferred semantic or theme token colors (where c.IsDeferred() is true) cannot
+// be read without a scope; resolve them via cx.ResolveColor(c) first, otherwise
+// FromCoreColor returns the zero color.Color.
 func FromCoreColor(c core.Color) color.Color {
+	if c.IsDeferred() {
+		return color.Color{}
+	}
 	r, g, b, a := c.Components()
 	return color.New(color.SRGB, r, g, b).WithAlpha(a)
 }

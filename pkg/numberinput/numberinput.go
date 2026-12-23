@@ -136,6 +136,7 @@ type root struct {
 	composing   bool
 	inputRef    *core.Ref
 	wheel       float64
+	wheelActive bool
 	keyHolding  bool
 	stopKeyWait func() bool
 	scrubbing   *core.Signal[bool]
@@ -238,7 +239,13 @@ func (n Root) Render(cx *core.Scope) core.Node {
 	v := n.View
 	v.Ref = comp.Ref()
 	if n.Wheel {
-		v.OnWheel = primitive.Chain(r.onWheel, v.OnWheel)
+		onWheel := v.OnWheel
+		v.OnWheel = func(ev core.WheelEvent) bool {
+			if r.onWheel(ev) {
+				return true
+			}
+			return onWheel != nil && onWheel(ev)
+		}
 	}
 	v.Children = append(v.Children[:len(v.Children):len(v.Children)], r.keys())
 	return comp.Root(v)
@@ -523,14 +530,54 @@ func (r *root) keys() core.Node {
 
 // onWheel steps on wheel turns while the Input has the focus: a notch, or
 // a touchpad's scroll of wheelUnit points, a step; up steps up.
-func (r *root) onWheel(ev core.WheelEvent) {
-	if !r.focused.GetUntracked() || ev.Modifiers.Control || ev.Modifiers.Platform {
-		return
+func (r *root) onWheel(ev core.WheelEvent) bool {
+	if !r.focused.GetUntracked() || r.comp.Disabled() || r.comp.ReadOnly() || ev.Modifiers.Control || ev.Modifiers.Platform {
+		r.wheel = 0
+		r.wheelActive = false
+		return false
 	}
+	dx, dy := math.Abs(float64(ev.Delta.X)), math.Abs(float64(ev.Delta.Y))
+	if ev.Touchpad {
+		switch ev.Phase {
+		case core.GestureBegan:
+			r.wheel = 0
+			r.wheelActive = false
+			if dx == 0 && dy == 0 {
+				r.wheelActive = true
+				return true
+			}
+			if dx > dy {
+				return false
+			}
+			r.wheelActive = true
+		case core.GestureEnded, core.GestureCancelled:
+			active := r.wheelActive
+			r.wheel = 0
+			r.wheelActive = false
+			if dy == 0 || dx > dy {
+				return active
+			}
+			r.stepWheel(ev)
+			return true
+		default:
+			if dx > dy {
+				r.wheelActive = false
+				return false
+			}
+			if dy == 0 {
+				return false
+			}
+			r.wheelActive = true
+		}
+	} else if dx > dy || dy == 0 {
+		return false
+	}
+	r.stepWheel(ev)
+	return true
+}
+
+func (r *root) stepWheel(ev core.WheelEvent) {
 	dy := float64(ev.Delta.Y)
-	if math.Abs(float64(ev.Delta.X)) > math.Abs(dy) || dy == 0 {
-		return
-	}
 	steps := 0
 	if !ev.Touchpad {
 		steps = 1
@@ -538,9 +585,6 @@ func (r *root) onWheel(ev core.WheelEvent) {
 			steps = -1
 		}
 	} else {
-		if ev.Phase == core.GestureBegan {
-			r.wheel = 0
-		}
 		r.wheel -= dy
 		steps = int(r.wheel / wheelUnit)
 		r.wheel -= float64(steps) * wheelUnit

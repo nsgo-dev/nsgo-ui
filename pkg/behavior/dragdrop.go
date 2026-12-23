@@ -227,7 +227,11 @@ func NewDragDrop[K comparable](cx *core.Scope, opts DragDropOptions[K]) *DragDro
 	d.drag = NewDrag(cx, DragOptions{
 		Threshold: opts.Threshold,
 		CanStart: func(tag any) bool {
-			e := d.entry(tag.(K))
+			k, ok := tag.(K)
+			if !ok {
+				return false
+			}
+			e := d.entry(k)
 			return e != nil && !d.blocked(e) && d.session.GetUntracked() == nil
 		},
 		OnStart: func(ev DragEvent) {

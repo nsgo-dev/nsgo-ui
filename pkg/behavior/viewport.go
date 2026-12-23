@@ -438,11 +438,11 @@ func (v *Viewport) Bind(view core.View) core.View {
 		}
 	}
 	wheel := view.OnWheel
-	view.OnWheel = func(ev core.WheelEvent) {
-		v.wheel(ev)
-		if wheel != nil {
-			wheel(ev)
+	view.OnWheel = func(ev core.WheelEvent) bool {
+		if v.wheel(ev) {
+			return true
 		}
+		return wheel != nil && wheel(ev)
 	}
 	pinch := view.OnPinch
 	view.OnPinch = func(ev core.GestureEvent) {
@@ -515,9 +515,9 @@ func (v *Viewport) step(val ViewportValue) {
 	}
 }
 
-func (v *Viewport) wheel(ev core.WheelEvent) {
+func (v *Viewport) wheel(ev core.WheelEvent) bool {
 	if v.disabled() {
-		return
+		return false
 	}
 	m := ev.Modifiers
 	d := ev.Delta
@@ -538,6 +538,7 @@ func (v *Viewport) wheel(ev core.WheelEvent) {
 	if !ev.Touchpad || ev.Phase == core.GestureEnded || ev.Phase == core.GestureCancelled {
 		v.end()
 	}
+	return true
 }
 
 func (v *Viewport) pinch(ev core.GestureEvent) {

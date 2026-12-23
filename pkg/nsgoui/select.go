@@ -60,16 +60,15 @@ func (s Select[T]) render(cx *core.Scope, sheet bool) core.Node {
 	root, own := pickerStyle(us.Style)
 	trigger := core.View{TestID: us.TestID, Invalid: us.Invalid,
 		LabelledBy: field.LabelledBy(us.LabelledBy, us.Label != "" || us.LabelFunc != nil),
-		Style:      core.Style{Group: "button", CornerRadius: ui.RadiusControl},
-		StyleFunc:  func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} },
+		Style:      core.Style{Group: "button", CornerRadius: ui.RadiusControl, FocusVisible: ui.FocusRing(2)},
 		Children:   []core.Node{selectField(cx, own, options, chosen.Get, us, open.Get)}}
 	children := []core.Node{selectctl.Trigger{View: trigger}}
 	if us.OnClear != nil {
 		children = append(children, selectctl.Clear{View: core.View{Style: clearStyle,
-			Children: []core.Node{ui.Icon(lucide.X, iconSize-2, ui.ColorsOf(cx).Muted)}}})
+			Children: []core.Node{core.Icon{SVGFunc: lucide.X, Style: core.Style{Width: core.Pt(iconSize - 2), Height: core.Pt(iconSize - 2), Color: core.ColorTextMuted}}}}})
 	}
 	children = append(children, selectctl.Content{View: selectPopup(cx, us, options, sheet)})
-	return selectctl.Root[T]{
+	selectRoot := selectctl.Root[T]{
 		View: core.View{Disabled: us.Disabled, Style: root, LabelFunc: func() string {
 			for _, l := range []string{call(us.LabelFunc), us.Label, field.LabelText()} {
 				if l != "" {
@@ -81,12 +80,17 @@ func (s Select[T]) render(cx *core.Scope, sheet bool) core.Node {
 		ItemsFunc:    items,
 		TriggerRef:   us.Ref,
 		Presentation: presentation,
+		NoItemAlign:  us.Placement != core.PlaceDefault,
+		Placement:    us.Placement,
+		Align:        us.Align,
 		Offset:       4,
 		Open:         open.Get,
 		OnOpenChange: func(v bool, _ *primitive.Details) { open.Set(v) },
 		Value: func() []T {
 			if i := chosen.Get(); i >= 0 {
-				return []T{options()[i].Value}
+				if opts := options(); i < len(opts) {
+					return []T{opts[i].Value}
+				}
 			}
 			return nil
 		},
@@ -101,6 +105,34 @@ func (s Select[T]) render(cx *core.Scope, sheet bool) core.Node {
 			}
 		},
 	}
+	if us.Searchable {
+		selectRoot.DefaultQuery = us.DefaultQuery
+		if us.Query != nil {
+			ownQuery := core.NewSignal(cx, us.DefaultQuery)
+			selectRoot.Query = func() string {
+				if q := us.Query(); q != nil {
+					return *q
+				}
+				return ownQuery.Get()
+			}
+			onOpen := selectRoot.OnOpenChange
+			selectRoot.OnOpenChange = func(v bool, d *primitive.Details) {
+				ownQuery.Set(us.DefaultQuery)
+				onOpen(v, d)
+			}
+			selectRoot.OnQueryChange = func(q string, _ *primitive.Details) {
+				if core.Untracked(cx, us.Query) == nil {
+					ownQuery.Set(q)
+				}
+				if us.OnQueryChange != nil {
+					us.OnQueryChange(q)
+				}
+			}
+		} else if us.OnQueryChange != nil {
+			selectRoot.OnQueryChange = func(q string, _ *primitive.Details) { us.OnQueryChange(q) }
+		}
+	}
+	return selectRoot
 }
 
 // optionLabel is what an option of a ui.Select shows.
@@ -145,13 +177,12 @@ func selectField[T comparable](cx *core.Scope, own core.Style, options func() []
 			return core.Style{Background: colors.Surface(), BorderColor: border,
 				GroupStyle: &core.GroupStyle{Hover: &core.Style{Background: colors.Hover()}, Active: &core.Style{Background: colors.Pressed()}}}
 		},
-		Children: []core.Node{leading, text, ui.Icon(lucide.ChevronDown, iconSize-2, colors.Muted)}}
+		Children: []core.Node{leading, text, core.Icon{SVGFunc: lucide.ChevronDown, Style: core.Style{Width: core.Pt(iconSize - 2), Height: core.Pt(iconSize - 2), Color: core.ColorTextMuted}}}}
 }
 
 // selectPopup is ui.Select's popup, or its sheet: the search field and
 // what shows while nothing matches with Searchable, and the rows.
 func selectPopup[T comparable](cx *core.Scope, us ui.Select[T], options func() []ui.Option[T], sheet bool) core.View {
-	colors := ui.ColorsOf(cx)
 	var children []core.Node
 	if us.Searchable {
 		children = append(children, selectctl.Input{View: searchInput(cx, core.Input{Placeholder: us.SearchPlaceholder, PlaceholderFunc: us.SearchPlaceholderFunc,
@@ -179,8 +210,7 @@ func selectPopup[T comparable](cx *core.Scope, us ui.Select[T], options func() [
 			if o.Leading != nil {
 				content = append(content, o.Leading)
 			}
-			content = append(content, selectctl.ItemText{Text: core.Text{MaxLines: 1, Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}),
-				StyleFunc: ui.Colored(colors.Text)}})
+			content = append(content, selectctl.ItemText{Text: core.Text{MaxLines: 1, Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Color: core.ColorText})}})
 			if o.Trailing != nil {
 				content = append(content, o.Trailing)
 			}
@@ -188,12 +218,11 @@ func selectPopup[T comparable](cx *core.Scope, us ui.Select[T], options func() [
 		},
 		Group: func(cx *core.Scope) core.Node {
 			return selectctl.Group{View: core.View{Style: ui.TypeCaption.Merge(core.Style{Padding: core.Edges{Top: 6, Right: 8, Bottom: 3, Left: 8}}),
-				Children: []core.Node{selectctl.GroupLabel{Text: core.Text{StyleFunc: ui.Colored(colors.Muted)}}}}}
+				Children: []core.Node{selectctl.GroupLabel{Text: core.Text{Style: core.Style{Color: core.ColorTextMuted}}}}}}
 		}})
 	if us.Searchable {
 		children = append(children, selectctl.Empty{View: core.View{Children: []core.Node{core.Text{
-			Style:     ui.TypeBody.Merge(core.Style{Padding: core.All(12), TextAlign: core.TextAlignCenter}),
-			StyleFunc: ui.Colored(colors.Muted),
+			Style: ui.TypeBody.Merge(core.Style{Padding: core.All(12), TextAlign: core.TextAlignCenter, Color: core.ColorTextMuted}),
 			ContentFunc: func() string {
 				if e := textOf(us.Empty, us.EmptyFunc); e != "" {
 					return e
@@ -201,5 +230,10 @@ func selectPopup[T comparable](cx *core.Scope, us ui.Select[T], options func() [
 				return "Nothing found"
 			}}}}})
 	}
-	return core.View{StyleFunc: popupSurface(cx, sheet), Children: children}
+	surface := popupSurface(cx, sheet)
+	if !sheet {
+		base := surface
+		surface = func() core.Style { return base().Merge(us.PopupStyle) }
+	}
+	return core.View{StyleFunc: surface, Children: children}
 }

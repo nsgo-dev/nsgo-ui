@@ -57,11 +57,11 @@ func (p Viewport) Render(cx *core.Scope) core.Node {
 	v = r.vp.Bind(v)
 	// A mouse wheel zooms; a touchpad's two fingers still pan.
 	wheel := v.OnWheel
-	v.OnWheel = func(ev core.WheelEvent) {
+	v.OnWheel = func(ev core.WheelEvent) bool {
 		if m := ev.Modifiers; !ev.Touchpad && !m.Control && !m.Platform && !m.Shift {
 			ev.Modifiers.Control = true
 		}
-		wheel(ev)
+		return wheel(ev)
 	}
 	return primitive.Part{
 		Slot:       primitive.Slot("image-cropper", "viewport"),
