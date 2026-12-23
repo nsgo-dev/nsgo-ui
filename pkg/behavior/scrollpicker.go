@@ -45,13 +45,14 @@ type ScrollPickerOptions struct {
 // scale it. Bind the picker's element with Root, its scroll view with
 // Scroll and each option with Option.
 type ScrollPicker struct {
-	cx     *core.Scope
-	opts   ScrollPickerOptions
-	ref    *core.Ref
-	own    *core.Signal[int]
-	offset *core.Signal[core.Points]
-	drag   bool
-	wheel  core.Points
+	cx          *core.Scope
+	opts        ScrollPickerOptions
+	ref         *core.Ref
+	own         *core.Signal[int]
+	offset      *core.Signal[core.Points]
+	drag        bool
+	wheel       core.Points
+	wheelActive bool
 }
 
 // NewScrollPicker creates a ScrollPicker owned by cx.
@@ -269,22 +270,68 @@ func (p *ScrollPicker) Root(v core.View) core.View {
 		return true
 	}
 	onWheel := v.OnWheel
-	v.OnWheel = func(ev core.WheelEvent) {
-		if onWheel != nil {
-			onWheel(ev)
+	v.OnWheel = func(ev core.WheelEvent) bool {
+		if onWheel != nil && onWheel(ev) {
+			return true
 		}
-		// A notch, or an item's length of touchpad scrolling, is a step.
-		p.wheel += ev.Delta.Y
-		for p.wheel >= p.opts.ItemSize/2 || p.wheel <= -p.opts.ItemSize/2 {
-			step := 1
-			if p.wheel < 0 {
-				step = -1
+		if core.Untracked(p.cx, p.opts.Count) == 0 {
+			p.wheel = 0
+			p.wheelActive = false
+			return false
+		}
+		dx, dy := math.Abs(float64(ev.Delta.X)), math.Abs(float64(ev.Delta.Y))
+		if ev.Touchpad {
+			switch ev.Phase {
+			case core.GestureBegan:
+				p.wheel = 0
+				p.wheelActive = false
+				if dx == 0 && dy == 0 {
+					p.wheelActive = true
+					return true
+				}
+				if dx > dy {
+					return false
+				}
+				p.wheelActive = true
+			case core.GestureEnded, core.GestureCancelled:
+				active := p.wheelActive
+				p.wheel = 0
+				p.wheelActive = false
+				if dy == 0 || dx > dy {
+					return active
+				}
+				p.stepWheel(ev.Delta.Y)
+				return true
+			default:
+				if dx > dy {
+					p.wheelActive = false
+					return false
+				}
+				if dy == 0 {
+					return false
+				}
+				p.wheelActive = true
 			}
-			p.wheel -= core.Points(step) * p.opts.ItemSize
-			p.Step(step, ReasonWheel)
+		} else if dy == 0 || dx > dy {
+			return false
 		}
+		p.stepWheel(ev.Delta.Y)
+		return true
 	}
 	return v
+}
+
+func (p *ScrollPicker) stepWheel(delta core.Points) {
+	// A notch, or an item's length of touchpad scrolling, is a step.
+	p.wheel += delta
+	for p.wheel >= p.opts.ItemSize/2 || p.wheel <= -p.opts.ItemSize/2 {
+		step := 1
+		if p.wheel < 0 {
+			step = -1
+		}
+		p.wheel -= core.Points(step) * p.opts.ItemSize
+		p.Step(step, ReasonWheel)
+	}
 }
 
 // Scroll binds sc as the picker's scroll view: Rows options tall, its

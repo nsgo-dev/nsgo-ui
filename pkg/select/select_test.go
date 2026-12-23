@@ -473,3 +473,87 @@ func TestOpenListKeys(t *testing.T) {
 		t.Fatalf("Space: %v", got)
 	}
 }
+
+func TestFocusRestoresOnceOnClose(t *testing.T) {
+	var (
+		open    *core.Signal[bool]
+		focuses int
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		open = core.NewSignal(cx, false)
+		return core.View{Children: []core.Node{
+			selectctl.Root[string]{
+				Items:        fruit,
+				Open:         open.Get,
+				OnOpenChange: func(v bool, _ *primitive.Details) { open.Set(v) },
+				View: core.View{Label: "Fruit", Children: []core.Node{
+					selectctl.Trigger{View: core.View{
+						TestID:  "trigger",
+						Style:   core.Style{Width: core.Pt(160), Height: core.Pt(30)},
+						OnFocus: func() { focuses++ },
+						Children: []core.Node{
+							selectctl.Value{Text: core.Text{TestID: "value"}, Placeholder: "Pick a fruit"},
+						},
+					}},
+					selectctl.Content{View: core.View{TestID: "content", Children: []core.Node{
+						selectctl.Input{View: core.Input{TestID: "search"}},
+						selectctl.List{Item: func(cx *core.Scope) core.Node {
+							v := core.Untracked(cx, selectctl.ItemOf[string](cx)).Value
+							return selectctl.Item{View: core.View{TestID: "row-" + v, Style: core.Style{Height: core.Pt(24)}}}
+						}},
+					}}},
+				}},
+			},
+			core.View{TestID: "outside", Role: core.RoleButton, OnPress: func(core.PressEvent) {}, Children: []core.Node{core.Text{Content: "Outside"}}},
+		}}
+	}, desktop)
+
+	openByKeyboard := func() {
+		app.Focus(id("trigger"))
+		app.Key("down")
+		if !app.Find(id("search")).Focused {
+			t.Fatal("opening searchable select by keyboard did not focus search input")
+		}
+		focuses = 0
+	}
+
+	// 1. Escape closes and returns focus to trigger cleanly once.
+	openByKeyboard()
+	app.Key("escape")
+	if app.Exists(id("content")) || !app.Find(id("trigger")).Focused {
+		t.Fatalf("escape close: open=%v focused=%v", app.Exists(id("content")), app.Find(id("trigger")).Focused)
+	}
+	if focuses != 1 {
+		t.Fatalf("escape close fired trigger OnFocus %d times, want 1", focuses)
+	}
+
+	// 2. Selecting an item closes and returns focus cleanly once.
+	openByKeyboard()
+	app.Press(id("row-plum"))
+	if app.Exists(id("content")) || !app.Find(id("trigger")).Focused {
+		t.Fatalf("item select close: open=%v focused=%v", app.Exists(id("content")), app.Find(id("trigger")).Focused)
+	}
+	if focuses != 1 {
+		t.Fatalf("item select close fired trigger OnFocus %d times, want 1", focuses)
+	}
+
+	// 3. Toggling the trigger closes and returns focus cleanly once.
+	openByKeyboard()
+	app.Press(id("trigger"))
+	if app.Exists(id("content")) || !app.Find(id("trigger")).Focused {
+		t.Fatalf("trigger toggle close: open=%v focused=%v", app.Exists(id("content")), app.Find(id("trigger")).Focused)
+	}
+	if focuses != 1 {
+		t.Fatalf("trigger toggle close fired trigger OnFocus %d times, want 1", focuses)
+	}
+
+	// 4. Outside press closes without pulling focus back to trigger.
+	openByKeyboard()
+	app.Press(id("outside"))
+	if app.Exists(id("content")) {
+		t.Fatal("outside press did not close select")
+	}
+	if app.Find(id("trigger")).Focused || focuses != 0 {
+		t.Fatalf("outside press restored focus to trigger: focused=%v focuses=%d", app.Find(id("trigger")).Focused, focuses)
+	}
+}

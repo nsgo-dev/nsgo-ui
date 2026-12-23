@@ -737,17 +737,24 @@ func (l *Listbox[K]) Item(cx *core.Scope, v core.View, key K) core.View {
 		v.Ref = new(core.Ref)
 	}
 	ref := v.Ref
-	l.mounts[key] = append(l.mounts[key], ref)
-	if l.pending.ok && l.pending.key == key {
-		from := l.from
-		l.pending, l.from = listHighlight[K]{}, nil
-		cx.Post(func() {
-			if slices.Contains(l.mounts[key], ref) && focusStayed(l.cx, from) {
-				l.focusRef(key, ref)
-			}
-		})
+	mount := func() {
+		if !slices.Contains(l.mounts[key], ref) {
+			l.mounts[key] = append(l.mounts[key], ref)
+		}
+		if l.pending.ok && l.pending.key == key {
+			from := l.from
+			l.pending, l.from = listHighlight[K]{}, nil
+			cx.Post(func() {
+				if slices.Contains(l.mounts[key], ref) && focusStayed(l.cx, from) {
+					l.focusRef(key, ref)
+				}
+			})
+		}
 	}
-	cx.Cleanup(func() {
+	unmount := func() {
+		if !slices.Contains(l.mounts[key], ref) {
+			return
+		}
 		held := ref.HoldsFocus()
 		l.mounts[key] = slices.DeleteFunc(l.mounts[key], func(r *core.Ref) bool { return r == ref })
 		if len(l.mounts[key]) == 0 {
@@ -772,7 +779,15 @@ func (l *Listbox[K]) Item(cx *core.Scope, v core.View, key K) core.View {
 		if held {
 			l.await(key, nil)
 		}
+	}
+	cx.Effect(func() {
+		if cx.Spare() {
+			cx.Untrack(unmount)
+			return
+		}
+		cx.Untrack(mount)
 	})
+	cx.Cleanup(func() { cx.Untrack(unmount) })
 
 	data := func() (ListRow[K], bool) {
 		r, _, ok := l.row(key)

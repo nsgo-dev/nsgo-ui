@@ -102,3 +102,137 @@ func TestSelectWithoutOnClearKeepsItsValue(t *testing.T) {
 		t.Fatal("clearing a select without OnClear succeeded")
 	}
 }
+
+func TestSelectSearchQueryPlacementPopupStyleAndShrinkingOptions(t *testing.T) {
+	// 1. Uncontrolled DefaultQuery + OnQueryChange resets to DefaultQuery on reopen.
+	var seenQueries []string
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		v := core.NewSignal(cx, "")
+		return core.View{Children: []core.Node{
+			nsgoui.Select[string]{
+				Label:         "Country",
+				TestID:        "country",
+				Value:         v.Get,
+				OnChange:      v.Set,
+				Searchable:    true,
+				DefaultQuery:  "Al",
+				OnQueryChange: func(q string) { seenQueries = append(seenQueries, q) },
+				Options: []ui.Option[string]{
+					{Value: "al", Label: "Albania"},
+					{Value: "dz", Label: "Algeria"},
+					{Value: "fr", Label: "France"},
+				},
+			},
+		}}
+	}, contract.Desktop)
+
+	app.Press("id:country")
+	if !app.Exists("id:country-0") || !app.Exists("id:country-1") || app.Exists("id:country-2") {
+		t.Fatalf("DefaultQuery did not filter options on open\n%s", app.Dump())
+	}
+	app.Clear("label:Search")
+	app.Type("label:Search", "Fran")
+	if !app.Exists("id:country-2") || app.Exists("id:country-0") {
+		t.Fatalf("typing query did not filter to France\n%s", app.Dump())
+	}
+	if len(seenQueries) == 0 || seenQueries[len(seenQueries)-1] != "Fran" {
+		t.Fatalf("OnQueryChange = %v, want last \"Fran\"", seenQueries)
+	}
+	app.Key("escape")
+	app.Press("id:country")
+	if got := app.Find("label:Search").Text; got != "Al" {
+		t.Fatalf("reopening did not reset query to DefaultQuery: got %q", got)
+	}
+
+	// 2. Controlled Query + Placement + Align + PopupStyle.
+	var querySig *core.Signal[string]
+	var controlledEvents []string
+	app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		v := core.NewSignal(cx, "b")
+		querySig = core.NewSignal(cx, "Be")
+		return core.View{Style: core.Style{Width: core.Pt(500), Height: core.Pt(500)}, Children: []core.Node{
+			core.View{Style: core.Style{Height: core.Pt(300)}},
+			nsgoui.Select[string]{
+				Label:      "City",
+				TestID:     "city",
+				Value:      v.Get,
+				OnChange:   v.Set,
+				Searchable: true,
+				Query: func() *string {
+					s := querySig.Get()
+					return &s
+				},
+				OnQueryChange: func(q string) {
+					controlledEvents = append(controlledEvents, q)
+					querySig.Set(q)
+				},
+				Placement:  core.PlaceTop,
+				Align:      core.AlignEnd,
+				PopupStyle: core.Style{Width: core.Pt(260)},
+				Options: []ui.Option[string]{
+					{Value: "a", Label: "Athens"},
+					{Value: "b", Label: "Berlin"},
+					{Value: "c", Label: "Bern"},
+				},
+			},
+		}}
+	}, contract.Desktop)
+
+	app.Press("id:city")
+	if app.Exists("id:city-0") || !app.Exists("id:city-1") || !app.Exists("id:city-2") {
+		t.Fatalf("controlled Query did not filter options\n%s", app.Dump())
+	}
+	windowBounds := func(v *nsgotest.View) core.Bounds {
+		b := v.Frame
+		for p := v.Parent; p != nil; p = p.Parent {
+			b.Origin.X += p.Frame.Origin.X
+			b.Origin.Y += p.Frame.Origin.Y
+		}
+		return b
+	}
+	trig := windowBounds(app.Find("id:city"))
+	popup := windowBounds(app.Find("role:listbox").Parent.Parent)
+	if popup.Size.Width != 260 {
+		t.Fatalf("PopupStyle width = %v, want 260", popup.Size.Width)
+	}
+	// Placement: PlaceTop disables item-align and places popup above trigger.
+	if popup.Origin.Y+popup.Size.Height > trig.Origin.Y+1 {
+		t.Fatalf("PlaceTop popup bottom %v not above trigger top %v", popup.Origin.Y+popup.Size.Height, trig.Origin.Y)
+	}
+	app.Clear("label:Search")
+	app.Type("label:Search", "Ath")
+	if !app.Exists("id:city-0") || app.Exists("id:city-1") {
+		t.Fatalf("controlled OnQueryChange did not update filter\n%s", app.Dump())
+	}
+	if len(controlledEvents) == 0 || controlledEvents[len(controlledEvents)-1] != "Ath" {
+		t.Fatalf("controlledEvents = %v", controlledEvents)
+	}
+
+	// 3. Shrinking OptionsFunc does not panic when selected index exceeds new length.
+	var optsSig *core.Signal[[]ui.Option[string]]
+	var valSig *core.Signal[string]
+	app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		optsSig = core.NewSignalFunc(cx, []ui.Option[string]{
+			{Value: "one", Label: "One"},
+			{Value: "two", Label: "Two"},
+			{Value: "three", Label: "Three"},
+		}, func(_, _ []ui.Option[string]) bool { return false })
+		valSig = core.NewSignal(cx, "three")
+		return nsgoui.Select[string]{
+			Label:       "Item",
+			TestID:      "item",
+			Placeholder: "Pick one",
+			Value:       valSig.Get,
+			OnChange:    valSig.Set,
+			OptionsFunc: optsSig.Get,
+		}
+	}, contract.Desktop)
+
+	app.Post(func() {
+		optsSig.Set([]ui.Option[string]{{Value: "one", Label: "One"}})
+	})
+	app.Settle()
+	if !app.Exists("text:Pick one") {
+		t.Fatalf("shrinking OptionsFunc did not fall back to placeholder\n%s", app.Dump())
+	}
+}

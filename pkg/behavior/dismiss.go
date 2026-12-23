@@ -600,8 +600,8 @@ type DismissOptions struct {
 	// InitialFocus optionally returns the Ref to focus when the layer opens.
 	InitialFocus func() *core.Ref
 	// ReturnFocus optionally overrides where focus returns on close (except for
-	// ReasonOutsidePress). Defaults to Trigger, then the element focused before
-	// opening.
+	// ReasonOutsidePress and ReasonFocusOut). Defaults to Trigger, then the
+	// element focused before opening.
 	ReturnFocus func() *core.Ref
 	// Trigger is the element that opened the layer; counted as inside the layer
 	// for outside-press checks and used as the default focus-return target.
@@ -718,7 +718,7 @@ func NewDismiss(cx *core.Scope, opts DismissOptions) *Dismiss {
 			if reason == 0 && d.popup != nil {
 				reason = d.popup.asked
 			}
-			shouldReturn := reason != ReasonOutsidePress && d.shouldReturnFocus()
+			shouldReturn := reason != ReasonOutsidePress && reason != ReasonFocusOut && d.shouldReturnFocus()
 			target := d.pickReturnTarget()
 			d.panelFocused = false
 			d.lastInsideFocus = nil

@@ -97,3 +97,32 @@ func TestButtonAsyncAction(t *testing.T) {
 		Components: []contract.ComponentCheck{{Ref: "Save", Kind: "button", Actions: []string{"press"}, State: map[string]any{"busy": false}}},
 	})
 }
+
+func TestButtonShortcut(t *testing.T) {
+	var wantLabel string
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		wantLabel = cx.KeyLabel("mod+enter")
+		return nsgoui.Button{TestID: "send", Text: "Send", Shortcut: "mod+enter", OnPress: func() {}}
+	}, contract.Desktop)
+
+	if !app.Exists("id:send-shortcut") {
+		t.Fatalf("expected shortcut hint on desktop with hardware keyboard\n%s", app.Dump())
+	}
+	if got := app.Find("id:send-shortcut").Text; got != wantLabel || got == "" {
+		t.Fatalf("shortcut text = %q, want %q", got, wantLabel)
+	}
+
+	phone := nsgotest.Environment(core.Environment{
+		Locale:           "en-US",
+		OS:               core.OSIOS,
+		Idiom:            core.IdiomPhone,
+		Pointer:          core.PointerCoarse,
+		HardwareKeyboard: false,
+	})
+	touchApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return nsgoui.Button{TestID: "send", Text: "Send", Shortcut: "mod+enter", OnPress: func() {}}
+	}, phone)
+	if touchApp.Exists("id:send-shortcut") {
+		t.Fatal("shortcut hint should not show without a hardware keyboard")
+	}
+}

@@ -28,9 +28,16 @@ type VirtualizerOptions struct {
 	// rows come and go, and rows added above the viewport keep the
 	// visible rows in place.
 	Key func(i int) any
-	// Row builds a row's content. It runs again only when the view shows
-	// another key, so what it reads is not tracked; read row.Index in a
-	// reactive getter for content that follows the index.
+	// RowType optionally returns row i's reusable cell kind, a comparable
+	// value such as a string or enum. When set, spare cells are pooled and
+	// recycled in place across rows of the same kind without rebuilding
+	// views; read row.Index in reactive getters for content that follows
+	// the row. When nil, cells are pooled by Key so Row runs once per key.
+	RowType func(i int) any
+	// Row builds a row's content. When RowType is nil, it runs once per
+	// key; when RowType is set, it runs once per recycled cell of that
+	// kind. What it reads is not tracked; read row.Index in a reactive
+	// getter for content that follows the index.
 	Row func(cx *core.Scope, row VirtualRow) core.Node
 	// EstimatedSize is a row's expected size along the list before it is
 	// measured; 40 when 0.
@@ -90,9 +97,13 @@ func (v *Virtualizer) key(i int) any {
 	return i
 }
 
+// defaultVirtualMaxCells bounds spare cells kept by core.List when
+// Virtualizer pools cells by per-row Key without an explicit RowType.
+const defaultVirtualMaxCells = 32
+
 // List returns l, a core.List, with the virtualizer's rows: Count, Key,
-// Row, EstimatedSize, OnLoadMore and the kept rows (after l's Footer) set,
-// its Ref kept or made, and OnViewableItemsChange and OnLayout chained.
+// RowType, Row, EstimatedSize, OnLoadMore and the kept rows (after l's Footer)
+// set, its Ref kept or made, and OnViewableItemsChange and OnLayout chained.
 // Style, Class, Header, Gap and the scroll options stay l's.
 func (v *Virtualizer) List(l core.List) core.List {
 	if l.Ref == nil {
@@ -103,12 +114,21 @@ func (v *Virtualizer) List(l core.List) core.List {
 	l.Count = v.opts.Count
 	l.Key = v.opts.Key
 	l.EstimatedSize = v.opts.EstimatedSize
+	rowType := v.opts.RowType
+	if rowType == nil {
+		rowType = l.RowType
+	}
+	if rowType != nil {
+		l.RowType = rowType
+	} else {
+		l.RowType = func(i int) any { return core.Untracked(v.cx, func() any { return v.key(i) }) }
+		if l.MaxCells == 0 {
+			l.MaxCells = defaultVirtualMaxCells
+		}
+	}
 	l.Row = func(cx *core.Scope, row core.ListRow) core.Node {
-		key := core.NewMemoFunc(cx, func() any { return v.key(row.Index()) }, func(a, b any) bool { return a == b })
-		return core.Dynamic(func(cx *core.Scope) core.Node {
-			k := key.Get()
-			return core.Untracked(cx, func() core.Node { return v.row(cx, VirtualRow{Index: row.Index, Key: k}) })
-		})
+		k := core.Untracked(cx, func() any { return v.key(row.Index()) })
+		return core.Untracked(cx, func() core.Node { return v.row(cx, VirtualRow{Index: row.Index, Key: k}) })
 	}
 	if v.opts.OnEnd != nil {
 		l.OnLoadMore = v.opts.OnEnd
@@ -142,15 +162,29 @@ func (v *Virtualizer) row(cx *core.Scope, row VirtualRow) core.Node {
 	if row.Kept {
 		return content
 	}
+	var lastSize core.Points
+	record := func(size core.Points) {
+		k := core.Untracked(cx, func() any { return v.key(row.Index()) })
+		if size > 0 && v.sizes[k] != size {
+			v.sizes[k] = size
+			v.measured.Update(func(n int) int { return n + 1 })
+		}
+	}
+	cx.Effect(func() {
+		row.Index()
+		if !cx.Spare() && lastSize > 0 {
+			cx.Untrack(func() { record(lastSize) })
+		}
+	})
 	return core.View{
 		OnLayout: func(b core.Bounds) {
 			size := b.Size.Height
 			if v.horizontal {
 				size = b.Size.Width
 			}
-			if size > 0 && v.sizes[row.Key] != size {
-				v.sizes[row.Key] = size
-				v.measured.Update(func(n int) int { return n + 1 })
+			if size > 0 {
+				lastSize = size
+				record(size)
 			}
 		},
 		Children: []core.Node{content},

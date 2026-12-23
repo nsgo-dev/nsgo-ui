@@ -55,7 +55,7 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 	fg := colors.Text
 	switch {
 	case b.Color != nil:
-		fg = ui.Fixed(core.RGB(0xffffff))
+		fg = func() core.Color { return core.RGB(0xffffff) }
 	case b.Variant == ui.ButtonPrimary:
 		fg = colors.OnAccent
 	case b.Variant == ui.ButtonTinted:
@@ -89,18 +89,45 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 		if tint == nil {
 			tint = fg
 		}
-		children = append(children, ui.IconOf(b.Icon, glyph, tint))
+		children = append(children, core.Icon{
+			SVGFunc:   b.Icon,
+			Style:     core.Style{Width: core.Pt(glyph), Height: core.Pt(glyph)},
+			StyleFunc: func() core.Style { return core.Style{Color: tint()} },
+		})
 	}
 	text := pick(b.Size, ui.TypeBody, ui.TypeCaption, core.Style{FontSize: 14, LineHeight: 20})
 	textStyle := core.Style{FontSize: text.FontSize, FontWeight: ui.Regular}.Merge(b.TextStyle)
 	labelStyle := func() core.Style { return core.Style{Color: cmp.Or(b.TextStyle.Color, fg())} }
 	hasText := b.Text != "" || b.TextFunc != nil
+	hasShortcut := hasText && b.Shortcut != ""
 	if hasText || b.Icon == nil {
 		content := core.Text{Content: b.Text, ContentFunc: b.TextFunc, Style: textStyle, StyleFunc: labelStyle}
 		if content.ContentFunc != nil {
 			content.Content = ""
 		}
+		if hasShortcut {
+			content.MaxLines = 1
+			content.Style = core.Style{FontSize: text.FontSize, FontWeight: ui.Regular, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}.Merge(b.TextStyle)
+		}
 		children = append(children, content)
+	}
+	if hasShortcut {
+		children = append(children, core.Show{
+			When: func() bool { return cx.Env().HardwareKeyboard() },
+			Then: func(cx *core.Scope) core.Node {
+				id := ""
+				if b.TestID != "" {
+					id = b.TestID + "-shortcut"
+				}
+				return core.Text{
+					ContentFunc: func() string { return cx.KeyLabel(b.Shortcut) },
+					MaxLines:    1,
+					TestID:      id,
+					Style:       core.Style{FontSize: text.FontSize, FontWeight: ui.Regular, FlexShrink: core.NoShrink},
+					StyleFunc:   func() core.Style { return core.Style{Color: ui.Alpha(cmp.Or(b.TextStyle.Color, fg()), 0.6)} },
+				}
+			},
+		})
 	}
 	withBusyLabel := b.Busy != nil && (b.BusyLabel != "" || b.BusyLabelFunc != nil)
 	if b.Busy != nil {
@@ -116,11 +143,15 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 		}
 	}
 	style := core.Style{Group: "button", FlexGrow: b.Flex, FlexShrink: core.Shrink(b.Flex), CornerRadius: ui.RadiusControl,
-		Height: shape.Height, Width: shape.Width, MinWidth: minWidth, Disabled: &core.Style{Opacity: core.Alpha(0.4)}}.Merge(b.Style)
+		Height: shape.Height, Width: shape.Width, MinWidth: minWidth, FocusVisible: ui.FocusRing(2),
+		Disabled: &core.Style{Opacity: core.Alpha(0.4)}}.Merge(b.Style)
 	// Only the pressable takes the app's layout style; the face fills it
 	// and follows its corners.
 	shape.Height, shape.Width = core.Length{}, core.Length{}
 	shape.FlexGrow, shape.FlexShrink, shape.MinHeight = 1, core.Shrink(1), core.Pt(0)
+	if hasShortcut {
+		shape.MinWidth = core.Pt(0)
+	}
 	face := func() core.Style {
 		rest, hover, pressed := fill()
 		s := core.Style{CornerRadius: style.CornerRadius, BorderCurve: core.BorderCurveContinuous,
@@ -132,7 +163,7 @@ func buttonLook(cx *core.Scope, b Button) (core.Style, func() core.Style, core.N
 		}
 		return shape.Merge(s)
 	}
-	return style, func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} }, core.View{StyleFunc: face, Children: children}
+	return style, nil, core.View{StyleFunc: face, Children: children}
 }
 
 // busyContent is a busy button's face: its content kept in place, under a
@@ -218,8 +249,8 @@ func checkboxBox(cx *core.Scope) core.Node {
 				d.StrokePath(&p)
 			},
 		}}}
-	dash := core.View{Style: core.Style{Width: core.Pt(iconSize / 2), Height: core.Pt(2), CornerRadius: 1}.
-		Merge(shown(func(gs *core.GroupStyle, s *core.Style) { gs.Indeterminate = s })), StyleFunc: ui.Filled(colors.OnAccent)}
+	dash := core.View{Style: core.Style{Width: core.Pt(iconSize / 2), Height: core.Pt(2), CornerRadius: 1, Background: core.ColorAccentText}.
+		Merge(shown(func(gs *core.GroupStyle, s *core.Style) { gs.Indeterminate = s }))}
 	return core.View{
 		Style: core.Style{Width: core.Pt(iconSize), Height: core.Pt(iconSize), CornerRadius: ui.RadiusSmall, BorderWidth: 1, FlexShrink: core.NoShrink,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Transition: quick},
@@ -245,8 +276,7 @@ const (
 // sliderMarks are a stepped slider's marks under its track, from lo to hi,
 // at most sliderTicks of them; flipped reports whether lo is at the end
 // the layout places last.
-func sliderMarks(cx *core.Scope, bounds func() (lo, hi float64), step func() float64, vertical bool, flipped func() bool) core.Node {
-	colors := ui.ColorsOf(cx)
+func sliderMarks(bounds func() (lo, hi float64), step func() float64, vertical bool, flipped func() bool) core.Node {
 	return core.Dynamic(func(*core.Scope) core.Node {
 		lo, hi := bounds()
 		st := step()
@@ -259,13 +289,13 @@ func sliderMarks(cx *core.Scope, bounds func() (lo, hi float64), step func() flo
 				if flip {
 					f = 1 - f
 				}
-				mark := core.Style{Position: core.Absolute, Width: core.Pt(2), Height: core.Pt(2), CornerRadius: 1}
+				mark := core.Style{Position: core.Absolute, Width: core.Pt(2), Height: core.Pt(2), CornerRadius: 1, Background: ui.ColorTrack}
 				if vertical {
 					mark.Left, mark.Top, mark.Margin = core.Pt(sliderTrack/2+10), core.Pct(f*100), core.Edges{Top: -1}
 				} else {
 					mark.Top, mark.Left, mark.Margin = core.Pt(sliderTrack/2+10), core.Pct(f*100), core.Edges{Left: -1}
 				}
-				marks = append(marks, core.View{PointerEvents: core.PointerEventsNone, Style: mark, StyleFunc: ui.Filled(colors.Track)})
+				marks = append(marks, core.View{PointerEvents: core.PointerEventsNone, Style: mark})
 			}
 		}
 		return core.Group(marks)

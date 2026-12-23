@@ -1,7 +1,10 @@
 package behavior_test
 
 import (
+	"bytes"
 	"fmt"
+	"log"
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
@@ -194,5 +197,92 @@ func TestVirtualizerKeptRowsFollowTheirKeys(t *testing.T) {
 	app.Settle()
 	if len(app.QueryMounted("id:k1-kept")) != 0 || len(app.QueryMounted("id:k6-kept")) != 1 {
 		t.Fatalf("the kept copy did not follow its index to another row\n%s", app.Dump())
+	}
+}
+
+func TestVirtualizerNoReuseChurnWarningAndTypedRecycling(t *testing.T) {
+	// 1. Default mode (no RowType): multi-view rows scroll without triggering
+	// core.List's Dynamic reuse-churn warning.
+	var buf bytes.Buffer
+	oldOut := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(oldOut)
+
+	var v *behavior.Virtualizer
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		v = behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
+			Count:         func() int { return 100 },
+			Key:           func(i int) any { return fmt.Sprintf("k-%d", i) },
+			EstimatedSize: 50,
+			Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
+				k := row.Key.(string)
+				return core.View{
+					TestID: k,
+					Style:  core.Style{Height: core.Pt(50)},
+					Children: []core.Node{
+						core.View{}, core.View{}, core.View{},
+						core.Text{Content: k},
+					},
+				}
+			},
+		})
+		return v.List(core.List{TestID: "default-list", Style: core.Style{Height: core.Pt(200)}})
+	}, desktopEnv)
+
+	for _, idx := range []int{20, 40, 60, 80, 99, 0} {
+		app.Post(func() { v.ScrollToIndex(idx, core.ScrollAlignStart, false) })
+		app.Settle()
+		if !app.Exists(fmt.Sprintf("id:k-%d", idx)) {
+			t.Fatalf("scrolled row k-%d not mounted", idx)
+		}
+	}
+	if out := buf.String(); strings.Contains(out, "while reusing") {
+		t.Fatalf("unexpected core.List reuse-churn warning: %q", out)
+	}
+
+	// 2. Explicit RowType: spare cells recycle in place by row kind with
+	// bounded cell creation, reactive updates, and no reuse-churn warning.
+	buf.Reset()
+	built := map[any]int{}
+	kindOf := func(i int) any {
+		if i%5 == 0 {
+			return "header"
+		}
+		return "item"
+	}
+	var tv *behavior.Virtualizer
+	app2 := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		tv = behavior.NewVirtualizer(cx, behavior.VirtualizerOptions{
+			Count:         func() int { return 200 },
+			Key:           func(i int) any { return fmt.Sprintf("t-%d", i) },
+			RowType:       kindOf,
+			EstimatedSize: 50,
+			Row: func(cx *core.Scope, row behavior.VirtualRow) core.Node {
+				rt := kindOf(core.Untracked(cx, row.Index))
+				built[rt]++
+				return core.View{
+					Style: core.Style{Height: core.Pt(50)},
+					Children: []core.Node{
+						core.View{}, core.View{}, core.View{},
+						core.Text{ContentFunc: func() string { return fmt.Sprintf("%v-%d", rt, row.Index()) }},
+					},
+				}
+			},
+		})
+		return tv.List(core.List{TestID: "typed-list", Style: core.Style{Height: core.Pt(200)}})
+	}, desktopEnv)
+
+	for idx := 15; idx <= 150; idx += 15 {
+		app2.Post(func() { tv.ScrollToIndex(idx, core.ScrollAlignStart, false) })
+		app2.Settle()
+	}
+	if !app2.Exists("text:header-150") || !tv.Measured(150) || tv.Size(150) != 50 {
+		t.Fatalf("typed row 150 missing or unmeasured: exists=%v measured=%v size=%v", app2.Exists("text:header-150"), tv.Measured(150), tv.Size(150))
+	}
+	if built["header"] > 8 || built["item"] > 24 {
+		t.Fatalf("expected typed cell reuse, built=%v", built)
+	}
+	if out := buf.String(); strings.Contains(out, "while reusing") {
+		t.Fatalf("unexpected core.List reuse-churn warning in typed list: %q", out)
 	}
 }

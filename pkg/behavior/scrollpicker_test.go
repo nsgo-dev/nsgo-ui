@@ -124,3 +124,59 @@ func TestScrollPickerDragSettlesOnTheMiddle(t *testing.T) {
 		t.Fatalf("a value set outside turns the wheel: %v", f.offset())
 	}
 }
+
+func TestScrollPickerWheelEdgeCases(t *testing.T) {
+	// 1. Touchpad vertical scroll resets accumulator on GestureEnded, and
+	// horizontal-dominant swipes do not step the picker.
+	f := startPicker(t)
+	f.changes = nil
+	// Partial delta (12 < ItemSize/2=16) ends without stepping and resets.
+	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12})
+	if f.p.Value() != 8 || len(f.changes) != 0 {
+		t.Fatalf("partial touchpad scroll stepped: value=%d changes=%v", f.p.Value(), f.changes)
+	}
+	// Another partial delta (12) starts fresh and still does not step.
+	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12})
+	if f.p.Value() != 8 || len(f.changes) != 0 {
+		t.Fatalf("stale accumulator leaked across gestures: value=%d changes=%v", f.p.Value(), f.changes)
+	}
+	// Horizontal-dominant touchpad swipe does not step.
+	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{X: 60, Y: 20})
+	if f.p.Value() != 8 || len(f.changes) != 0 {
+		t.Fatalf("horizontal touchpad swipe stepped picker: value=%d changes=%v", f.p.Value(), f.changes)
+	}
+	// Full vertical touchpad scroll steps once.
+	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12}, core.Point{Y: 12})
+	f.last(t, "9:wheel")
+
+	// 2. Empty picker (Count == 0) declines wheel and touchpad to enclosing scroll.
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		p := behavior.NewScrollPicker(cx, behavior.ScrollPickerOptions{
+			Count: func() int { return 0 },
+		})
+		return core.Scroll{
+			TestID: "page",
+			Style:  core.Style{Width: core.Pt(240), Height: core.Pt(120)},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Height: core.Pt(600)},
+					Children: []core.Node{
+						p.Root(core.View{
+							TestID: "empty-picker",
+							Label:  "Empty",
+							Style:  core.Style{Height: core.Pt(100)},
+						}),
+					},
+				},
+			},
+		}
+	}, desktopEnv)
+	app.Wheel("id:empty-picker", core.Point{Y: -40}, core.Modifiers{})
+	if y := app.Find("id:page").Offset.Y; y != 40 {
+		t.Fatalf("empty picker did not decline wheel to enclosing scroll: offset %v", y)
+	}
+	app.TouchpadScroll("id:empty-picker", core.Point{}, core.Point{Y: -30})
+	if y := app.Find("id:page").Offset.Y; y != 70 {
+		t.Fatalf("empty picker did not decline touchpad scroll to enclosing scroll: offset %v", y)
+	}
+}

@@ -447,3 +447,28 @@ func TestDismissModalFocusContainmentSkipsTrigger(t *testing.T) {
 		}
 	}
 }
+
+func TestDismissFocusOutDoesNotReturnFocus(t *testing.T) {
+	var pop *behavior.Popup
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		pop = behavior.NewPopup(cx, behavior.PopupOptions{})
+		dismiss := behavior.NewDismiss(cx, behavior.DismissOptions{Popup: pop})
+		return core.View{Children: []core.Node{
+			dismiss.BindTrigger(core.View{Role: core.RoleButton, TestID: "trigger",
+				OnPress: func(core.PressEvent) { pop.Toggle(behavior.ReasonTriggerPress) }, Children: []core.Node{core.Text{Content: "Open"}}}),
+			core.Show{When: pop.Open, Then: func(cx *core.Scope) core.Node {
+				return dismiss.BindPanel(cx, core.View{TestID: "panel", Children: []core.Node{
+					core.View{Role: core.RoleButton, TestID: "inside", OnPress: func(core.PressEvent) {}, Children: []core.Node{core.Text{Content: "Inside"}}},
+				}})
+			}},
+		}}
+	}, desktopEnv)
+
+	app.Press("id:trigger")
+	app.Focus("id:inside")
+	app.Post(func() { pop.Set(false, behavior.ReasonFocusOut) })
+	app.Settle()
+	if app.Find("id:trigger").Focused {
+		t.Fatal("closing for ReasonFocusOut must not return focus to trigger")
+	}
+}

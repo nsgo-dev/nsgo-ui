@@ -373,11 +373,7 @@ func (n Root) Render(cx *core.Scope) core.Node {
 		return r.agentSet(want)
 	})
 	comp.Action("close", func([]any) (any, error) {
-		r.cancelTimers()
-		if !r.state.Set("", behavior.ReasonImperative) {
-			return nil, primitive.ErrCanceled
-		}
-		return "", nil
+		return r.agentSet("")
 	})
 	comp.OnReveal(func(target string) bool {
 		for _, val := range r.items.Values() {
@@ -397,6 +393,9 @@ func (n Root) Render(cx *core.Scope) core.Node {
 func (r *rootCtx) agentSet(want string) (any, error) {
 	r.cancelTimers()
 	if want == "" {
+		if r.state.Peek() == "" {
+			return "", nil
+		}
 		if !r.state.Set("", behavior.ReasonImperative) {
 			return nil, primitive.ErrCanceled
 		}
