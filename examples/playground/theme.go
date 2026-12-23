@@ -179,6 +179,53 @@ func makeUITokens(dark bool) uiTokens {
 var (
 	lightTokens = makeUITokens(false)
 	darkTokens  = makeUITokens(true)
+
+	// adaptiveTokens references the active core.Palette through semantic
+	// core.Color tokens so every statically styled view updates in place
+	// when switching between Light, Dark, and System appearances without
+	// rebuilding the tree or adding StyleFunc closures.
+	adaptiveTokens = uiTokens{
+		ink:          core.ColorText,
+		paper:        core.ColorBackground,
+		surface1:     core.ColorSurface,
+		surface2:     core.ThemeColor("surface-2"),
+		surface3:     core.ThemeColor("surface-3"),
+		line:         core.ColorBorder,
+		lineFaint:    core.ThemeColor("line-faint"),
+		lineDisabled: core.ThemeColor("line-disabled"),
+		tint:         core.ColorSurfaceHover,
+		muted:        core.ColorTextMuted,
+		danger:       core.ColorDanger,
+		accent:       core.ColorAccent,
+		halo:         core.ColorFocus,
+		dangerTint:   core.ThemeColor("danger-tint"),
+		backdrop:     core.ThemeColor("backdrop"),
+
+		shadowDrop: []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 3, Spread: -1, Color: core.ThemeColor("shadow-drop")},
+		},
+		shadowDropPressed: []core.BoxShadow{
+			{Offset: core.Point{Y: 1}, Blur: 1, Spread: -1, Color: core.ThemeColor("shadow-drop")},
+		},
+		shadow1: []core.BoxShadow{
+			core.Ring(1, core.ColorBorder),
+			{Offset: core.Point{Y: 1}, Blur: 2, Color: core.ThemeColor("shadow-1")},
+		},
+		shadowFloat: []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 4, Spread: -1, Color: core.ThemeColor("shadow-float-near")},
+			{Offset: core.Point{Y: 9}, Blur: 22, Spread: -6, Color: core.ThemeColor("shadow-float-far")},
+		},
+		shadow2: []core.BoxShadow{
+			core.Ring(1, core.ColorBorder),
+			{Offset: core.Point{Y: 2}, Blur: 4, Spread: -1, Color: core.ThemeColor("shadow-float-near")},
+			{Offset: core.Point{Y: 9}, Blur: 22, Spread: -6, Color: core.ThemeColor("shadow-float-far")},
+		},
+		shadow3: []core.BoxShadow{
+			core.Ring(1, core.ColorBorder),
+			{Offset: core.Point{Y: 4}, Blur: 8, Spread: -2, Color: core.ThemeColor("shadow-3-near")},
+			{Offset: core.Point{Y: 22}, Blur: 46, Spread: -12, Color: core.ThemeColor("shadow-3-far")},
+		},
+	}
 )
 
 func applyTokensToPalette(p *core.Palette, tk uiTokens, dark bool) {
@@ -207,30 +254,36 @@ func applyTokensToPalette(p *core.Palette, tk uiTokens, dark bool) {
 		knob = tk.surface3
 	}
 	for name, c := range map[string]core.Color{
-		"inset":         tk.tint,
-		"raised":        tk.surface2,
-		"field":         tk.surface1,
-		"fieldBorder":   tk.line,
-		"line":          tk.lineFaint,
-		"faint":         tk.lineDisabled,
-		"accentFill":    tk.accent,
-		"light":         tk.ink,
-		"onLight":       tk.paper,
-		"track":         tk.lineFaint,
-		"knob":          knob,
-		"code":          tk.ink,
-		"down":          tk.danger,
-		"ink":           tk.ink,
-		"paper":         tk.paper,
-		"surface-1":     tk.surface1,
-		"surface-2":     tk.surface2,
-		"surface-3":     tk.surface3,
-		"line-faint":    tk.lineFaint,
-		"line-disabled": tk.lineDisabled,
-		"tint":          tk.tint,
-		"halo":          tk.halo,
-		"danger-tint":   tk.dangerTint,
-		"backdrop":      tk.backdrop,
+		"inset":             tk.tint,
+		"raised":            tk.surface2,
+		"field":             tk.surface1,
+		"fieldBorder":       tk.line,
+		"line":              tk.lineFaint,
+		"faint":             tk.lineDisabled,
+		"accentFill":        tk.accent,
+		"light":             tk.ink,
+		"onLight":           tk.paper,
+		"track":             tk.lineFaint,
+		"knob":              knob,
+		"code":              tk.ink,
+		"down":              tk.danger,
+		"ink":               tk.ink,
+		"paper":             tk.paper,
+		"surface-1":         tk.surface1,
+		"surface-2":         tk.surface2,
+		"surface-3":         tk.surface3,
+		"line-faint":        tk.lineFaint,
+		"line-disabled":     tk.lineDisabled,
+		"tint":              tk.tint,
+		"halo":              tk.halo,
+		"danger-tint":       tk.dangerTint,
+		"backdrop":          tk.backdrop,
+		"shadow-drop":       tk.shadowDrop[0].Color,
+		"shadow-1":          tk.shadow1[1].Color,
+		"shadow-float-near": tk.shadowFloat[0].Color,
+		"shadow-float-far":  tk.shadowFloat[1].Color,
+		"shadow-3-near":     tk.shadow3[1].Color,
+		"shadow-3-far":      tk.shadow3[2].Color,
 	} {
 		p.SetColor(name, c)
 	}
@@ -259,26 +312,50 @@ type theme struct {
 
 func newTheme(cx *core.Scope) theme { return theme{cx: cx, Colors: ui.ColorsOf(cx)} }
 
-func (t theme) tokens() uiTokens {
-	if t.cx != nil && t.cx.Dark() {
-		return darkTokens
-	}
-	return lightTokens
-}
+func (t theme) tokens() uiTokens { return adaptiveTokens }
 
-// Warm-neutral color tokens resolved for the active color scheme.
-func (t theme) Ink() core.Color           { return t.tokens().ink }
-func (t theme) Paper() core.Color         { return t.tokens().paper }
-func (t theme) Surface1() core.Color      { return t.tokens().surface1 }
-func (t theme) Surface2() core.Color      { return t.tokens().surface2 }
-func (t theme) Surface3() core.Color      { return t.tokens().surface3 }
-func (t theme) LineStrong() core.Color    { return t.tokens().line }
-func (t theme) LineFaint() core.Color     { return t.tokens().lineFaint }
-func (t theme) LineDisabled() core.Color  { return t.tokens().lineDisabled }
-func (t theme) Tint() core.Color          { return t.tokens().tint }
-func (t theme) Halo() core.Color          { return t.tokens().halo }
-func (t theme) DangerTint() core.Color    { return t.tokens().dangerTint }
-func (t theme) BackdropColor() core.Color { return t.tokens().backdrop }
+// Warm-neutral color tokens resolved dynamically against the active palette.
+func (t theme) Ink() core.Color           { return adaptiveTokens.ink }
+func (t theme) Paper() core.Color         { return adaptiveTokens.paper }
+func (t theme) Surface1() core.Color      { return adaptiveTokens.surface1 }
+func (t theme) Surface2() core.Color      { return adaptiveTokens.surface2 }
+func (t theme) Surface3() core.Color      { return adaptiveTokens.surface3 }
+func (t theme) LineStrong() core.Color    { return adaptiveTokens.line }
+func (t theme) LineFaint() core.Color     { return adaptiveTokens.lineFaint }
+func (t theme) LineDisabled() core.Color  { return adaptiveTokens.lineDisabled }
+func (t theme) Tint() core.Color          { return adaptiveTokens.tint }
+func (t theme) Halo() core.Color          { return adaptiveTokens.halo }
+func (t theme) DangerTint() core.Color    { return adaptiveTokens.dangerTint }
+func (t theme) BackdropColor() core.Color { return adaptiveTokens.backdrop }
+
+// Semantic overrides of ui.Colors methods so static core.Style fields follow
+// Light/Dark switches without StyleFunc closures.
+func (t theme) Background() core.Color  { return core.ColorBackground }
+func (t theme) Surface() core.Color     { return core.ColorSurface }
+func (t theme) Border() core.Color      { return core.ColorBorder }
+func (t theme) Text() core.Color        { return core.ColorText }
+func (t theme) Muted() core.Color       { return core.ColorTextMuted }
+func (t theme) Accent() core.Color      { return core.ColorAccent }
+func (t theme) OnAccent() core.Color    { return core.ColorAccentText }
+func (t theme) Hover() core.Color       { return core.ColorSurfaceHover }
+func (t theme) Pressed() core.Color     { return core.ColorSurfacePressed }
+func (t theme) Danger() core.Color      { return core.ColorDanger }
+func (t theme) Warn() core.Color        { return core.ColorWarning }
+func (t theme) Up() core.Color          { return core.ColorSuccess }
+func (t theme) Inset() core.Color       { return ui.ColorInset }
+func (t theme) Raised() core.Color      { return ui.ColorRaised }
+func (t theme) Field() core.Color       { return ui.ColorField }
+func (t theme) FieldBorder() core.Color { return ui.ColorFieldBorder }
+func (t theme) Line() core.Color        { return ui.ColorLine }
+func (t theme) Faint() core.Color       { return ui.ColorFaint }
+func (t theme) AccentFill() core.Color  { return ui.ColorAccentFill }
+func (t theme) Light() core.Color       { return ui.ColorLight }
+func (t theme) OnLight() core.Color     { return ui.ColorOnLight }
+func (t theme) Track() core.Color       { return ui.ColorTrack }
+func (t theme) Knob() core.Color        { return ui.ColorKnob }
+func (t theme) Code() core.Color        { return ui.ColorCode }
+func (t theme) Info() core.Color        { return ui.ColorInfo }
+func (t theme) Down() core.Color        { return ui.ColorDown }
 
 // Shadow hierarchy matching Vercel ui-sdk's elevation tokens.
 func (t theme) ShadowDrop() []core.BoxShadow        { return t.tokens().shadowDrop }
@@ -460,7 +537,7 @@ func labelled(t theme, caption string, control core.Node) core.Node {
 	return core.View{
 		Style: core.Style{Gap: space1},
 		Children: []core.Node{
-			core.Text{Content: caption, StyleFunc: t.caption},
+			core.Text{Content: caption, Style: t.caption()},
 			control,
 		},
 	}

@@ -230,6 +230,11 @@ func Root(cx *core.Scope) core.Node {
 	scheme := primitive.NewColorScheme(cx, primitive.ColorSchemeOptions{Key: "playground.scheme", Apply: true})
 	s := newState(cx)
 	activeGroup := core.NewSignal(cx, "forms")
+	workspaceRef := new(core.Ref)
+	cx.Effect(func() {
+		activeGroup.Get()
+		workspaceRef.ScrollTo(core.Point{}, false)
+	})
 	console := newConsole(cx)
 	uploads := fileinput.NewController()
 
@@ -396,6 +401,7 @@ func Root(cx *core.Scope) core.Node {
 			}
 
 			workspace := core.Scroll{
+				Ref:    workspaceRef,
 				TestID: "catalog-workspace",
 				Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
 				Children: []core.Node{

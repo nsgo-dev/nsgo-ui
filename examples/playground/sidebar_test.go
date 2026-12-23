@@ -233,3 +233,82 @@ func TestPlaygroundCrossGroupConsoleScenarios(t *testing.T) {
 		t.Fatalf("delete state = %q, want Project deleted", got)
 	}
 }
+
+func TestPlaygroundWorkspaceScrollResetsOnGroupSwitch(t *testing.T) {
+	app := nsgotest.Start(t, Root, contract.Desktop, nsgotest.Size(1180, 800))
+
+	// Scroll down inside Forms.
+	app.ScrollTo("id:catalog-workspace", core.Point{Y: 600})
+	if got := app.Find("id:catalog-workspace").Offset.Y; got <= 0 {
+		t.Fatalf("expected Forms workspace to scroll down, got offset Y=%.1f", got)
+	}
+
+	// Switching groups via tab press resets the workspace scroll offset to 0.
+	app.Press("id:catalog-tab-dates")
+	if got := app.Find("id:catalog-workspace").Offset; got != (core.Point{}) {
+		t.Fatalf("workspace offset after switching to Dates = %+v, want {0 0}", got)
+	}
+
+	// Scroll down inside Behaviors and switch via keyboard (Home -> Forms).
+	app.Press("id:catalog-tab-behaviors")
+	app.ScrollTo("id:catalog-workspace", core.Point{Y: 400})
+	if got := app.Find("id:catalog-workspace").Offset.Y; got <= 0 {
+		t.Fatalf("expected Behaviors workspace to scroll down, got offset Y=%.1f", got)
+	}
+	app.Focus("id:catalog-tab-behaviors")
+	app.Key("home")
+	if got := app.Find("id:catalog-workspace").Offset; got != (core.Point{}) {
+		t.Fatalf("workspace offset after Home to Forms = %+v, want {0 0}", got)
+	}
+}
+
+func TestPlaygroundNoDuplicateTestIDs(t *testing.T) {
+	app := nsgotest.Start(t, Root, contract.Desktop, nsgotest.Size(1180, 800))
+	ownerByPanel := map[string]string{}
+	for _, group := range catalogGroupIDs {
+		app.Press("id:catalog-tab-" + group)
+		seen := map[string]int{}
+		var walk func(*nsgotest.View)
+		walk = func(v *nsgotest.View) {
+			if v.Style.Hidden {
+				return
+			}
+			if id := v.Props.TestID; id != "" {
+				seen[id]++
+			}
+			for _, c := range v.Children {
+				walk(c)
+			}
+		}
+		walk(app.Find("id:window"))
+		var dups []string
+		for id, n := range seen {
+			if n > 1 {
+				dups = append(dups, id)
+			}
+		}
+		if len(dups) > 0 {
+			t.Fatalf("group %q has duplicate visible TestIDs: %v", group, dups)
+		}
+
+		// Also verify no two catalog panels share a TestID.
+		panelSeen := map[string]bool{}
+		var walkPanel func(*nsgotest.View)
+		walkPanel = func(v *nsgotest.View) {
+			if v.Style.Hidden {
+				return
+			}
+			if id := v.Props.TestID; id != "" && !panelSeen[id] {
+				panelSeen[id] = true
+				if prev, ok := ownerByPanel[id]; ok {
+					t.Fatalf("TestID %q collides across groups %q and %q", id, prev, group)
+				}
+				ownerByPanel[id] = group
+			}
+			for _, c := range v.Children {
+				walkPanel(c)
+			}
+		}
+		walkPanel(app.Find("id:catalog-panel-" + group))
+	}
+}

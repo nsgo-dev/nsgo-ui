@@ -156,7 +156,7 @@ func dial(cx *core.Scope) core.Node {
 			Children: text("drag"),
 		},
 		core.Text{TestID: "dial-pick", ContentFunc: func() string {
-			if i := picked.Get(); i >= 0 {
+			if i := picked.Get(); i >= 0 && i < len(dialItems) {
 				return dialItems[i]
 			}
 			return "Nothing picked"

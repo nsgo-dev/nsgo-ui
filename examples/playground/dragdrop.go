@@ -134,6 +134,9 @@ func priorities(cx *core.Scope) core.Node {
 				Style:  t.control().Merge(core.Style{Background: t.Accent().Faded(0.25)}),
 				Content: func(cx *core.Scope) core.Node {
 					keys, _ := r.Dragging()
+					if len(keys) == 0 {
+						return core.Text{Style: ui.TypeBody}
+					}
 					text := labels[keys[0]]
 					if len(keys) > 1 {
 						text = fmt.Sprintf("%d tasks", len(keys))
@@ -325,6 +328,9 @@ func kanban(cx *core.Scope) core.Node {
 		tr.Keys(),
 		behavior.DragPreview{Drag: tr.Drag(), Style: t.control(), Content: func(cx *core.Scope) core.Node {
 			keys, _ := tr.Dragging()
+			if len(keys) == 0 {
+				return core.Text{Style: ui.TypeCaption}
+			}
 			return core.Text{Content: keys[0], Style: ui.TypeCaption}
 		}},
 	)
