@@ -179,21 +179,105 @@ var keyOfText = [numTexts]string{
 	"scenarioDelete",
 }
 
-// textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("UI SDK PlaygroundEnglishColor schemeLightDarkSystemLanguageFormsNavigationOverlaysCollectionsDatesDisplay and layoutSpecialist controlsBehaviorsAgent ConsoleReadyCommand (Up/Down for InputHistory)query Region = euLast resultObserved changesHistory (agent.History)Live snapshot(no changes yet)Approval requiredApproveDenySnapshotQuery regionsConfigure projectReveal hidden controlsRun commandEnter codeMove fileUndo deployRotate secretInvite memberSwitch channelPublish releaseTry hiddenUndo agent changesStep backStep forwardStage changesRevert stagedDelete project",
-	[]uint16{
-		17, 7, 12, 5, 4, 6, 8, 5, 10, 8, 11, 5, 18, 19, 9, 13,
-		5, 34, 17, 11, 16, 23, 13, 16, 17, 7, 4, 8, 13, 17, 22, 11,
-		10, 9, 11, 13, 13, 14, 15, 10, 18, 9, 12, 13, 13, 14,
-	})
+// textsEn are the messages without arguments in en, one a line.
+var textsEn = i18n.NewTextLines(`
+UI SDK Playground
+English
+Color scheme
+Light
+Dark
+System
+Language
+Forms
+Navigation
+Overlays
+Collections
+Dates
+Display and layout
+Specialist controls
+Behaviors
+Agent Console
+Ready
+Command (Up/Down for InputHistory)
+query Region = eu
+Last result
+Observed changes
+History (agent.History)
+Live snapshot
+(no changes yet)
+Approval required
+Approve
+Deny
+Snapshot
+Query regions
+Configure project
+Reveal hidden controls
+Run command
+Enter code
+Move file
+Undo deploy
+Rotate secret
+Invite member
+Switch channel
+Publish release
+Try hidden
+Undo agent changes
+Step back
+Step forward
+Stage changes
+Revert staged
+Delete project
+`)
 
-// textsZhCN are the messages without arguments in zh-CN.
-var textsZhCN = i18n.NewTexts("UI SDK 演练场简体中文外观浅色深色系统语言表单导航浮层集合日期展示与布局专业控件交互行为智能体控制台就绪命令（上/下键浏览历史）例如：query Region = eu上次结果监听到的变更历史记录 (agent.History)实时快照（暂无变更）需要批准批准拒绝快照查询区域配置项目展开隐藏控件运行命令输入验证码移动文件撤销部署轮换密钥邀请成员切换渠道发布版本尝试隐藏项撤销智能体变更后退一步前进一步暂存变更还原暂存删除项目",
-	[]uint16{
-		16, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 12, 12, 18,
-		6, 34, 26, 12, 18, 28, 12, 18, 12, 6, 6, 6, 12, 12, 18, 12,
-		15, 12, 12, 12, 12, 12, 12, 15, 21, 12, 12, 12, 12, 12,
-	})
+// textsZhCN are the messages without arguments in zh-CN, one a line.
+var textsZhCN = i18n.NewTextLines(`
+UI SDK 演练场
+简体中文
+外观
+浅色
+深色
+系统
+语言
+表单
+导航
+浮层
+集合
+日期
+展示与布局
+专业控件
+交互行为
+智能体控制台
+就绪
+命令（上/下键浏览历史）
+例如：query Region = eu
+上次结果
+监听到的变更
+历史记录 (agent.History)
+实时快照
+（暂无变更）
+需要批准
+批准
+拒绝
+快照
+查询区域
+配置项目
+展开隐藏控件
+运行命令
+输入验证码
+移动文件
+撤销部署
+轮换密钥
+邀请成员
+切换渠道
+发布版本
+尝试隐藏项
+撤销智能体变更
+后退一步
+前进一步
+暂存变更
+还原暂存
+删除项目
+`)
 
 // texts returns the messages without arguments in lang, nil for a
 // language the catalog lacks.

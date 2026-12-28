@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/keyname"
 	"github.com/nsgo-dev/nsgo-ui/pkg/agent"
 	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	nsgoui "github.com/nsgo-dev/nsgo-ui/pkg/nsgoui"
@@ -352,7 +353,7 @@ func flowCanvas(cx *core.Scope) core.Node {
 			},
 			OnKeyDown: func(ev core.KeyEvent) bool {
 				// C connects from the node's output.
-				return n.out && ev.Key == "c" && !ev.Modifiers.Control && !ev.Modifiers.Platform && connect.Start(k+":out")
+				return n.out && keyname.Is(ev, "c") && !ev.Modifiers.Control && !ev.Modifiers.Platform && connect.Start(k+":out")
 			},
 			StyleFunc: func() core.Style {
 				s := t.control().Merge(vp.Place(box(k))).Merge(core.Style{JustifyContent: core.JustifyCenter, Padding: core.All(0)})

@@ -407,6 +407,19 @@ func TestFrameLayoutAndKeys(t *testing.T) {
 	contract.CheckPattern(t, app, contract.PatternSlider, contract.PatternOptions{Selector: "selection"})
 }
 
+// TestRotateKeyOnCyrillicLayout presses R's position where the layout types
+// another script's letter there.
+func TestRotateKeyOnCyrillicLayout(t *testing.T) {
+	f := start(t, imagecropper.Root{}, nsgotest.Environment(core.Environment{
+		OS: core.OSWindows, Idiom: core.IdiomDesktop, KeyCodeNames: map[string]string{"KeyR": "к"},
+	}))
+	f.app.Focus("selection")
+	f.app.KeyCode("KeyR")
+	if c := f.crop(); c.Rotation != 90 {
+		t.Fatalf("crop after R = %+v", c)
+	}
+}
+
 func TestFramePointer(t *testing.T) {
 	f := startFrame(t, imagecropper.Root{AspectRatio: 1})
 	app := f.app

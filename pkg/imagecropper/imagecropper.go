@@ -70,6 +70,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo-ui/internal/keyname"
 	"github.com/nsgo-dev/nsgo-ui/pkg/behavior"
 	"github.com/nsgo-dev/nsgo-ui/pkg/primitive"
 	"github.com/nsgo-dev/nsgo-ui/pkg/value/image"
@@ -524,12 +525,12 @@ func (r *rootCtx) key(ev core.KeyEvent) bool {
 	if m.Control || m.Alt || m.Platform || core.Untracked(r.cx, r.disabled) {
 		return false
 	}
-	switch ev.Key {
-	case "=", "+", "plus", "add":
+	switch key := ev.Key; {
+	case key == "=" || key == "+" || key == "plus" || key == "add":
 		r.zoomKey(r.zoomStep(), behavior.ReasonZoomKey)
-	case "-", "minus", "subtract":
+	case key == "-" || key == "minus" || key == "subtract":
 		r.zoomKey(1/r.zoomStep(), behavior.ReasonZoomKey)
-	case "r":
+	case keyname.Is(ev, "r"):
 		t := 1
 		if m.Shift {
 			t = -1

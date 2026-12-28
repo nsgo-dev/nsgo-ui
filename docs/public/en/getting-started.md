@@ -5,7 +5,7 @@ group: Get started
 order: 10
 ---
 
-NSGo UI requires Go 1.27+ and an [NSGo](https://nsgo.dev/docs/getting-started/) module (NSGo 0.7.0 or later). Create an app if you do not have one yet:
+NSGo UI requires Go 1.27+ and an [NSGo](https://nsgo.dev/docs/getting-started/) module (NSGo 0.8.0 or later). Create an app if you do not have one yet:
 
 ```sh
 nsgo init -module example.com/settings settings
