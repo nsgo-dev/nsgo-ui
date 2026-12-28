@@ -48,7 +48,10 @@ func startPicker(t *testing.T) *pickerFixture {
 		}
 		return core.View{Children: []core.Node{f.p.Root(core.View{
 			TestID: "hours", Label: "Hours",
-			Children: []core.Node{f.p.Scroll(core.Scroll{TestID: "wheel", Children: options})},
+			Children: []core.Node{
+				core.View{TestID: "title", Style: core.Style{Height: core.Pt(20)}},
+				f.p.Scroll(core.Scroll{TestID: "wheel", Children: options}),
+			},
 		})}}
 	}, desktopEnv)
 	return f
@@ -85,7 +88,9 @@ func TestScrollPickerKeysWheelAndPress(t *testing.T) {
 	f.last(t, "18:stepKey")
 	f.app.Key("home")
 	f.last(t, "0:stepKey")
-	f.app.Wheel("id:hours", core.Point{Y: 64}, core.Modifiers{})
+	// Over the options the scroll view takes the wheel itself, and the
+	// picker selects where it comes to rest.
+	f.app.Wheel("id:h0", core.Point{Y: -64}, core.Modifiers{})
 	f.last(t, "2:wheel")
 	contract.CheckFocus(t, f.app, "id:hours")
 	f.app.Press("id:h3")
@@ -127,27 +132,31 @@ func TestScrollPickerDragSettlesOnTheMiddle(t *testing.T) {
 
 func TestScrollPickerWheelEdgeCases(t *testing.T) {
 	// 1. Touchpad vertical scroll resets accumulator on GestureEnded, and
-	// horizontal-dominant swipes do not step the picker.
+	// horizontal-dominant swipes do not step the picker. The title is part of
+	// the Root outside its scroll view, where the Root takes the wheel.
 	f := startPicker(t)
 	f.changes = nil
 	// Partial delta (12 < ItemSize/2=16) ends without stepping and resets.
-	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12})
+	f.app.TouchpadScroll("id:title", core.Point{}, core.Point{Y: 12})
 	if f.p.Value() != 8 || len(f.changes) != 0 {
 		t.Fatalf("partial touchpad scroll stepped: value=%d changes=%v", f.p.Value(), f.changes)
 	}
 	// Another partial delta (12) starts fresh and still does not step.
-	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12})
+	f.app.TouchpadScroll("id:title", core.Point{}, core.Point{Y: 12})
 	if f.p.Value() != 8 || len(f.changes) != 0 {
 		t.Fatalf("stale accumulator leaked across gestures: value=%d changes=%v", f.p.Value(), f.changes)
 	}
 	// Horizontal-dominant touchpad swipe does not step.
-	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{X: 60, Y: 20})
+	f.app.TouchpadScroll("id:title", core.Point{}, core.Point{X: 60, Y: 20})
 	if f.p.Value() != 8 || len(f.changes) != 0 {
 		t.Fatalf("horizontal touchpad swipe stepped picker: value=%d changes=%v", f.p.Value(), f.changes)
 	}
 	// Full vertical touchpad scroll steps once.
-	f.app.TouchpadScroll("id:hours", core.Point{}, core.Point{Y: 12}, core.Point{Y: 12})
+	f.app.TouchpadScroll("id:title", core.Point{}, core.Point{Y: 12}, core.Point{Y: 12})
 	f.last(t, "9:wheel")
+	// So does a mouse wheel's notch.
+	f.app.Wheel("id:title", core.Point{Y: 32}, core.Modifiers{})
+	f.last(t, "10:wheel")
 
 	// 2. Empty picker (Count == 0) declines wheel and touchpad to enclosing scroll.
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {

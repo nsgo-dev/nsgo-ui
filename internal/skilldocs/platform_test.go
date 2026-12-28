@@ -104,7 +104,8 @@ func Flow(cx *core.Scope, nodes []node) core.Node {
 	children := []core.Node{conn.Keys(), undo.Keys()}
 	for _, n := range nodes {
 		// The node: placed by the viewport, brought into view as it takes
-		// the focus, and C starts a connection from its output.
+		// the focus, and C starts a connection from its output. Key is the
+		// layout's own letter: compare Code ("KeyC") for the position.
 		children = append(children, vp.BindNode(core.View{
 			Label: n.key, TestID: n.key, Role: core.RoleButton, Focusable: func() bool { return true },
 			StyleFunc: func() core.Style { return vp.Place(n.rect) },

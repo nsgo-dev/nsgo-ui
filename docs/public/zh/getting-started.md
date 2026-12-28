@@ -5,7 +5,7 @@ group: 入门
 order: 10
 ---
 
-NSGo UI 需要 Go 1.27+ 与 [NSGo](https://nsgo.dev/zh/docs/getting-started/) 模块（NSGo 0.7.0 或更高版本）。如果还没有应用，先创建一个：
+NSGo UI 需要 Go 1.27+ 与 [NSGo](https://nsgo.dev/zh/docs/getting-started/) 模块（NSGo 0.8.0 或更高版本）。如果还没有应用，先创建一个：
 
 ```sh
 nsgo init -module example.com/settings settings
